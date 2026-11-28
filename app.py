@@ -3728,14 +3728,14 @@ else:
                                           <tr><th colspan="7" class="foil">FOIL</th></tr>
                                           <tr><th colspan="2">1</th><th colspan="5">2</th></tr>
                                           <tr>
-                                            <th rowspan="2" style="width:{_w_code}%;">Code No.</th>
-                                            <th rowspan="2" style="width:{_w_roll}%;">{_f5_roll_hdr}</th>
+                                            <th rowspan="2">Code No.</th>
+                                            <th rowspan="2">{_f5_roll_hdr}</th>
                                             <th colspan="5">Marks Obtained</th>
                                           </tr>
                                           <tr>
-                                            <th style="width:{_w_cce}%;">CCE-I</th><th style="width:{_w_cce}%;">CCE-II</th>
-                                            <th style="width:{_w_cce}%;">CCE-III</th><th style="width:{_w_tot}%;">Total</th>
-                                            <th style="width:{_w_wd}%;">In Words</th>
+                                            <th>CCE-I</th><th>CCE-II</th>
+                                            <th>CCE-III</th><th>Total</th>
+                                            <th>In Words</th>
                                           </tr>
                                         </thead>
                                         <tbody>{_rows_html}</tbody>
@@ -3762,9 +3762,9 @@ else:
                                         <thead>
                                           <tr><th colspan="5" class="foil">SIGNATURE LIST</th></tr>
                                           <tr>
-                                            <th style="width:9%;">Code No.</th><th style="width:14%;">Roll No.</th>
-                                            <th style="width:27%;">Student Name</th><th style="width:27%;">Father Name</th>
-                                            <th style="width:23%;">Signature</th>
+                                            <th>Code No.</th><th>Roll No.</th>
+                                            <th>Student Name</th><th>Father Name</th>
+                                            <th>Signature</th>
                                           </tr>
                                         </thead>
                                         <tbody>{_srows}</tbody>
@@ -3785,8 +3785,11 @@ else:
                                     .page + .page { page-break-before: always; }
                                     .clg { text-align:center; font-weight:bold; font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:4px; font-family:__FF__; }
                                     .meta { font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:__FF__; }
-                                    table { width:100%; border-collapse:collapse; font-size:__FS10__px; font-family:__FF__; text-align:center; table-layout:fixed; }
-                                    th, td { border:1px solid #000; padding:2px 3px; height:17px; overflow:hidden; word-wrap:break-word; }
+                                    table { width:100%; border-collapse:collapse; font-size:__FS10__px; font-family:__FF__; text-align:center; table-layout:auto; }
+                                    th, td { border:1px solid #000; padding:2px 6px; height:17px; white-space:nowrap; }
+                                    td.ed { min-width:48px; }
+                                    td.tot { min-width:40px; }
+                                    td.wd { min-width:110px; white-space:normal; }
                                     th { font-weight:bold; }
                                     th.foil { font-size:__FS12__px; letter-spacing:2px; }
                                     td.b { font-weight:bold; }
