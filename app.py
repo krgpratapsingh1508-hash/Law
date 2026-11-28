@@ -9,7 +9,186 @@ import time
 import re as _re_notice_link  # 🟢 Notice Board me URL detect karke clickable link banane ke liye
 import html as _html_escape_lib  # 🟢 Notice text ko safely HTML-escape karne ke liye
 import requests  # 🟢 P10 naam-transliteration (Google Input Tools) ke liye
-import streamlit.components.v1 as components  # 🟢 यह लाइन यहाँ नीचे जोड़नी है
+import streamlit.components.v1 as components
+
+# ==========================================================
+# 🧩 P7 FORMAT 5: foil ke andar se Master Database me Save karne ke liye chhota two-way component
+# (alag file ki zaroorat nahi: index.html app chalte waqt khud ban jaati hai)
+# ==========================================================
+_F5_SHELL_HTML = r"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style id="dyn"></style>
+</head>
+<body>
+<div class="bar">
+  <span id="statusLbl"></span>
+  <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+  <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="signBtn" type="button">📝 Sign. List</button>
+  <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="printBtn" type="button">🖨️ Print</button>
+</div>
+<div id="marksSet"></div>
+<div id="signSet"></div>
+<script>
+  var A = null, domSig = null, cells = [], editing = false, signing = false;
+  var TOPN = 2, PREFILL_HTML = "";
+  var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
+  var signBtn = document.getElementById('signBtn'), saveBtn = document.getElementById('saveBtn');
+  var statusLbl = document.getElementById('statusLbl');
+
+  function post(type, data) {
+    var m = {isStreamlitMessage: true, type: type};
+    for (var k in data) { m[k] = data[k]; }
+    window.parent.postMessage(m, "*");
+  }
+
+  var ones = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  var tens = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function w(n) {
+    if (n < 20) { return ones[n]; }
+    if (n < 100) { return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : ''); }
+    if (n < 1000) { return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + w(n % 100) : ''); }
+    return String(n);
+  }
+  function words(x) {
+    var s = String(Math.round(x * 100) / 100);
+    var p = s.split('.');
+    var out = w(parseInt(p[0], 10));
+    if (p[1]) { out += ' Point ' + p[1].split('').map(function(d) { return ones[parseInt(d, 10)]; }).join(' '); }
+    return out;
+  }
+
+  // Total = CCE-I/II/III me se sabse zyada TOPN marks ka jod (teeno bhare hon tabhi); wahi cells green; 2/3 AB => "2 AB"/"3 AB"
+  function calcRow(tr) {
+    var eds = Array.prototype.slice.call(tr.querySelectorAll('td.ed'));
+    var tot = tr.querySelector('td.tot');
+    var wd = tr.querySelector('td.wd');
+    var items = [], filled = 0, abCount = 0;
+    eds.forEach(function(c, i) {
+      c.classList.remove('hi');
+      var t = (c.textContent || '').trim();
+      c.classList.toggle('ab', t.toUpperCase() === 'AB');
+      if (t !== '') { filled++; }
+      if (t.toUpperCase() === 'AB') { abCount++; }
+      var v = parseFloat(t);
+      if (!isNaN(v)) { items.push({v: v, i: i}); }
+    });
+    function clearTot() {
+      tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
+      tot.classList.remove('has'); wd.classList.remove('has');
+    }
+    if (filled < eds.length) { clearTot(); return; }
+    if (abCount >= 2) {
+      var abTxt = abCount + " <span class='ab'>AB</span>";
+      tot.innerHTML = abTxt; wd.innerHTML = abTxt;
+      tot.classList.add('has'); wd.classList.add('has');
+      return;
+    }
+    if (!items.length) { clearTot(); return; }
+    items.sort(function(a, b) { return (b.v - a.v) || (a.i - b.i); });
+    var sum = 0;
+    items.slice(0, TOPN).forEach(function(t) { sum += t.v; eds[t.i].classList.add('hi'); });
+    sum = Math.round(sum * 100) / 100;
+    tot.textContent = String(sum);
+    wd.textContent = words(sum);
+    tot.classList.add('has'); wd.classList.add('has');
+  }
+
+  function setSign(on) {
+    if (on && editing) { setMode(false); }
+    signing = on;
+    document.body.classList.toggle('signmode', on);
+    signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
+    btn.disabled = on; saveBtn.disabled = on;
+    lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
+  }
+  function setMode(on) {
+    editing = on;
+    cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    document.body.classList.toggle('entry', on);
+    btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+    lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+    if (on && cells.length) { cells[0].focus(); }
+  }
+  btn.addEventListener('click', function() { setMode(!editing); });
+  signBtn.addEventListener('click', function() { setSign(!signing); });
+  document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+  window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
+
+  saveBtn.addEventListener('click', function() {
+    if (editing) { setMode(false); }
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var marks = rows.map(function(tr) {
+      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return (c.textContent || '').trim(); });
+    });
+    statusLbl.textContent = '⏳ Saving...';
+    post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
+  });
+
+  function build(a) {
+    document.getElementById('marksSet').innerHTML = a.marks_html;
+    document.getElementById('signSet').innerHTML = a.sign_html;
+    TOPN = a.topn; PREFILL_HTML = a.prefill_html;
+    cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+    cells.forEach(function(td, i) {
+      td.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var nxt = cells[i + 3];   // ek row neeche, usi column me
+          if (nxt) { nxt.focus(); }
+        }
+      });
+      td.addEventListener('input', function() { calcRow(td.parentElement); });
+    });
+    document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);   // Database se aaye marks ka Total/green/In Words
+    editing = false;
+    document.body.classList.remove('entry');
+    btn.textContent = '✏️ Data Entry Mode';
+    lbl.textContent = signing ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
+  }
+
+  function onRender(a) {
+    A = a;
+    document.getElementById('dyn').textContent = a.css;
+    if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
+    saveBtn.style.display = a.can_save ? '' : 'none';
+    statusLbl.textContent = a.status || '';
+    post("streamlit:setFrameHeight", {height: 700});
+  }
+
+  window.addEventListener("message", function(ev) {
+    var d = ev.data;
+    if (d && d.type === "streamlit:render") { onRender(d.args); }
+  });
+  post("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
+"""
+
+
+@st.cache_resource(show_spinner=False)
+def _p7_get_foil_component():
+    """index.html ko app ke saath wale folder me likh kar two-way component register karta hai."""
+    import tempfile
+    try:
+        _base = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _base = os.getcwd()
+    for _root in (_base, tempfile.gettempdir()):
+        try:
+            _d = os.path.join(_root, "_p7_foil_component")
+            os.makedirs(_d, exist_ok=True)
+            with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+                _fh.write(_F5_SHELL_HTML)
+            return components.declare_component("p7_foil_marks_component", path=_d)
+        except Exception:
+            continue
+    return None
+  # 🟢 यह लाइन यहाँ नीचे जोड़नी है
 
 # 🟢 P10 प्रिंट ट्रांसलेशन फीचर के लिए लाइब्रेरी (अगर इंस्टॉल नहीं है तो feature अपने आप डिसेबल हो जाएगा)
 try:
@@ -3743,66 +3922,20 @@ else:
                                                 _lk.setdefault(_v, []).append(_ix)
                                 _f5_find = lambda app: _f5_lk1.get(app) or _f5_lk2.get(app) or []
 
-                                _f5_grid_rows = []
-                                for _i, _r in enumerate(records_list):
+                                # Database me pehle se saved marks foil me bhar do (Application Number se match)
+                                import hashlib as _hashlib_f5
+                                _f5_vals, _f5_apps = [], []
+                                for _r in records_list:
                                     _app = _f5_clean(_r.get("Admission Application Number", ""))
                                     _found = _f5_find(_app) if _app else []
-                                    _sv = [_f5_norm(live_db.at[_found[0], _c]) for _c in ("CCE-I", "CCE-II", "CCE-III")] if _found else ["", "", ""]
-                                    _f5_grid_rows.append({
-                                        "Code No.": _i + 1,
-                                        "Roll No./ Student Name": _f5_clean(_r.get("Roll No.", "")) or _f5_clean(_r.get("Student Name", "")),
-                                        "CCE-I": _sv[0], "CCE-II": _sv[1], "CCE-III": _sv[2],
-                                        "_app": _app
-                                    })
+                                    _f5_vals.append(
+                                        [_f5_norm(live_db.at[_found[0], _c]) for _c in ("CCE-I", "CCE-II", "CCE-III")] if _found else ["", "", ""]
+                                    )
+                                    _f5_apps.append(_app)
                                 _f5_can_edit = role in ["full_admin", "p7_role"]
-
-                                st.markdown("---")
-                                st.markdown("#### 💾 CCE-I / II / III Marks Entry (Master Database se जुड़ा हुआ)")
-                                st.caption("नंबर या AB लिखें → नीचे फ़ॉयल में हरा/Total/In Words अपने-आप बनेगा। **Save** दबाने पर यही marks Master Database (CCE-I, CCE-II, CCE-III, CCE Total) में सेव होंगे और अगली बार यहीं से वापस भर जाएँगे।")
+                                _f5_data_sig = _hashlib_f5.md5("|".join(_f5_apps).encode("utf-8")).hexdigest()[:12]
                                 if st.session_state.get("p7_f5_flash"):
                                     st.success(st.session_state.pop("p7_f5_flash"))
-                                _f5_edit_key = "p7_f5_marks_editor_" + _re_f5.sub(r"\W", "_", f"{selected_filter_column}_{selected_subject}_{chosen_option}_{_f5_total}")
-                                _f5_edited = st.data_editor(
-                                    pd.DataFrame(_f5_grid_rows),
-                                    use_container_width=True, hide_index=True,
-                                    disabled=(True if not _f5_can_edit else ["Code No.", "Roll No./ Student Name", "_app"]),
-                                    column_order=["Code No.", "Roll No./ Student Name", "CCE-I", "CCE-II", "CCE-III"],
-                                    column_config={
-                                        "CCE-I": st.column_config.TextColumn("CCE-I", help="नंबर या AB"),
-                                        "CCE-II": st.column_config.TextColumn("CCE-II", help="नंबर या AB"),
-                                        "CCE-III": st.column_config.TextColumn("CCE-III", help="नंबर या AB"),
-                                    },
-                                    key=_f5_edit_key
-                                ).reset_index(drop=True)
-                                _f5_vals = [[_f5_norm(_e["CCE-I"]), _f5_norm(_e["CCE-II"]), _f5_norm(_e["CCE-III"])] for _, _e in _f5_edited.iterrows()]
-
-                                if _f5_can_edit:
-                                    if st.button("💾 Save Marks to Master Database", type="primary", use_container_width=True, key="p7_f5_save_marks_btn"):
-                                        try:
-                                            _saved_n, _bad, _nomatch = 0, [], 0
-                                            for _i, _e in _f5_edited.iterrows():
-                                                _vals = _f5_vals[_i]
-                                                if not all(_f5_valid(v) for v in _vals):
-                                                    _bad.append(str(_i + 1))
-                                                    continue
-                                                _found = _f5_find(_f5_clean(_e["_app"]))
-                                                if not _found:
-                                                    _nomatch += 1
-                                                    continue
-                                                _tot = _f5_calc_total(_vals)
-                                                for _ix in _found:
-                                                    live_db.at[_ix, "CCE-I"], live_db.at[_ix, "CCE-II"], live_db.at[_ix, "CCE-III"] = _vals
-                                                    live_db.at[_ix, "CCE Total"] = _tot
-                                                _saved_n += 1
-                                            save_live_data(live_db)
-                                            _msg = f"🎉 {_saved_n} छात्रों के CCE-I/II/III marks Master Database में सेव हो गए।"
-                                            if _nomatch:
-                                                _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number Database में नहीं मिला, वे छोड़ दिए गए।)"
-                                            st.success(_msg)
-                                            if _bad:
-                                                st.warning("⚠️ इन Code No. में नंबर/AB के अलावा कुछ और लिखा है, इसलिए सेव नहीं हुए: " + ", ".join(_bad))
-                                        except Exception as _f5_err:
-                                            st.error(f"Marks सेव करने में तकनीकी समस्या: {_f5_err}")
 
                                 _f5_head = (
                                     '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
@@ -3874,170 +4007,92 @@ else:
                                     </div>
                                     """
 
-                                f5_template = """
-                                <html>
-                                <head>
-                                  <meta charset="utf-8">
-                                  <style>
-                                    body { font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }
-                                    .bar { text-align:right; margin-bottom:8px; }
-                                    .bar button { padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }
-                                    .bar #modeLbl { font-size:12px; font-weight:bold; margin-right:8px; }
-                                    .page { max-width: 760px; margin: 0 auto 20px auto; }
-                                    .page + .page { page-break-before: always; }
-                                    .clg { text-align:center; font-weight:bold; font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:4px; font-family:__FF__; }
-                                    .meta { font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:__FF__; }
-                                    table { width:100%; border-collapse:collapse; font-size:__FS10__px; font-family:__FF__; text-align:center; table-layout:auto; }
-                                    th, td { border:1px solid #000; padding:2px 6px; height:17px; white-space:nowrap; }
-                                    td.ed { min-width:48px; }
-                                    td.tot { min-width:40px; }
-                                    td.wd { min-width:110px; white-space:normal; }
-                                    th { font-weight:bold; }
-                                    th.foil { font-size:__FS12__px; letter-spacing:2px; }
-                                    td.b { font-weight:bold; }
-                                    td.l { text-align:left; }
-                                    td.nm { white-space:nowrap; padding-left:6px; }
-                                    .ab, td.ab { color:#e00000; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-                                    td.f { font-size:__FS8__px; }
-                                    td.tot.has, td.wd.has { font-size:__FS10__px; font-weight:bold; }
-                                    td.hi { background:#92d050; -webkit-print-color-adjust:exact; print-color-adjust:exact; font-weight:bold; }
-                                    body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
-                                    body.entry td.ed:focus { outline:2px solid #0b57d0; }
-                                    #signSet { display:none; }
-                                    body.signmode #signSet { display:block; }
-                                    body.signmode #marksSet { display:none; }
-                                    .pg-sign td { height:50px; }
-                                    @page { size: A4; margin: 10mm; }
-                                    @media print { .bar { display:none; } body { margin:0; } .page { margin:0; } }
-                                  </style>
-                                </head>
-                                <body>
-                                  <div class="bar">
-                                    <span id="modeLbl">Mode: 🖨️ Print Ready</span>
-                                    <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
-                                    <button id="signBtn" type="button">📝 Sign. List</button>
-                                    <button type="button" onclick="window.print()">🖨️ Print</button>
-                                  </div>
-                                  <div id="marksSet">__MARKS__</div>
-                                  <div id="signSet">__SIGN__</div>
-                                  <script>
-                                    var PREFILL = __PREFILL__;
-                                    var PREFILL_HTML = __PREFILL_HTML__;
-                                    var TOPN = __TOPN__;
-                                    var cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
-                                    var btn = document.getElementById('modeBtn');
-                                    var lbl = document.getElementById('modeLbl');
-                                    var signBtn = document.getElementById('signBtn');
-                                    var editing = false, signing = false;
-
-                                    var ones = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
-                                    var tens = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
-                                    function w(n) {
-                                      if (n < 20) { return ones[n]; }
-                                      if (n < 100) { return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : ''); }
-                                      if (n < 1000) { return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + w(n % 100) : ''); }
-                                      return String(n);
-                                    }
-                                    function words(x) {
-                                      var s = String(Math.round(x * 100) / 100);
-                                      var p = s.split('.');
-                                      var out = w(parseInt(p[0], 10));
-                                      if (p[1]) {
-                                        out += ' Point ' + p[1].split('').map(function(d) { return ones[parseInt(d, 10)]; }).join(' ');
-                                      }
-                                      return out;
-                                    }
-
-                                    // Total = CCE-I/II/III me se sabse zyada TOPN marks ka jod; wahi TOPN cells green; Total ke shabd In Words me
-                                    function calcRow(tr) {
-                                      var eds = Array.prototype.slice.call(tr.querySelectorAll('td.ed'));
-                                      var tot = tr.querySelector('td.tot');
-                                      var wd = tr.querySelector('td.wd');
-                                      var items = [];
-                                      var filled = 0, abCount = 0;
-                                      eds.forEach(function(c, i) {
-                                        c.classList.remove('hi');
-                                        if ((c.textContent || '').trim() !== '') { filled++; }
-                                        if ((c.textContent || '').trim().toUpperCase() === 'AB') { abCount++; }
-                                        c.classList.toggle('ab', (c.textContent || '').trim().toUpperCase() === 'AB');
-                                        var v = parseFloat((c.textContent || '').trim());
-                                        if (!isNaN(v)) { items.push({v: v, i: i}); }
-                                      });
-                                      // Total / In Words tabhi aayenge jab teeno CCE cells bhar jayein
-                                      if (filled < eds.length) {
-                                        tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
-                                        tot.classList.remove('has'); wd.classList.remove('has');
-                                        return;
-                                      }
-                                      // 2 cell me AB => "2 AB", 3 cell me AB => "3 AB" (Total aur In Words dono me)
-                                      if (abCount >= 2) {
-                                        var abTxt = abCount + " <span class='ab'>AB</span>";
-                                        tot.innerHTML = abTxt; wd.innerHTML = abTxt;
-                                        tot.classList.add('has'); wd.classList.add('has');
-                                        return;
-                                      }
-                                      if (!items.length) {
-                                        tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
-                                        tot.classList.remove('has'); wd.classList.remove('has');
-                                        return;
-                                      }
-                                      // sirf 1 cell me AB ho to wo Total me nahi ginta: baaki numbers se hi Total banta hai
-                                      items.sort(function(a, b) { return (b.v - a.v) || (a.i - b.i); });
-                                      var top = items.slice(0, TOPN);
-                                      var sum = 0;
-                                      top.forEach(function(t) { sum += t.v; eds[t.i].classList.add('hi'); });
-                                      sum = Math.round(sum * 100) / 100;
-                                      tot.textContent = String(sum);
-                                      wd.textContent = words(sum);
-                                      tot.classList.add('has'); wd.classList.add('has');
-                                    }
-
-                                    function setSign(on) {
-                                      if (on && editing) { setMode(false); }
-                                      signing = on;
-                                      document.body.classList.toggle('signmode', on);
-                                      signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
-                                      btn.disabled = on;
-                                      lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
-                                    }
-                                    function setMode(on) {
-                                      editing = on;
-                                      cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
-                                      document.body.classList.toggle('entry', on);
-                                      btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
-                                      lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
-                                      if (on && cells.length) { cells[0].focus(); }
-                                    }
-                                    btn.addEventListener('click', function() { setMode(!editing); });
-                                    signBtn.addEventListener('click', function() { setSign(!signing); });
-                                    cells.forEach(function(td, i) {
-                                      td.addEventListener('keydown', function(e) {
-                                        if (e.key === 'Enter') {
-                                          e.preventDefault();
-                                          var nxt = cells[i + 3];   // ek row neeche, usi column me
-                                          if (nxt) { nxt.focus(); }
-                                        }
-                                      });
-                                      td.addEventListener('input', function() { calcRow(td.parentElement); });
-                                    });
-                                    document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);   // Database se aaye marks ka Total/green/In Words
-                                    window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
-                                  </script>
-                                </body>
-                                </html>
-                                """
-                                f5_full_html = (
-                                    f5_template
-                                    .replace("__FS12__", str(_p7fs(12))).replace("__FS10__", str(_p7fs(10))).replace("__FS8__", str(_p7fs(8)))
-                                    .replace("__FF__", str(p7_ff))
-                                    .replace("__PREFILL__", _json_f5.dumps(F5_PREFILL))
-                                    .replace("__PREFILL_HTML__", _json_f5.dumps(_f5_fill_html))
-                                    .replace("__TOPN__", str(int(F5_TOPN)))
-                                    .replace("__MARKS__", f5_pages_html)
-                                    .replace("__SIGN__", f5_sign_html)
+                                _f5_css = """body { font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }
+.bar { text-align:right; margin-bottom:8px; }
+.bar button { padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }
+.bar #modeLbl { font-size:12px; font-weight:bold; margin-right:8px; }
+.page { max-width: 760px; margin: 0 auto 20px auto; }
+.page + .page { page-break-before: always; }
+.clg { text-align:center; font-weight:bold; font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:4px; font-family:__FF__; }
+.meta { font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:__FF__; }
+table { width:100%; border-collapse:collapse; font-size:__FS10__px; font-family:__FF__; text-align:center; table-layout:auto; }
+th, td { border:1px solid #000; padding:2px 6px; height:17px; white-space:nowrap; }
+td.ed { min-width:48px; }
+td.tot { min-width:40px; }
+td.wd { min-width:110px; white-space:normal; }
+th { font-weight:bold; }
+th.foil { font-size:__FS12__px; letter-spacing:2px; }
+td.b { font-weight:bold; }
+td.l { text-align:left; }
+td.nm { white-space:nowrap; padding-left:6px; }
+.ab, td.ab { color:#e00000; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+td.f { font-size:__FS8__px; }
+td.tot.has, td.wd.has { font-size:__FS10__px; font-weight:bold; }
+td.hi { background:#92d050; -webkit-print-color-adjust:exact; print-color-adjust:exact; font-weight:bold; }
+body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
+body.entry td.ed:focus { outline:2px solid #0b57d0; }
+#signSet { display:none; }
+body.signmode #signSet { display:block; }
+body.signmode #marksSet { display:none; }
+.pg-sign td { height:50px; }
+@page { size: A4; margin: 10mm; }
+@media print { .bar { display:none; } body { margin:0; } .page { margin:0; } }
+#statusLbl { font-size:12px; font-weight:bold; margin-right:8px; color:#1b5e20; }"""
+                                _f5_css = (
+                                    _f5_css.replace("__FS12__", str(_p7fs(12))).replace("__FS10__", str(_p7fs(10)))
+                                    .replace("__FS8__", str(_p7fs(8))).replace("__FF__", str(p7_ff))
                                 )
-                                st.caption("ℹ️ Database में सेव सिर्फ़ ऊपर वाली Marks Entry table + 💾 Save से होता है। फ़ॉयल का 'Data Entry Mode' सिर्फ़ प्रिंट/प्रीव्यू के लिए है (सेव नहीं होता)।")
-                                st.components.v1.html(f5_full_html, height=650, scrolling=True)
+                                _f5_dom_sig = _hashlib_f5.md5((_f5_css + f5_pages_html + f5_sign_html).encode("utf-8")).hexdigest()[:12]
+
+                                _f5_comp = _p7_get_foil_component()
+                                if _f5_comp is None:
+                                    st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
+                                else:
+                                    _f5_ret = _f5_comp(
+                                        css=_f5_css, marks_html=f5_pages_html, sign_html=f5_sign_html,
+                                        prefill_html=_f5_fill_html, topn=int(F5_TOPN), data_sig=_f5_data_sig,
+                                        dom_sig=_f5_dom_sig, can_save=bool(_f5_can_edit),
+                                        status=st.session_state.get("p7_f5_status", ""),
+                                        key="p7_f5_foil_component", default=None
+                                    )
+                                    # 💾 Foil ke "Save to Database" button se aaya hua data -> Master Database
+                                    if isinstance(_f5_ret, dict) and _f5_ret.get("action") == "save" and _f5_can_edit:
+                                        _nonce = str(_f5_ret.get("nonce"))
+                                        if st.session_state.get("p7_f5_last_nonce") != _nonce:
+                                            st.session_state["p7_f5_last_nonce"] = _nonce
+                                            _mk = _f5_ret.get("marks") or []
+                                            if _f5_ret.get("sig") != _f5_data_sig or len(_mk) != _f5_total:
+                                                st.session_state["p7_f5_status"] = "⚠️ List बदल गई थी, दोबारा Save करें"
+                                                st.warning("⚠️ फ़ॉयल की list और अभी चुने Filters की list अलग हैं। कृपया पेज को ताज़ा करके दोबारा Save करें।")
+                                            else:
+                                                try:
+                                                    _saved_n, _bad, _nomatch = 0, [], 0
+                                                    for _i, _row in enumerate(_mk):
+                                                        _vals = [_f5_norm(_v) for _v in (list(_row) + ["", "", ""])[:3]]
+                                                        if not all(_f5_valid(_v) for _v in _vals):
+                                                            _bad.append(str(_i + 1))
+                                                            continue
+                                                        _found = _f5_find(_f5_apps[_i])
+                                                        if not _found:
+                                                            _nomatch += 1
+                                                            continue
+                                                        _tot = _f5_calc_total(_vals)
+                                                        for _ix in _found:
+                                                            live_db.at[_ix, "CCE-I"], live_db.at[_ix, "CCE-II"], live_db.at[_ix, "CCE-III"] = _vals
+                                                            live_db.at[_ix, "CCE Total"] = _tot
+                                                        _saved_n += 1
+                                                    save_live_data(live_db)
+                                                    _msg = f"🎉 {_saved_n} छात्रों के CCE-I/II/III marks Master Database में सेव हो गए।"
+                                                    if _nomatch:
+                                                        _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number Database में नहीं मिला, वे छोड़ दिए गए।)"
+                                                    if _bad:
+                                                        _msg += " ⚠️ नंबर/AB के अलावा कुछ और लिखा होने से ये Code No. सेव नहीं हुए: " + ", ".join(_bad)
+                                                    st.session_state["p7_f5_status"] = f"✅ {_saved_n} saved"
+                                                    st.session_state["p7_f5_flash"] = _msg
+                                                    st.rerun()
+                                                except Exception as _f5_err:
+                                                    st.session_state["p7_f5_status"] = "❌ Save नहीं हुआ"
+                                                    st.error(f"Marks सेव करने में तकनीकी समस्या: {_f5_err}")
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
