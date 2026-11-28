@@ -183,6 +183,8 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
   <button id="blankBtn" type="button">📄 Blank List</button>
   <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="uploadBtn" type="button">📤 Upload Image</button>
+  <input id="imgInput" type="file" accept="image/*" style="display:none">
   <button id="printBtn" type="button">🖨️ Print</button>
 </div>
 <div id="marksSet"></div>
@@ -193,11 +195,54 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
   var blankBtn = document.getElementById('blankBtn'), saveBtn = document.getElementById('saveBtn');
   var statusLbl = document.getElementById('statusLbl');
+  var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
+  var lastFillNonce = null;
 
   function post(type, data) {
     var m = {isStreamlitMessage: true, type: type};
     for (var k in data) { m[k] = data[k]; }
     window.parent.postMessage(m, "*");
+  }
+
+  // 📤 Image upload: photo/screenshot ko chhota karke Python ko bhejte hain; wahan se padhe hue numbers wapas cells me bharte hain
+  uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
+  imgInput.addEventListener('change', function() {
+    var f = imgInput.files && imgInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Image padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() {
+        var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(im.width, im.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+        var cx = cv.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(im, 0, 0, cv.width, cv.height);
+        post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+      };
+      im.onerror = function() { statusLbl.textContent = '❌ Image khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
+  // OCR se aaye numbers cells me bharo (sirf non-empty values; baaki cells jaise the waise), phir Total/Master Total dobara
+  function applyFill(fl) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var n = 0;
+    rows.forEach(function(tr, i) {
+      var vals = fl.marks[i] || [];
+      var eds = tr.querySelectorAll('td.ed');
+      for (var j = 0; j < eds.length; j++) {
+        var v = (vals[j] == null ? '' : String(vals[j])).trim();
+        if (v !== '') { eds[j].textContent = v; n++; }
+      }
+      calcRow(tr);
+    });
+    setMode(true);   // check/sudhaar karke Save kar sakein
+    statusLbl.textContent = fl.msg || ('✅ ' + n + ' cells bhare');
   }
 
   // Har Paper: teeno CCE bhare hon tabhi Total (sabse zyada TOPN ka jod); 2/3 AB => "2 AB"/"3 AB".
@@ -236,7 +281,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     blanking = on;
     document.body.classList.toggle('blankmode', on);
     blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
-    btn.disabled = on; saveBtn.disabled = on;
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on;
     lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
   }
   function setMode(on) {
@@ -290,7 +335,12 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     document.getElementById('dyn').textContent = a.css;
     if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
     saveBtn.style.display = a.can_save ? '' : 'none';
+    uploadBtn.style.display = a.can_save ? '' : 'none';
     statusLbl.textContent = a.status || '';
+    if (a.fill && a.fill.sig === a.data_sig && a.fill.nonce !== lastFillNonce) {
+      lastFillNonce = a.fill.nonce;
+      applyFill(a.fill);
+    }
     post("streamlit:setFrameHeight", {height: 700});
   }
 
@@ -323,6 +373,57 @@ def _p7_get_foil_component_f7():
         except Exception:
             continue
     return None
+
+
+F7_OCR_MODEL = "claude-sonnet-5-5"   # ✏️ image padhne wala model
+
+
+def _p7_f7_ocr_image(data_url, n_papers):
+    """F7 ki image (marks sheet ki photo/screenshot) se CCE-1/2/3 ke numbers padhta hai (Claude vision).
+    Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "papers": [[c1,c2,c3], ...]}, ...]"""
+    import re as _re, json as _json
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "ANTHROPIC_API_KEY नहीं मिली — Streamlit Secrets में ANTHROPIC_API_KEY जोड़ें।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
+    _prompt = (
+        "This image is a marks sheet / CCE list for college students. The table normally has columns: S. No., Roll No., "
+        f"then for each Paper (Paper-1, Paper-2 ...) four columns CCE-1, CCE-2, CCE-3, Total, and finally a Master Total. "
+        f"There are at most {int(n_papers)} papers. Some images may show only CCE-1/2/3 without the Total columns, or may show only one paper.\n"
+        "Read EVERY student row. For each row return the S. No., the Roll No. (or ID printed in that column) and, for each paper in order, "
+        "ONLY the three CCE marks (CCE-1, CCE-2, CCE-3). Do NOT return the Total or Master Total columns.\n"
+        "Rules: marks are numbers (may have a decimal point) or the text AB for absent. If a cell is empty or you cannot read it with certainty, use an empty string \"\" - never guess or calculate.\n"
+        "Return ONLY valid JSON, no markdown, in exactly this shape:\n"
+        '{"rows":[{"s_no":"1","roll":"25360001","papers":[["15","12","13"],["11","14","AB"]]}]}'
+    )
+    try:
+        _client = anthropic.Anthropic(api_key=_key)
+        _resp = _client.messages.create(
+            model=F7_OCR_MODEL, max_tokens=8000,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": _m.group(1), "data": _m.group(2)}},
+                {"type": "text", "text": _prompt},
+            ]}],
+        )
+        _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+        _a, _b2 = _txt.find("{"), _txt.rfind("}")
+        if _a < 0 or _b2 <= _a:
+            return None, "Image से कोई table नहीं पढ़ी जा सकी।"
+        _data = _json.loads(_txt[_a:_b2 + 1])
+        return list(_data.get("rows", [])), None
+    except Exception as _e:
+        return None, f"Image पढ़ने में समस्या: {_e}"
 
 
 @st.cache_resource(show_spinner=False)
@@ -4652,6 +4753,7 @@ body.signmode #marksSet { display:none; }
                                 </div>"""
 
                             _f7_pages, _f7_blank_pages = "", ""
+                            _f7_rolls = [""] * _f7_total_rows
                             for _ps in range(0, _f7_total_rows, F7_ROWS_PER_PAGE):
                                 _rows, _brows = "", ""
                                 for _i in range(_ps, min(_ps + F7_ROWS_PER_PAGE, _f7_total_rows)):
@@ -4660,6 +4762,7 @@ body.signmode #marksSet { display:none; }
                                     if not _roll:
                                         _roll = _f7_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
                                     _app = _f7_apps[_i]
+                                    _f7_rolls[_i] = _roll
                                     _tds, _btds, _ptots = "", "", []
                                     for _pn in _f7_papers:
                                         _vals = _f7_idx.get(_cce_key(_app, _f7_scope_key, _pn)) if _app else None
@@ -4731,8 +4834,51 @@ body.blankmode #marksSet { display:none; }
                                     css=_f7_css, marks_html=_f7_pages, blank_html=_f7_blank_pages,
                                     topn=int(F7_TOPN), np=int(_f7_n), data_sig=_f7_data_sig, dom_sig=_f7_dom_sig,
                                     can_save=bool(_f7_can_edit), status=st.session_state.get("p7_f7_status", ""),
+                                    fill=(st.session_state.get("p7_f7_fill") if (st.session_state.get("p7_f7_fill") or {}).get("sig") == _f7_data_sig else None),
                                     key="p7_f7_foil_component", default=None
                                 )
+                                # 📤 Image upload se aaya hua data -> OCR -> cells me bharne ke liye wapas bhejo
+                                if isinstance(_f7_ret, dict) and _f7_ret.get("action") == "ocr" and _f7_can_edit:
+                                    _nonce_o = str(_f7_ret.get("nonce"))
+                                    if st.session_state.get("p7_f7_last_ocr_nonce") != _nonce_o:
+                                        st.session_state["p7_f7_last_ocr_nonce"] = _nonce_o
+                                        if _f7_ret.get("sig") != _f7_data_sig:
+                                            st.session_state["p7_f7_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                        else:
+                                            with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
+                                                _ocr_rows, _ocr_err = _p7_f7_ocr_image(_f7_ret.get("image"), _f7_n)
+                                            if _ocr_err:
+                                                st.session_state["p7_f7_status"] = "❌ Upload fail"
+                                                st.error(_ocr_err)
+                                            else:
+                                                _norm_r = lambda v: _re_f7.sub(r"\s+", "", str(v)).lower()
+                                                _by_roll, _by_sno = {}, {}
+                                                for _o in _ocr_rows:
+                                                    if not isinstance(_o, dict):
+                                                        continue
+                                                    if _norm_r(_o.get("roll", "")):
+                                                        _by_roll.setdefault(_norm_r(_o.get("roll", "")), _o)
+                                                    if _norm_r(_o.get("s_no", "")):
+                                                        _by_sno.setdefault(_norm_r(_o.get("s_no", "")), _o)
+                                                _fill_marks, _hit = [], 0
+                                                for _i in range(_f7_total_rows):
+                                                    _o = _by_roll.get(_norm_r(_f7_rolls[_i])) if _norm_r(_f7_rolls[_i]) else None
+                                                    if _o is None:
+                                                        _o = _by_sno.get(str(_i + 1))
+                                                    _flat = [""] * (_f7_n * 3)
+                                                    if _o is not None:
+                                                        _hit += 1
+                                                        for _k, _pv in enumerate((_o.get("papers") or [])[:_f7_n]):
+                                                            for _c, _cv in enumerate(list(_pv or [])[:3]):
+                                                                _cv = _f7_norm(_cv)
+                                                                if _f7_valid(_cv):
+                                                                    _flat[_k * 3 + _c] = _cv
+                                                    _fill_marks.append(_flat)
+                                                _filled_n = sum(1 for _r in _fill_marks for _v in _r if _v != "")
+                                                _msg_o = f"✅ Image se {_hit}/{_f7_total_rows} students ke {_filled_n} numbers भरे — जाँचकर 💾 Save करें"
+                                                st.session_state["p7_f7_fill"] = {"nonce": _nonce_o, "sig": _f7_data_sig, "marks": _fill_marks, "msg": _msg_o}
+                                                st.session_state["p7_f7_status"] = ""
+                                                st.rerun()
                                 # 💾 Foil ke "Save to Database" button se aaya hua data -> Marks Database (har Paper alag)
                                 if isinstance(_f7_ret, dict) and _f7_ret.get("action") == "save" and _f7_can_edit:
                                     _nonce7 = str(_f7_ret.get("nonce"))
