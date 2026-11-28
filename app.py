@@ -3020,7 +3020,8 @@ else:
                         "CCE List (Internal Evaluation - Multi Paper)",
                         "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
                         "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
-                        "CCE List - Paper-wise (P-1 to P-6)"
+                        "CCE List - Paper-wise (P-1 to P-6)",
+                        "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)"
                     ],
                     format_func=lambda _o: {
                         "University Official Blank Foil Sheets (Side-by-Side)": "F1 - University Blank Foil",
@@ -3029,6 +3030,7 @@ else:
                         "CCE List - Signature Format (CCE-1 to CCE-4 + Total)": "F4 - CCE List (Signature)",
                         "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)": "F5 - CCE Foil (Code No.)",
                         "CCE List - Paper-wise (P-1 to P-6)": "F6 - CCE List (P-1 to P-6)",
+                        "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)": "F7 - CCE List (CCE-1/2/3 Detail)",
                     }.get(_o, _o),
                     key="p7_foil_format_type_selector"
                 )
@@ -4401,6 +4403,136 @@ body.signmode #marksSet { display:none; }
                             </body></html>
                             """
                             st.components.v1.html(_f6_html, height=650, scrolling=True)
+
+                        # --- फ़ॉर्मेट 7: CCE LIST — har Paper (P-1..P-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
+                        elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)":
+                            import html as _html_f7
+                            import re as _re_f7
+                            F7_ROWS_PER_PAGE = 30   # ✏️ ek page par kitni rows
+                            F7_TOPN = 2             # ✏️ 3 CCE marks me se sabse zyada kitne jodkar Paper ka Total banega
+                            _f7_roman = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
+                            _f7_scope, _f7_n = "", 6
+                            if chosen_option != "All Years":
+                                _f7_m = _re_f7.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem|year)", str(chosen_option))
+                                if _f7_m:
+                                    _f7_num = int(_f7_m.group(1))
+                                    _f7_kind = "Semester" if _f7_m.group(2).lower() == "sem" else "Year"
+                                    _f7_scope = f"{_f7_roman.get(_f7_num, str(_f7_num))} {_f7_kind}"
+                                    if _f7_kind == "Semester" and _f7_num % 2 == 0:
+                                        _f7_n = 5   # even semester (2,4,6,8,10) => sirf P-1 se P-5
+                                else:
+                                    _f7_scope = str(chosen_option).strip()
+                            _f7_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
+                            _f7_exam = _html_f7.escape(f"{_f7_filter_txt} {_f7_scope}".strip())
+                            _f7_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+
+                            def _f7_total(vals):
+                                vals = [_f7_clean(v) for v in vals]
+                                if any(v == "" for v in vals):
+                                    return ""
+                                _ab = sum(1 for v in vals if v.upper() == "AB")
+                                if _ab >= 2:
+                                    return f"{_ab} AB"
+                                _nums = []
+                                for v in vals:
+                                    if v.upper() != "AB":
+                                        try:
+                                            _nums.append(float(v))
+                                        except ValueError:
+                                            pass
+                                _t = round(sum(sorted(_nums, reverse=True)[:int(F7_TOPN)]), 2)
+                                return str(int(_t)) if _t == int(_t) else str(_t)
+
+                            _f7_ab = lambda t: _html_f7.escape(t).replace("AB", "<span class='ab'>AB</span>")
+                            _f7_idx = cce_marks_index(cce_marks_load())
+                            _f7_scope_key = str(chosen_option).strip()
+                            _f7_papers = [f"Paper {_k}" for _k in range(1, _f7_n + 1)]
+                            st.caption("ℹ️ P-1..P-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain; Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
+
+                            _f7_head = (
+                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                f'<div class="exam"><b>Examination:</b> {_f7_exam}</div>'
+                                '<div class="ttl">CCE List (Internal Evaluation)</div>'
+                                '<div class="foil">FOIL</div>'
+                            )
+                            _f7_has_alt = any(not _f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
+                            _f7_roll_hdr = "Roll No. / Unique ID" if _f7_has_alt else "Roll No."
+                            _f7_mw = round(84.0 / (_f7_n * 4), 3)
+                            _f7_colgroup = (
+                                "<colgroup><col style='width:3.5%'><col style='width:8%'>"
+                                + "".join(f"<col style='width:{_f7_mw}%'>" for _ in range(_f7_n * 4))
+                                + "<col style='width:4.5%'></colgroup>"
+                            )
+                            _f7_th1 = "".join(f"<th colspan='4'>P-{_k}</th>" for _k in range(1, _f7_n + 1))
+                            _f7_th2 = "".join("<th>CCE-1</th><th>CCE-2</th><th>CCE-3</th><th>Total</th>" for _ in range(_f7_n))
+                            _f7_total_rows = len(records_list)
+                            _f7_pages = ""
+                            for _ps in range(0, _f7_total_rows, F7_ROWS_PER_PAGE):
+                                _rows = ""
+                                for _i in range(_ps, min(_ps + F7_ROWS_PER_PAGE, _f7_total_rows)):
+                                    _rec = records_list[_i]
+                                    _roll = _f7_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
+                                    if not _roll:
+                                        _roll = _f7_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
+                                    _app = _f7_clean(_rec.get("Admission Application Number", ""))
+                                    _tds, _ptots = "", []
+                                    for _pn in _f7_papers:
+                                        _vals = _f7_idx.get(_cce_key(_app, _f7_scope_key, _pn)) if _app else None
+                                        _vals = [_f7_clean(v) for v in _vals] if _vals else ["", "", ""]
+                                        _pt = _f7_total(_vals)
+                                        _ptots.append(_pt)
+                                        _tds += "".join(f"<td>{_f7_ab(v)}</td>" for v in _vals) + f"<td class='b'>{_f7_ab(_pt)}</td>"
+                                    # Master Total = sab Paper ke Total ka jod (AB wale Paper ka 0); sab Paper bhare hon tabhi dikhega
+                                    _mt = ""
+                                    if _ptots and all(_t != "" for _t in _ptots):
+                                        _sm = 0.0
+                                        for _t in _ptots:
+                                            if "AB" not in _t.upper():
+                                                try:
+                                                    _sm += float(_t)
+                                                except ValueError:
+                                                    pass
+                                        _sm = round(_sm, 2)
+                                        _mt = str(int(_sm)) if _sm == int(_sm) else str(_sm)
+                                    _rows += (
+                                        f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_tds}"
+                                        f"<td class='b'>{_mt}</td></tr>"
+                                    )
+                                _f7_pages += f"""
+                                <div class="page">
+                                  {_f7_head}
+                                  <table>
+                                    {_f7_colgroup}
+                                    <thead>
+                                      <tr><th rowspan="2">S. No.</th><th rowspan="2">{_f7_roll_hdr}</th>{_f7_th1}<th rowspan="2">Master Total</th></tr>
+                                      <tr>{_f7_th2}</tr>
+                                    </thead>
+                                    <tbody>{_rows}</tbody>
+                                  </table>
+                                </div>"""
+                            _f7_html = f"""
+                            <html><head><meta charset="utf-8"><style>
+                              body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
+                              .bar {{ text-align:right; margin-bottom:8px; }}
+                              .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; }}
+                              .page {{ width:100%; margin:0 auto 18px auto; page-break-after:always; overflow-x:auto; }}
+                              .page:last-child {{ page-break-after:auto; }}
+                              .clg, .exam, .ttl, .foil {{ border:1px solid #000; text-align:center; font-size:14px; padding:4px; }}
+                              .clg, .ttl, .foil {{ font-weight:bold; }}
+                              .exam, .ttl, .foil {{ border-top:none; }}
+                              table {{ width:100%; min-width:900px; border-collapse:collapse; table-layout:fixed; font-size:{_p7fs(9)}px; font-family:{p7_ff}; text-align:center; }}
+                              th, td {{ border:1px solid #000; padding:2px 2px; white-space:nowrap; overflow:hidden; vertical-align:middle; }}
+                              th {{ font-weight:bold; font-size:{_p7fs(9)}px; }}
+                              td.b {{ font-weight:bold; }}
+                              .ab {{ color:#d00; font-weight:bold; }}
+                              @page {{ size:A4 landscape; margin:8mm; }}
+                              @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ overflow:visible; }} table {{ min-width:0; }} }}
+                            </style></head><body>
+                              <div class="bar"><button onclick="window.print()">🖨️ Print</button></div>
+                              {_f7_pages}
+                            </body></html>
+                            """
+                            st.components.v1.html(_f7_html, height=650, scrolling=True)
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
