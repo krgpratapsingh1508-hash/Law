@@ -3680,7 +3680,9 @@ else:
                                 import json as _json_f5
                                 _f5_scope = ""
                                 if chosen_option != "All Years":
-                                    _f5_scope = str(chosen_option).replace(".", "").strip().replace("Sem", "SEMESTER").replace("Year", "YEAR")
+                                    import re as _re_f5
+                                    _f5_scope = _re_f5.sub(r"(?i)\bsem\.?", "SEMESTER", str(chosen_option).strip())
+                                    _f5_scope = _re_f5.sub(r"(?i)\byear\b", "YEAR", _f5_scope)
                                 # Examination line = chuna hua Branch/Subject Filter + Semester/Year Scope (ek hi line me)
                                 _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                                 _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
@@ -3689,6 +3691,15 @@ else:
                                 _f5_exam_h = _html_f5.escape(_f5_exam)
                                 _f5_subj_h = _html_f5.escape(_f5_subject)
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
+                                _f5_fill_html = _f5_fill.replace("AB", "<span class='ab'>AB</span>")
+                                _f5_nan = lambda v: "" if str(v).strip().lower() in ("nan", "none") else _html_f5.escape(str(v).strip())
+                                # Format 1 jaisa: Roll No. column me Roll No. (ya Roll No. na ho to Student Name) data se aayega
+                                _f5_has_names = any(
+                                    not str(_r.get("Roll No.", "")).strip().isdigit()
+                                    for _r in records_list if str(_r.get("Roll No.", "")).strip() not in ("", "nan", "None")
+                                )
+                                _f5_roll_hdr = "Roll No./ Student Name" if _f5_has_names else "Roll No."
+                                _w_code, _w_roll, _w_cce, _w_tot, _w_wd = (9, 31, 11, 9, 18) if _f5_has_names else (11, 17, 13, 11, 22)
                                 _f5_total = len(records_list)
 
                                 _f5_head = (
@@ -3696,17 +3707,18 @@ else:
                                     f'<div class="meta"><b>Examination:</b> {_f5_exam_h}</div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
                                 )
-                                _f5_nan = lambda v: "" if str(v).strip().lower() in ("nan", "none") else _html_f5.escape(str(v).strip())
 
                                 # 📄 Marks pages (Code No. foil)
                                 f5_pages_html = ""
                                 for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
                                     _rows_html = ""
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
+                                        _rv = _f5_nan(records_list[_code - 1].get("Roll No.", ""))
+                                        _rcls = "" if (_rv.isdigit() or not _rv) else " class='l nm'"
                                         _rows_html += (
-                                            f"<tr><td class='b'>{_code}</td><td></td>"
+                                            f"<tr><td class='b'>{_code}</td><td{_rcls}>{_rv}</td>"
                                             f"<td class='ed'></td><td class='ed'></td><td class='ed'></td>"
-                                            f"<td class='f tot'>{_f5_fill}</td><td class='f wd'>{_f5_fill}</td></tr>"
+                                            f"<td class='f tot'>{_f5_fill_html}</td><td class='f wd'>{_f5_fill_html}</td></tr>"
                                         )
                                     f5_pages_html += f"""
                                     <div class="page">
@@ -3716,14 +3728,14 @@ else:
                                           <tr><th colspan="7" class="foil">FOIL</th></tr>
                                           <tr><th colspan="2">1</th><th colspan="5">2</th></tr>
                                           <tr>
-                                            <th rowspan="2" style="width:11%;">Code No.</th>
-                                            <th rowspan="2" style="width:17%;">Roll No.</th>
+                                            <th rowspan="2" style="width:{_w_code}%;">Code No.</th>
+                                            <th rowspan="2" style="width:{_w_roll}%;">{_f5_roll_hdr}</th>
                                             <th colspan="5">Marks Obtained</th>
                                           </tr>
                                           <tr>
-                                            <th style="width:13%;">CCE-I</th><th style="width:13%;">CCE-II</th>
-                                            <th style="width:13%;">CCE-III</th><th style="width:11%;">Total</th>
-                                            <th style="width:22%;">In Words</th>
+                                            <th style="width:{_w_cce}%;">CCE-I</th><th style="width:{_w_cce}%;">CCE-II</th>
+                                            <th style="width:{_w_cce}%;">CCE-III</th><th style="width:{_w_tot}%;">Total</th>
+                                            <th style="width:{_w_wd}%;">In Words</th>
                                           </tr>
                                         </thead>
                                         <tbody>{_rows_html}</tbody>
@@ -3779,6 +3791,8 @@ else:
                                     th.foil { font-size:__FS12__px; letter-spacing:2px; }
                                     td.b { font-weight:bold; }
                                     td.l { text-align:left; }
+                                    td.nm { white-space:nowrap; padding-left:6px; }
+                                    .ab, td.ab { color:#e00000; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
                                     td.f { font-size:__FS8__px; }
                                     td.tot.has, td.wd.has { font-size:__FS10__px; font-weight:bold; }
                                     td.hi { background:#92d050; -webkit-print-color-adjust:exact; print-color-adjust:exact; font-weight:bold; }
@@ -3803,6 +3817,7 @@ else:
                                   <div id="signSet">__SIGN__</div>
                                   <script>
                                     var PREFILL = __PREFILL__;
+                                    var PREFILL_HTML = __PREFILL_HTML__;
                                     var TOPN = __TOPN__;
                                     var cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
                                     var btn = document.getElementById('modeBtn');
@@ -3836,11 +3851,12 @@ else:
                                       var items = [];
                                       eds.forEach(function(c, i) {
                                         c.classList.remove('hi');
+                                        c.classList.toggle('ab', (c.textContent || '').trim().toUpperCase() === 'AB');
                                         var v = parseFloat((c.textContent || '').trim());
                                         if (!isNaN(v)) { items.push({v: v, i: i}); }
                                       });
                                       if (!items.length) {
-                                        tot.textContent = PREFILL; wd.textContent = PREFILL;
+                                        tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
                                         tot.classList.remove('has'); wd.classList.remove('has');
                                         return;
                                       }
@@ -3892,6 +3908,7 @@ else:
                                     .replace("__FS12__", str(_p7fs(12))).replace("__FS10__", str(_p7fs(10))).replace("__FS8__", str(_p7fs(8)))
                                     .replace("__FF__", str(p7_ff))
                                     .replace("__PREFILL__", _json_f5.dumps(F5_PREFILL))
+                                    .replace("__PREFILL_HTML__", _json_f5.dumps(_f5_fill_html))
                                     .replace("__TOPN__", str(int(F5_TOPN)))
                                     .replace("__MARKS__", f5_pages_html)
                                     .replace("__SIGN__", f5_sign_html)
