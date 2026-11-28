@@ -2788,7 +2788,7 @@ else:
                 p7_f5_class_line = ""
                 if p7_is_f5_format:
                     p7_f5_class_line = st.text_input(
-                        "🎓 Examination / Class लिखें (जैसे: B.A. LL.B.) — Semester/Year नीचे वाली Scope से अपने-आप जुड़ जाएगा:",
+                        "📚 Subject लिखें (जैसे: Political Science) — Examination line नीचे के Filter और Semester/Year Scope से अपने-आप बनेगी:",
                         key="p7_f5_class_line"
                     ).strip()
 
@@ -3681,8 +3681,11 @@ else:
                                 _f5_scope = ""
                                 if chosen_option != "All Years":
                                     _f5_scope = str(chosen_option).replace(".", "").strip().replace("Sem", "SEMESTER").replace("Year", "YEAR")
-                                _f5_exam = f"{p7_f5_class_line} {_f5_scope}".strip()
-                                _f5_subject = "" if selected_subject == "All Subjects" else selected_subject
+                                # Examination line = chuna hua Branch/Subject Filter + Semester/Year Scope (ek hi line me)
+                                _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
+                                _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
+                                # Subject line = jo upar text box me likha gaya
+                                _f5_subject = p7_f5_class_line
                                 _f5_exam_h = _html_f5.escape(_f5_exam)
                                 _f5_subj_h = _html_f5.escape(_f5_subject)
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
