@@ -3021,7 +3021,19 @@ else:
                         "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
                         "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)"
                     ],
+                    format_func=lambda _o: {
+                        "University Official Blank Foil Sheets (Side-by-Side)": "F1 - University Blank Foil",
+                        "CCE Mark Entry (Detailed Marks View)": "F2 - CCE Mark Entry",
+                        "CCE List (Internal Evaluation - Multi Paper)": "F3 - CCE List (Multi Paper)",
+                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)": "F4 - CCE List (Signature)",
+                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)": "F5 - CCE Foil (Code No.)",
+                    }.get(_o, _o),
                     key="p7_foil_format_type_selector"
+                )
+                st.markdown(
+                    "<style>div[data-baseweb='popover'] li, div[data-baseweb='select'] div[value] "
+                    "{ white-space: normal !important; word-break: break-word !important; }</style>",
+                    unsafe_allow_html=True
                 )
                 p7_is_sig_format = (foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)")
 
