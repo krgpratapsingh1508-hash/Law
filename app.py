@@ -4521,9 +4521,10 @@ body.signmode #marksSet { display:none; }
                               .clg, .ttl, .foil {{ font-weight:bold; }}
                               .exam, .ttl, .foil {{ border-top:none; }}
                               table {{ width:100%; min-width:900px; border-collapse:collapse; table-layout:fixed; font-size:{_p7fs(9)}px; font-family:{p7_ff}; text-align:center; }}
-                              th, td {{ border:1px solid #000; padding:2px 2px; white-space:nowrap; overflow:hidden; vertical-align:middle; }}
+                              th, td {{ border:1px solid #000; padding:2px 2px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; vertical-align:middle; }}
                               th {{ font-weight:bold; font-size:{_p7fs(9)}px; }}
                               td.b {{ font-weight:bold; }}
+                              td:nth-child(n+3) {{ white-space:nowrap; }}
                               .ab {{ color:#d00; font-weight:bold; }}
                               @page {{ size:A4 landscape; margin:8mm; }}
                               @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ overflow:visible; }} table {{ min-width:0; }} }}
