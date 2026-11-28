@@ -3967,6 +3967,11 @@ else:
                                 _f5_roll_hdr = "Roll No./ Student Name" if _f5_has_names else "Roll No."
                                 _w_code, _w_roll, _w_cce, _w_tot, _w_wd = (9, 31, 11, 9, 18) if _f5_has_names else (11, 17, 13, 11, 22)
                                 _f5_total = len(records_list)
+                                # 🆕 Jab Roll No. ki jagah Name aa raha ho, tab Code No. ke right me "Unique ID" ka alag column judta hai
+                                _f5_show_uid = bool(_f5_has_names)
+                                _f5_uid_th = '<th rowspan="2">Unique ID</th>' if _f5_show_uid else ""
+                                _f5_c_foil = 8 if _f5_show_uid else 7
+                                _f5_c_one = 3 if _f5_show_uid else 2
 
                                 # ==========================================================
                                 # 💾 CCE-I / II / III MARKS — Database se bharte hain, yahin edit karke Save karein
@@ -4041,8 +4046,12 @@ else:
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
                                         _rv = _f5_nan(records_list[_code - 1].get("Roll No.", ""))
                                         _rcls = "" if (_rv.isdigit() or not _rv) else " class='l nm'"
+                                        _uid_td = ""
+                                        if _f5_show_uid:
+                                            _uid_raw = records_list[_code - 1].get("Unique Id", records_list[_code - 1].get("Unique ID", ""))
+                                            _uid_td = f"<td>{_f5_nan(_uid_raw)}</td>"
                                         _rows_html += (
-                                            f"<tr><td class='b'>{_code}</td><td{_rcls}>{_rv}</td>"
+                                            f"<tr><td class='b'>{_code}</td>{_uid_td}<td{_rcls}>{_rv}</td>"
                                             + "".join(f"<td class='ed'>{_html_f5.escape(_mv)}</td>" for _mv in _f5_vals[_code - 1])
                                             + f"<td class='f tot'>{_f5_fill_html}</td><td class='f wd'>{_f5_fill_html}</td></tr>"
                                         )
@@ -4051,10 +4060,11 @@ else:
                                       {_f5_head}
                                       <table>
                                         <thead>
-                                          <tr><th colspan="7" class="foil">FOIL</th></tr>
-                                          <tr><th colspan="2">1</th><th colspan="5">2</th></tr>
+                                          <tr><th colspan="{_f5_c_foil}" class="foil">FOIL</th></tr>
+                                          <tr><th colspan="{_f5_c_one}">1</th><th colspan="5">2</th></tr>
                                           <tr>
                                             <th rowspan="2">Code No.</th>
+                                            {_f5_uid_th}
                                             <th rowspan="2">{_f5_roll_hdr}</th>
                                             <th colspan="5">Marks Obtained</th>
                                           </tr>
