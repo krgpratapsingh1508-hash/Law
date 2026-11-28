@@ -3681,8 +3681,8 @@ else:
                                 _f5_scope = ""
                                 if chosen_option != "All Years":
                                     import re as _re_f5
-                                    _f5_scope = _re_f5.sub(r"(?i)\bsem\.?", "SEMESTER", str(chosen_option).strip())
-                                    _f5_scope = _re_f5.sub(r"(?i)\byear\b", "YEAR", _f5_scope)
+                                    _f5_scope = _re_f5.sub(r"(?i)\bsem\.?", "Semester", str(chosen_option).strip())
+                                    _f5_scope = _re_f5.sub(r"(?i)\byear\b", "Year", _f5_scope)
                                 # Examination line = chuna hua Branch/Subject Filter + Semester/Year Scope (ek hi line me)
                                 _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                                 _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
