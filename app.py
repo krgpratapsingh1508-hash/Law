@@ -170,6 +170,161 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
 """
 
 
+_F7_SHELL_HTML = r"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style id="dyn"></style>
+</head>
+<body>
+<div class="bar">
+  <span id="statusLbl"></span>
+  <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+  <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="blankBtn" type="button">📄 Blank List</button>
+  <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="printBtn" type="button">🖨️ Print</button>
+</div>
+<div id="marksSet"></div>
+<div id="blankSet"></div>
+<script>
+  var A = null, domSig = null, cells = [], editing = false, blanking = false;
+  var TOPN = 2, NP = 6;
+  var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
+  var blankBtn = document.getElementById('blankBtn'), saveBtn = document.getElementById('saveBtn');
+  var statusLbl = document.getElementById('statusLbl');
+
+  function post(type, data) {
+    var m = {isStreamlitMessage: true, type: type};
+    for (var k in data) { m[k] = data[k]; }
+    window.parent.postMessage(m, "*");
+  }
+
+  // Har Paper: teeno CCE bhare hon tabhi Total (sabse zyada TOPN ka jod); 2/3 AB => "2 AB"/"3 AB".
+  // Master Total = sab Paper ke Total ka jod (AB wale Paper ka 0); sab Paper ka Total aaye tabhi.
+  function calcRow(tr) {
+    var eds = Array.prototype.slice.call(tr.querySelectorAll('td.ed'));
+    var tots = Array.prototype.slice.call(tr.querySelectorAll('td.ptot'));
+    var mt = tr.querySelector('td.mt');
+    var master = 0, allDone = tots.length > 0;
+    for (var p = 0; p < tots.length; p++) {
+      var g = eds.slice(p * 3, p * 3 + 3);
+      var filled = 0, abCount = 0, nums = [];
+      g.forEach(function(c) {
+        var t = (c.textContent || '').trim();
+        c.classList.toggle('ab', t.toUpperCase() === 'AB');
+        if (t !== '') { filled++; }
+        if (t.toUpperCase() === 'AB') { abCount++; }
+        var v = parseFloat(t);
+        if (!isNaN(v) && t.toUpperCase() !== 'AB') { nums.push(v); }
+      });
+      var cell = tots[p];
+      if (filled < 3) { cell.innerHTML = ''; allDone = false; continue; }
+      if (abCount >= 2) { cell.innerHTML = abCount + " <span class='ab'>AB</span>"; continue; }
+      nums.sort(function(a, b) { return b - a; });
+      var s = 0;
+      nums.slice(0, TOPN).forEach(function(x) { s += x; });
+      s = Math.round(s * 100) / 100;
+      cell.textContent = String(s);
+      master += s;
+    }
+    if (mt) { mt.textContent = allDone ? String(Math.round(master * 100) / 100) : ''; }
+  }
+
+  function setBlank(on) {
+    if (on && editing) { setMode(false); }
+    blanking = on;
+    document.body.classList.toggle('blankmode', on);
+    blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
+    btn.disabled = on; saveBtn.disabled = on;
+    lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+  function setMode(on) {
+    editing = on;
+    cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    document.body.classList.toggle('entry', on);
+    btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+    lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+    if (on && cells.length) { cells[0].focus(); }
+  }
+  btn.addEventListener('click', function() { setMode(!editing); });
+  blankBtn.addEventListener('click', function() { setBlank(!blanking); });
+  document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+  window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
+
+  saveBtn.addEventListener('click', function() {
+    if (editing) { setMode(false); }
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var marks = rows.map(function(tr) {
+      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return (c.textContent || '').trim(); });
+    });
+    statusLbl.textContent = '⏳ Saving...';
+    post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
+  });
+
+  function build(a) {
+    document.getElementById('marksSet').innerHTML = a.marks_html;
+    document.getElementById('blankSet').innerHTML = a.blank_html;
+    TOPN = a.topn; NP = a.np;
+    cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+    var step = NP * 3;   // ek row neeche, usi column me
+    cells.forEach(function(td, i) {
+      td.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var nxt = cells[i + step];
+          if (nxt) { nxt.focus(); }
+        }
+      });
+      td.addEventListener('input', function() { calcRow(td.parentElement); });
+    });
+    document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);
+    editing = false;
+    document.body.classList.remove('entry');
+    btn.textContent = '✏️ Data Entry Mode';
+    lbl.textContent = blanking ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+
+  function onRender(a) {
+    A = a;
+    document.getElementById('dyn').textContent = a.css;
+    if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
+    saveBtn.style.display = a.can_save ? '' : 'none';
+    statusLbl.textContent = a.status || '';
+    post("streamlit:setFrameHeight", {height: 700});
+  }
+
+  window.addEventListener("message", function(ev) {
+    var d = ev.data;
+    if (d && d.type === "streamlit:render") { onRender(d.args); }
+  });
+  post("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
+"""
+
+
+@st.cache_resource(show_spinner=False)
+def _p7_get_foil_component_f7():
+    """F7 ka alag two-way component (F5 wale se bilkul alag folder/naam)."""
+    import tempfile
+    try:
+        _base = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _base = os.getcwd()
+    for _root in (_base, tempfile.gettempdir()):
+        try:
+            _d = os.path.join(_root, "_p7_foil_component_f7")
+            os.makedirs(_d, exist_ok=True)
+            with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+                _fh.write(_F7_SHELL_HTML)
+            return components.declare_component("p7_foil_marks_component_f7", path=_d)
+        except Exception:
+            continue
+    return None
+
+
 @st.cache_resource(show_spinner=False)
 def _p7_get_foil_component():
     """index.html ko app ke saath wale folder me likh kar two-way component register karta hai."""
@@ -4404,10 +4559,11 @@ body.signmode #marksSet { display:none; }
                             """
                             st.components.v1.html(_f6_html, height=650, scrolling=True)
 
-                        # --- फ़ॉर्मेट 7: CCE LIST — har Paper (P-1..P-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
+                        # --- फ़ॉर्मेट 7: CCE LIST — har Paper (Paper-1..Paper-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
                         elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)":
                             import html as _html_f7
                             import re as _re_f7
+                            import hashlib as _hashlib_f7
                             F7_ROWS_PER_PAGE = 30   # ✏️ ek page par kitni rows
                             F7_TOPN = 2             # ✏️ 3 CCE marks me se sabse zyada kitne jodkar Paper ka Total banega
                             _f7_roman = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
@@ -4419,23 +4575,33 @@ body.signmode #marksSet { display:none; }
                                     _f7_kind = "Semester" if _f7_m.group(2).lower() == "sem" else "Year"
                                     _f7_scope = f"{_f7_roman.get(_f7_num, str(_f7_num))} {_f7_kind}"
                                     if _f7_kind == "Semester" and _f7_num % 2 == 0:
-                                        _f7_n = 5   # even semester (2,4,6,8,10) => sirf P-1 se P-5
+                                        _f7_n = 5   # even semester (2,4,6,8,10) => sirf Paper-1 se Paper-5
                                 else:
                                     _f7_scope = str(chosen_option).strip()
                             _f7_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                             _f7_exam = _html_f7.escape(f"{_f7_filter_txt} {_f7_scope}".strip())
                             _f7_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+                            _f7_norm = lambda v: "AB" if _f7_clean(v).upper() == "AB" else _f7_clean(v)
+
+                            def _f7_valid(v):
+                                if v in ("", "AB"):
+                                    return True
+                                try:
+                                    float(v)
+                                    return True
+                                except ValueError:
+                                    return False
 
                             def _f7_total(vals):
-                                vals = [_f7_clean(v) for v in vals]
+                                vals = [_f7_norm(v) for v in vals]
                                 if any(v == "" for v in vals):
                                     return ""
-                                _ab = sum(1 for v in vals if v.upper() == "AB")
+                                _ab = sum(1 for v in vals if v == "AB")
                                 if _ab >= 2:
                                     return f"{_ab} AB"
                                 _nums = []
                                 for v in vals:
-                                    if v.upper() != "AB":
+                                    if v != "AB":
                                         try:
                                             _nums.append(float(v))
                                         except ValueError:
@@ -4447,7 +4613,10 @@ body.signmode #marksSet { display:none; }
                             _f7_idx = cce_marks_index(cce_marks_load())
                             _f7_scope_key = str(chosen_option).strip()
                             _f7_papers = [f"Paper {_k}" for _k in range(1, _f7_n + 1)]
-                            st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain; Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
+                            _f7_can_edit = role in ["full_admin", "p7_role"]
+                            if st.session_state.get("p7_f7_flash"):
+                                st.success(st.session_state.pop("p7_f7_flash"))
+                            st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
@@ -4466,22 +4635,39 @@ body.signmode #marksSet { display:none; }
                             _f7_th1 = "".join(f"<th colspan='4'>Paper-{_k}</th>" for _k in range(1, _f7_n + 1))
                             _f7_th2 = "".join("<th class='sm'>CCE-1</th><th class='sm'>CCE-2</th><th class='sm'>CCE-3</th><th class='sm'>Total</th>" for _ in range(_f7_n))
                             _f7_total_rows = len(records_list)
-                            _f7_pages = ""
+                            _f7_apps = [_f7_clean(_r.get("Admission Application Number", "")) for _r in records_list]
+
+                            def _f7_page(rows_html):
+                                return f"""
+                                <div class="page">
+                                  {_f7_head}
+                                  <table>
+                                    {_f7_colgroup}
+                                    <thead>
+                                      <tr><th rowspan="2">S. No.</th><th rowspan="2">{_f7_roll_hdr}</th>{_f7_th1}<th rowspan="2">Master Total</th></tr>
+                                      <tr>{_f7_th2}</tr>
+                                    </thead>
+                                    <tbody>{rows_html}</tbody>
+                                  </table>
+                                </div>"""
+
+                            _f7_pages, _f7_blank_pages = "", ""
                             for _ps in range(0, _f7_total_rows, F7_ROWS_PER_PAGE):
-                                _rows = ""
+                                _rows, _brows = "", ""
                                 for _i in range(_ps, min(_ps + F7_ROWS_PER_PAGE, _f7_total_rows)):
                                     _rec = records_list[_i]
                                     _roll = _f7_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
                                     if not _roll:
                                         _roll = _f7_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
-                                    _app = _f7_clean(_rec.get("Admission Application Number", ""))
-                                    _tds, _ptots = "", []
+                                    _app = _f7_apps[_i]
+                                    _tds, _btds, _ptots = "", "", []
                                     for _pn in _f7_papers:
                                         _vals = _f7_idx.get(_cce_key(_app, _f7_scope_key, _pn)) if _app else None
-                                        _vals = [_f7_clean(v) for v in _vals] if _vals else ["", "", ""]
+                                        _vals = [_f7_norm(v) for v in _vals] if _vals else ["", "", ""]
                                         _pt = _f7_total(_vals)
                                         _ptots.append(_pt)
-                                        _tds += "".join(f"<td class='sm'>{_f7_ab(v)}</td>" for v in _vals) + f"<td class='b sm'>{_f7_ab(_pt)}</td>"
+                                        _tds += "".join(f"<td class='sm ed'>{_f7_ab(v)}</td>" for v in _vals) + f"<td class='b sm ptot'>{_f7_ab(_pt)}</td>"
+                                        _btds += "<td class='sm'></td><td class='sm'></td><td class='sm'></td><td class='b sm'></td>"
                                     # Master Total = sab Paper ke Total ka jod (AB wale Paper ka 0); sab Paper bhare hon tabhi dikhega
                                     _mt = ""
                                     if _ptots and all(_t != "" for _t in _ptots):
@@ -4496,45 +4682,99 @@ body.signmode #marksSet { display:none; }
                                         _mt = str(int(_sm)) if _sm == int(_sm) else str(_sm)
                                     _rows += (
                                         f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_tds}"
-                                        f"<td class='b'>{_mt}</td></tr>"
+                                        f"<td class='b mt'>{_mt}</td></tr>"
                                     )
-                                _f7_pages += f"""
-                                <div class="page">
-                                  {_f7_head}
-                                  <table>
-                                    {_f7_colgroup}
-                                    <thead>
-                                      <tr><th rowspan="2">S. No.</th><th rowspan="2">{_f7_roll_hdr}</th>{_f7_th1}<th rowspan="2">Master Total</th></tr>
-                                      <tr>{_f7_th2}</tr>
-                                    </thead>
-                                    <tbody>{_rows}</tbody>
-                                  </table>
-                                </div>"""
-                            _f7_html = f"""
-                            <html><head><meta charset="utf-8"><style>
-                              body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
-                              .bar {{ text-align:right; margin-bottom:8px; }}
-                              .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; }}
-                              .page {{ width:100%; margin:0 auto 18px auto; page-break-after:always; overflow-x:auto; }}
-                              .page:last-child {{ page-break-after:auto; }}
-                              .clg, .exam, .ttl, .foil {{ border:1px solid #000; text-align:center; font-size:14px; padding:4px; }}
-                              .clg, .ttl, .foil {{ font-weight:bold; }}
-                              .exam, .ttl, .foil {{ border-top:none; }}
-                              table {{ width:100%; min-width:900px; border-collapse:collapse; table-layout:fixed; font-size:{_p7fs(9)}px; font-family:{p7_ff}; text-align:center; }}
-                              th, td {{ border:1px solid #000; padding:2px 2px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; vertical-align:middle; }}
-                              th {{ font-weight:bold; font-size:{_p7fs(9)}px; }}
-                              td.b {{ font-weight:bold; }}
-                              th.sm, td.sm {{ font-size:{_p7fs(7)}px; }}
-                              td:nth-child(n+3) {{ white-space:nowrap; }}
-                              .ab {{ color:#d00; font-weight:bold; }}
-                              @page {{ size:A4 landscape; margin:8mm; }}
-                              @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ overflow:visible; }} table {{ min-width:0; }} }}
-                            </style></head><body>
-                              <div class="bar"><button onclick="window.print()">🖨️ Print</button></div>
-                              {_f7_pages}
-                            </body></html>
-                            """
-                            st.components.v1.html(_f7_html, height=650, scrolling=True)
+                                    _brows += (
+                                        f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_btds}<td class='b'></td></tr>"
+                                    )
+                                _f7_pages += _f7_page(_rows)
+                                _f7_blank_pages += _f7_page(_brows)
+
+                            _f7_css = """body { font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }
+.bar { text-align:right; margin-bottom:8px; }
+.bar button { padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }
+.bar #modeLbl { font-size:12px; font-weight:bold; margin-right:8px; }
+#statusLbl { font-size:12px; font-weight:bold; margin-right:8px; color:#1b5e20; }
+.page { width:100%; margin:0 auto 18px auto; page-break-after:always; overflow-x:auto; }
+.page:last-child { page-break-after:auto; }
+.clg, .exam, .ttl, .foil { border:1px solid #000; text-align:center; font-size:14px; padding:4px; font-family:__FF__; }
+.clg, .ttl, .foil { font-weight:bold; }
+.exam, .ttl, .foil { border-top:none; }
+table { width:100%; min-width:900px; border-collapse:collapse; table-layout:fixed; font-size:__FS9__px; font-family:__FF__; text-align:center; }
+th, td { border:1px solid #000; padding:2px 2px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; vertical-align:middle; }
+th { font-weight:bold; font-size:__FS9__px; }
+td.b { font-weight:bold; }
+th.sm, td.sm { font-size:__FS7__px; }
+td:nth-child(n+3) { white-space:nowrap; }
+.ab { color:#d00; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+td.ab { color:#d00; font-weight:bold; }
+body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
+body.entry td.ed:focus { outline:2px solid #0b57d0; }
+#blankSet { display:none; }
+body.blankmode #blankSet { display:block; }
+body.blankmode #marksSet { display:none; }
+#blankSet td { height:22px; }
+@page { size:A4 landscape; margin:8mm; }
+@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } }"""
+                            _f7_css = (
+                                _f7_css.replace("__FS9__", str(_p7fs(9))).replace("__FS7__", str(_p7fs(7)))
+                                .replace("__FF__", str(p7_ff))
+                            )
+                            _f7_data_sig = _hashlib_f7.md5(("|".join(_f7_apps) + "##" + _f7_scope_key.upper() + "##" + str(_f7_n)).encode("utf-8")).hexdigest()[:12]
+                            _f7_dom_sig = _hashlib_f7.md5((_f7_css + _f7_pages + _f7_blank_pages).encode("utf-8")).hexdigest()[:12]
+
+                            _f7_comp = _p7_get_foil_component_f7()
+                            if _f7_comp is None:
+                                st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
+                            else:
+                                _f7_ret = _f7_comp(
+                                    css=_f7_css, marks_html=_f7_pages, blank_html=_f7_blank_pages,
+                                    topn=int(F7_TOPN), np=int(_f7_n), data_sig=_f7_data_sig, dom_sig=_f7_dom_sig,
+                                    can_save=bool(_f7_can_edit), status=st.session_state.get("p7_f7_status", ""),
+                                    key="p7_f7_foil_component", default=None
+                                )
+                                # 💾 Foil ke "Save to Database" button se aaya hua data -> Marks Database (har Paper alag)
+                                if isinstance(_f7_ret, dict) and _f7_ret.get("action") == "save" and _f7_can_edit:
+                                    _nonce7 = str(_f7_ret.get("nonce"))
+                                    if st.session_state.get("p7_f7_last_nonce") != _nonce7:
+                                        st.session_state["p7_f7_last_nonce"] = _nonce7
+                                        _mk7 = _f7_ret.get("marks") or []
+                                        if _f7_ret.get("sig") != _f7_data_sig or len(_mk7) != _f7_total_rows:
+                                            st.session_state["p7_f7_status"] = "⚠️ List बदल गई थी, दोबारा Save करें"
+                                            st.warning("⚠️ फ़ॉयल की list और अभी चुने Filters की list अलग हैं। कृपया पेज को ताज़ा करके दोबारा Save करें।")
+                                        else:
+                                            try:
+                                                _upd7, _bad7, _nomatch7, _stu7 = [], [], 0, 0
+                                                for _i, _row in enumerate(_mk7):
+                                                    _row = [_f7_norm(_v) for _v in list(_row)]
+                                                    _row = (_row + [""] * (_f7_n * 3))[:_f7_n * 3]
+                                                    if not all(_f7_valid(_v) for _v in _row):
+                                                        _bad7.append(str(_i + 1))
+                                                        continue
+                                                    if not _f7_apps[_i]:
+                                                        _nomatch7 += 1
+                                                        continue
+                                                    _stu7 += 1
+                                                    for _k, _pn in enumerate(_f7_papers):
+                                                        _v3 = _row[_k * 3:_k * 3 + 3]
+                                                        _upd7.append({
+                                                            "app": _f7_apps[_i], "scope": _f7_scope_key, "paper": _pn,
+                                                            "name": _f7_clean(records_list[_i].get("Student Name", "")),
+                                                            "roll": _f7_clean(records_list[_i].get("_orig_roll", "")),
+                                                            "vals": _v3, "total": _f7_total(_v3),
+                                                        })
+                                                cce_marks_save(_upd7)
+                                                _msg7 = f"🎉 '{_f7_scope_key}' के {_stu7} छात्रों के Paper-1 से Paper-{_f7_n} तक के CCE-1/2/3 marks Marks Database में सेव हो गए।"
+                                                if _nomatch7:
+                                                    _msg7 += f" ({_nomatch7} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
+                                                if _bad7:
+                                                    _msg7 += " ⚠️ नंबर/AB के अलावा कुछ और लिखा होने से ये S. No. सेव नहीं हुए: " + ", ".join(_bad7)
+                                                st.session_state["p7_f7_status"] = f"✅ {_stu7} saved"
+                                                st.session_state["p7_f7_flash"] = _msg7
+                                                st.rerun()
+                                            except Exception as _f7_err:
+                                                st.session_state["p7_f7_status"] = "❌ Save नहीं हुआ"
+                                                st.error(f"Marks सेव करने में तकनीकी समस्या: {_f7_err}")
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
