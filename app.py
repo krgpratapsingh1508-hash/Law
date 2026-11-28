@@ -4323,6 +4323,12 @@ body.signmode #marksSet { display:none; }
                             )
                             _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
                             _f6_total_rows = len(records_list)
+                            # Fixed widths => Name / Father Name lambe hone par agli line me wrap honge
+                            _f6_pw = round(40.0 / _f6_n, 2)
+                            _f6_colgroup = (
+                                "<colgroup><col style='width:6%'><col style='width:12%'><col style='width:21%'><col style='width:21%'>"
+                                + "".join(f"<col style='width:{_f6_pw}%'>" for _ in range(_f6_n)) + "</colgroup>"
+                            )
                             # Agar kisi bhi student ka Roll No. khali hai (Unique ID dikhegi) to heading badal jaati hai
                             _f6_roll_hdr = "Roll No. / Unique ID" if any(
                                 not _f6_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list
@@ -4342,7 +4348,7 @@ body.signmode #marksSet { display:none; }
                                         _tds += f"<td class='mk'>{_cv_h}</td>"
                                     _rows += (
                                         f"<tr><td class='b'>{_i + 1}</td><td>{_html_f6.escape(_roll)}</td>"
-                                        f"<td class='l'>{_html_f6.escape(_f6_clean(_rec.get('Student Name', '')).upper())}</td>"
+                                        f"<td class='l nm'>{_html_f6.escape(_f6_clean(_rec.get('Student Name', '')).upper())}</td>"
                                         f"<td class='l'>{_html_f6.escape(_f6_clean(_rec.get('Father Name', '')).upper())}</td>"
                                         f"{_tds}</tr>"
                                     )
@@ -4350,6 +4356,7 @@ body.signmode #marksSet { display:none; }
                                 <div class="page">
                                   {_f6_head}
                                   <table>
+                                    {_f6_colgroup}
                                     <thead><tr><th>S. No.</th><th>{_f6_roll_hdr}</th><th>Name</th><th>Father Name</th>{_f6_th}</tr></thead>
                                     <tbody>{_rows}</tbody>
                                   </table>
@@ -4365,11 +4372,12 @@ body.signmode #marksSet { display:none; }
                               .exam {{ border:1px solid #000; border-top:none; text-align:center; font-size:16px; padding:5px; }}
                               .ttl {{ border:1px solid #000; border-top:none; text-align:center; font-weight:bold; font-size:17px; padding:5px; }}
                               .foil {{ border:1px solid #000; border-top:none; text-align:center; font-weight:bold; font-size:17px; padding:5px; }}
-                              table {{ width:100%; border-collapse:collapse; table-layout:auto; font-size:{_p7fs(11)}px; font-family:{p7_ff}; text-align:center; }}
-                              th, td {{ border:1px solid #000; padding:2px 4px; white-space:nowrap; }}
+                              table {{ width:100%; border-collapse:collapse; table-layout:fixed; font-size:{_p7fs(11)}px; font-family:{p7_ff}; text-align:center; }}
+                              th, td {{ border:1px solid #000; padding:2px 4px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; vertical-align:middle; }}
                               th {{ font-weight:bold; font-size:{_p7fs(13)}px; padding:5px 4px; }}
                               td.l {{ text-align:left; }} td.b {{ font-weight:bold; }}
-                              td.mk {{ min-width:46px; }}
+                              td.nm {{ white-space:normal; word-break:break-word; width:150px; max-width:150px; }}
+                              td.mk {{ white-space:nowrap; }}
                               .ab {{ color:#d00; font-weight:bold; }}
                               @page {{ size:A4; margin:10mm; }}
                               @media print {{ .bar {{ display:none; }} body {{ margin:0; }} }}
