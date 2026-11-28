@@ -3674,7 +3674,7 @@ else:
                                 st.warning("⚠️ चुने गए Filters से कोई record नहीं मिला।")
                             else:
                                 F5_ROWS_PER_PAGE = 35        # ✏️ एक पेज पर कितनी rows
-                                F5_PREFILL = "2 AB"          # ✏️ marks भरने से पहले Total और In Words कॉलम में यही दिखेगा ("" करने पर खाली)
+                                F5_PREFILL = ""              # ✏️ Total/In Words शुरू में खाली रहते हैं (यहाँ कुछ लिखने पर शुरू से वही दिखेगा)
                                 F5_TOPN = 2                  # ✏️ CCE-I/II/III में से सबसे ज़्यादा कितने marks green होंगे और Total में जुड़ेंगे
                                 F5_SIGN_ROWS_PER_PAGE = 14   # ✏️ Sign. List के एक पेज पर कितनी rows
                                 import json as _json_f5
@@ -3852,15 +3852,23 @@ else:
                                       var tot = tr.querySelector('td.tot');
                                       var wd = tr.querySelector('td.wd');
                                       var items = [];
+                                      var filled = 0;
                                       eds.forEach(function(c, i) {
                                         c.classList.remove('hi');
+                                        if ((c.textContent || '').trim() !== '') { filled++; }
                                         c.classList.toggle('ab', (c.textContent || '').trim().toUpperCase() === 'AB');
                                         var v = parseFloat((c.textContent || '').trim());
                                         if (!isNaN(v)) { items.push({v: v, i: i}); }
                                       });
-                                      if (!items.length) {
+                                      // Total / In Words tabhi aayenge jab teeno CCE cells bhar jayein
+                                      if (filled < eds.length) {
                                         tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
                                         tot.classList.remove('has'); wd.classList.remove('has');
+                                        return;
+                                      }
+                                      if (!items.length) {   // teeno me AB / koi number nahi
+                                        tot.innerHTML = "<span class='ab'>AB</span>"; wd.innerHTML = "<span class='ab'>AB</span>";
+                                        tot.classList.add('has'); wd.classList.add('has');
                                         return;
                                       }
                                       items.sort(function(a, b) { return (b.v - a.v) || (a.i - b.i); });
