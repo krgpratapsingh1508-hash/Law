@@ -4323,12 +4323,19 @@ body.signmode #marksSet { display:none; }
                             )
                             _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
                             _f6_total_rows = len(records_list)
+                            # Agar kisi bhi student ka Roll No. khali hai (Unique ID dikhegi) to heading badal jaati hai
+                            _f6_roll_hdr = "Roll No. / Unique ID" if any(
+                                not _f6_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list
+                            ) else "Roll No."
                             _f6_pages = ""
                             for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
                                 _rows = ""
                                 for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
                                     _rec = records_list[_i]
-                                    _roll = _f6_clean(_rec.get("_orig_roll", "")) or _f6_clean(_rec.get("Roll No.", ""))
+                                    # Roll No. khali ho to uski jagah Unique ID aayegi (Roll No. ki jagah Student Name nahi)
+                                    _roll = _f6_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
+                                    if not _roll:
+                                        _roll = _f6_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
                                     _tds = ""
                                     for _cv in _f6_cells[_i]:
                                         _cv_h = _html_f6.escape(_cv).replace("AB", "<span class='ab'>AB</span>")
@@ -4343,7 +4350,7 @@ body.signmode #marksSet { display:none; }
                                 <div class="page">
                                   {_f6_head}
                                   <table>
-                                    <thead><tr><th>S. No.</th><th>Roll No.</th><th>Name</th><th>Father Name</th>{_f6_th}</tr></thead>
+                                    <thead><tr><th>S. No.</th><th>{_f6_roll_hdr}</th><th>Name</th><th>Father Name</th>{_f6_th}</tr></thead>
                                     <tbody>{_rows}</tbody>
                                   </table>
                                 </div>"""
