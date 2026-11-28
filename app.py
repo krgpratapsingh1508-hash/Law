@@ -2752,13 +2752,14 @@ else:
                         "University Official Blank Foil Sheets (Side-by-Side)",
                         "CCE Mark Entry (Detailed Marks View)",
                         "CCE List (Internal Evaluation - Multi Paper)",
-                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)"
+                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
+                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)"
                     ],
                     key="p7_foil_format_type_selector"
                 )
                 p7_is_sig_format = (foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)")
 
-                # 🔠 Font Resize — sabhi 4 print formats ke table/data text par lagu hota hai
+                # 🔠 Font Resize — sabhi 5 print formats ke table/data text par lagu hota hai
                 p7_font_scale = st.number_input(
                     "🔠 Print Font Size (%) — 100% = default size:",
                     min_value=60, max_value=160, value=int(st.session_state.get("p7_print_font_scale", 100)),
@@ -2781,6 +2782,15 @@ else:
                         p7_sig_class_line = st.text_input("✍️ Degree खुद लिखें:", key="p7_sig_degree_custom").strip()
                     else:
                         p7_sig_class_line = p7_sig_degree_choice
+
+                # 🆕 Format 5: Examination line ke liye Class/Degree (jaise B.A. LL.B.)
+                p7_is_f5_format = (foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)")
+                p7_f5_class_line = ""
+                if p7_is_f5_format:
+                    p7_f5_class_line = st.text_input(
+                        "🎓 Examination / Class लिखें (जैसे: B.A. LL.B.) — Semester/Year नीचे वाली Scope से अपने-आप जुड़ जाएगा:",
+                        key="p7_f5_class_line"
+                    ).strip()
 
                 # 🎓 Degree ke hisab se list chhantne ke helper (Format 4)
                 import re as _re_deg
@@ -3656,6 +3666,87 @@ else:
                             </html>
                             """
                             st.components.v1.html(sig_full_html, height=650, scrolling=True)                
+
+                        # --- फ़ॉर्मेट 5: CCE FOIL - CODE NO. FORMAT (CCE-I, CCE-II, CCE-III + Total + In Words) ---
+                        elif foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)":
+                            import html as _html_f5
+                            if not records_list:
+                                st.warning("⚠️ चुने गए Filters से कोई record नहीं मिला।")
+                            else:
+                                F5_ROWS_PER_PAGE = 35        # ✏️ एक पेज पर कितनी rows
+                                F5_PREFILL = "2 AB"          # ✏️ Total और In Words कॉलम में हर row में यही लिखा आएगा ("" करने पर खाली)
+                                _f5_scope = ""
+                                if chosen_option != "All Years":
+                                    _f5_scope = str(chosen_option).replace(".", "").strip().replace("Sem", "SEMESTER").replace("Year", "YEAR")
+                                _f5_exam = f"{p7_f5_class_line} {_f5_scope}".strip()
+                                _f5_subject = "" if selected_subject == "All Subjects" else selected_subject
+                                _f5_exam_h = _html_f5.escape(_f5_exam)
+                                _f5_subj_h = _html_f5.escape(_f5_subject)
+                                _f5_fill = _html_f5.escape(F5_PREFILL)
+                                _f5_total = len(records_list)
+
+                                f5_pages_html = ""
+                                for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
+                                    _rows_html = ""
+                                    for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
+                                        _rows_html += (
+                                            f"<tr><td class='b'>{_code}</td><td></td><td></td><td></td><td></td>"
+                                            f"<td class='f'>{_f5_fill}</td><td class='f'>{_f5_fill}</td></tr>"
+                                        )
+                                    f5_pages_html += f"""
+                                    <div class="page">
+                                      <div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>
+                                      <div class="meta"><b>Examination:</b> {_f5_exam_h}</div>
+                                      <div class="meta"><b>Subject:</b> {_f5_subj_h}</div>
+                                      <table>
+                                        <thead>
+                                          <tr><th colspan="7" class="foil">FOIL</th></tr>
+                                          <tr><th colspan="2">1</th><th colspan="5">2</th></tr>
+                                          <tr>
+                                            <th rowspan="2" style="width:11%;">Code No.</th>
+                                            <th rowspan="2" style="width:17%;">Roll No.</th>
+                                            <th colspan="5">Marks Obtained</th>
+                                          </tr>
+                                          <tr>
+                                            <th style="width:13%;">CCE-I</th><th style="width:13%;">CCE-II</th>
+                                            <th style="width:13%;">CCE-III</th><th style="width:11%;">Total</th>
+                                            <th style="width:22%;">In Words</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>{_rows_html}</tbody>
+                                      </table>
+                                    </div>
+                                    """
+
+                                f5_full_html = f"""
+                                <html>
+                                <head>
+                                  <meta charset="utf-8">
+                                  <style>
+                                    body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
+                                    .bar {{ text-align:right; margin-bottom:8px; }}
+                                    .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; }}
+                                    .page {{ max-width: 760px; margin: 0 auto 20px auto; }}
+                                    .page + .page {{ page-break-before: always; }}
+                                    .clg {{ text-align:center; font-weight:bold; font-size:{_p7fs(12)}px; border:1px solid #000; border-bottom:none; padding:4px; font-family:{p7_ff}; }}
+                                    .meta {{ font-size:{_p7fs(12)}px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:{p7_ff}; }}
+                                    table {{ width:100%; border-collapse:collapse; font-size:{_p7fs(10)}px; font-family:{p7_ff}; text-align:center; table-layout:fixed; }}
+                                    th, td {{ border:1px solid #000; padding:2px 3px; height:17px; overflow:hidden; word-wrap:break-word; }}
+                                    th {{ font-weight:bold; }}
+                                    th.foil {{ font-size:{_p7fs(12)}px; letter-spacing:2px; }}
+                                    td.b {{ font-weight:bold; }}
+                                    td.f {{ font-size:{_p7fs(8)}px; }}
+                                    @page {{ size: A4; margin: 10mm; }}
+                                    @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ margin:0; }} }}
+                                  </style>
+                                </head>
+                                <body>
+                                  <div class="bar"><button type="button" onclick="window.print()">🖨️ Print</button></div>
+                                  {f5_pages_html}
+                                </body>
+                                </html>
+                                """
+                                st.components.v1.html(f5_full_html, height=650, scrolling=True)
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
