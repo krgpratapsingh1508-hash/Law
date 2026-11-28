@@ -1,8 +1,12 @@
-streamlit
+streamlit>=1.35
 pandas
-st-gsheets-connection
-xlrd>=2.0.1
-lxml
+numpy
 openpyxl
+xlrd
+lxml
+html5lib
+beautifulsoup4
+requests
 deep-translator
 pyzipper
+anthropic
