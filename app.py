@@ -3674,7 +3674,10 @@ else:
                                 st.warning("⚠️ चुने गए Filters से कोई record नहीं मिला।")
                             else:
                                 F5_ROWS_PER_PAGE = 35        # ✏️ एक पेज पर कितनी rows
-                                F5_PREFILL = "2 AB"          # ✏️ Total और In Words कॉलम में हर row में यही लिखा आएगा ("" करने पर खाली)
+                                F5_PREFILL = "2 AB"          # ✏️ marks भरने से पहले Total और In Words कॉलम में यही दिखेगा ("" करने पर खाली)
+                                F5_TOPN = 2                  # ✏️ CCE-I/II/III में से सबसे ज़्यादा कितने marks green होंगे और Total में जुड़ेंगे
+                                F5_SIGN_ROWS_PER_PAGE = 14   # ✏️ Sign. List के एक पेज पर कितनी rows
+                                import json as _json_f5
                                 _f5_scope = ""
                                 if chosen_option != "All Years":
                                     _f5_scope = str(chosen_option).replace(".", "").strip().replace("Sem", "SEMESTER").replace("Year", "YEAR")
@@ -3685,19 +3688,26 @@ else:
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
                                 _f5_total = len(records_list)
 
+                                _f5_head = (
+                                    '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
+                                    f'<div class="meta"><b>Examination:</b> {_f5_exam_h}</div>'
+                                    f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
+                                )
+                                _f5_nan = lambda v: "" if str(v).strip().lower() in ("nan", "none") else _html_f5.escape(str(v).strip())
+
+                                # 📄 Marks pages (Code No. foil)
                                 f5_pages_html = ""
                                 for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
                                     _rows_html = ""
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
                                         _rows_html += (
-                                            f"<tr><td class='b'>{_code}</td><td></td><td></td><td></td><td></td>"
-                                            f"<td class='f'>{_f5_fill}</td><td class='f'>{_f5_fill}</td></tr>"
+                                            f"<tr><td class='b'>{_code}</td><td></td>"
+                                            f"<td class='ed'></td><td class='ed'></td><td class='ed'></td>"
+                                            f"<td class='f tot'>{_f5_fill}</td><td class='f wd'>{_f5_fill}</td></tr>"
                                         )
                                     f5_pages_html += f"""
                                     <div class="page">
-                                      <div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>
-                                      <div class="meta"><b>Examination:</b> {_f5_exam_h}</div>
-                                      <div class="meta"><b>Subject:</b> {_f5_subj_h}</div>
+                                      {_f5_head}
                                       <table>
                                         <thead>
                                           <tr><th colspan="7" class="foil">FOIL</th></tr>
@@ -3718,34 +3728,171 @@ else:
                                     </div>
                                     """
 
-                                f5_full_html = f"""
+                                # 📝 Sign. List pages (Code No. ke saath Roll No./Name/Father Name + Signature)
+                                f5_sign_html = ""
+                                for _pstart in range(0, _f5_total, F5_SIGN_ROWS_PER_PAGE):
+                                    _srows = ""
+                                    for _k, _r in enumerate(records_list[_pstart:_pstart + F5_SIGN_ROWS_PER_PAGE]):
+                                        _srows += (
+                                            f"<tr><td class='b'>{_pstart + _k + 1}</td>"
+                                            f"<td>{_f5_nan(_r.get('_orig_roll', ''))}</td>"
+                                            f"<td class='l'>{_f5_nan(_r.get('Student Name', ''))}</td>"
+                                            f"<td class='l'>{_f5_nan(_r.get('Father Name', ''))}</td>"
+                                            f"<td></td></tr>"
+                                        )
+                                    f5_sign_html += f"""
+                                    <div class="page pg-sign">
+                                      {_f5_head}
+                                      <table>
+                                        <thead>
+                                          <tr><th colspan="5" class="foil">SIGNATURE LIST</th></tr>
+                                          <tr>
+                                            <th style="width:9%;">Code No.</th><th style="width:14%;">Roll No.</th>
+                                            <th style="width:27%;">Student Name</th><th style="width:27%;">Father Name</th>
+                                            <th style="width:23%;">Signature</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>{_srows}</tbody>
+                                      </table>
+                                    </div>
+                                    """
+
+                                f5_template = """
                                 <html>
                                 <head>
                                   <meta charset="utf-8">
                                   <style>
-                                    body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
-                                    .bar {{ text-align:right; margin-bottom:8px; }}
-                                    .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; }}
-                                    .page {{ max-width: 760px; margin: 0 auto 20px auto; }}
-                                    .page + .page {{ page-break-before: always; }}
-                                    .clg {{ text-align:center; font-weight:bold; font-size:{_p7fs(12)}px; border:1px solid #000; border-bottom:none; padding:4px; font-family:{p7_ff}; }}
-                                    .meta {{ font-size:{_p7fs(12)}px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:{p7_ff}; }}
-                                    table {{ width:100%; border-collapse:collapse; font-size:{_p7fs(10)}px; font-family:{p7_ff}; text-align:center; table-layout:fixed; }}
-                                    th, td {{ border:1px solid #000; padding:2px 3px; height:17px; overflow:hidden; word-wrap:break-word; }}
-                                    th {{ font-weight:bold; }}
-                                    th.foil {{ font-size:{_p7fs(12)}px; letter-spacing:2px; }}
-                                    td.b {{ font-weight:bold; }}
-                                    td.f {{ font-size:{_p7fs(8)}px; }}
-                                    @page {{ size: A4; margin: 10mm; }}
-                                    @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ margin:0; }} }}
+                                    body { font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }
+                                    .bar { text-align:right; margin-bottom:8px; }
+                                    .bar button { padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }
+                                    .bar #modeLbl { font-size:12px; font-weight:bold; margin-right:8px; }
+                                    .page { max-width: 760px; margin: 0 auto 20px auto; }
+                                    .page + .page { page-break-before: always; }
+                                    .clg { text-align:center; font-weight:bold; font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:4px; font-family:__FF__; }
+                                    .meta { font-size:__FS12__px; border:1px solid #000; border-bottom:none; padding:3px 4px; font-family:__FF__; }
+                                    table { width:100%; border-collapse:collapse; font-size:__FS10__px; font-family:__FF__; text-align:center; table-layout:fixed; }
+                                    th, td { border:1px solid #000; padding:2px 3px; height:17px; overflow:hidden; word-wrap:break-word; }
+                                    th { font-weight:bold; }
+                                    th.foil { font-size:__FS12__px; letter-spacing:2px; }
+                                    td.b { font-weight:bold; }
+                                    td.l { text-align:left; }
+                                    td.f { font-size:__FS8__px; }
+                                    td.tot.has, td.wd.has { font-size:__FS10__px; font-weight:bold; }
+                                    td.hi { background:#92d050; -webkit-print-color-adjust:exact; print-color-adjust:exact; font-weight:bold; }
+                                    body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
+                                    body.entry td.ed:focus { outline:2px solid #0b57d0; }
+                                    #signSet { display:none; }
+                                    body.signmode #signSet { display:block; }
+                                    body.signmode #marksSet { display:none; }
+                                    .pg-sign td { height:50px; }
+                                    @page { size: A4; margin: 10mm; }
+                                    @media print { .bar { display:none; } body { margin:0; } .page { margin:0; } }
                                   </style>
                                 </head>
                                 <body>
-                                  <div class="bar"><button type="button" onclick="window.print()">🖨️ Print</button></div>
-                                  {f5_pages_html}
+                                  <div class="bar">
+                                    <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+                                    <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+                                    <button id="signBtn" type="button">📝 Sign. List</button>
+                                    <button type="button" onclick="window.print()">🖨️ Print</button>
+                                  </div>
+                                  <div id="marksSet">__MARKS__</div>
+                                  <div id="signSet">__SIGN__</div>
+                                  <script>
+                                    var PREFILL = __PREFILL__;
+                                    var TOPN = __TOPN__;
+                                    var cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+                                    var btn = document.getElementById('modeBtn');
+                                    var lbl = document.getElementById('modeLbl');
+                                    var signBtn = document.getElementById('signBtn');
+                                    var editing = false, signing = false;
+
+                                    var ones = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+                                    var tens = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+                                    function w(n) {
+                                      if (n < 20) { return ones[n]; }
+                                      if (n < 100) { return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : ''); }
+                                      if (n < 1000) { return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + w(n % 100) : ''); }
+                                      return String(n);
+                                    }
+                                    function words(x) {
+                                      var s = String(Math.round(x * 100) / 100);
+                                      var p = s.split('.');
+                                      var out = w(parseInt(p[0], 10));
+                                      if (p[1]) {
+                                        out += ' Point ' + p[1].split('').map(function(d) { return ones[parseInt(d, 10)]; }).join(' ');
+                                      }
+                                      return out;
+                                    }
+
+                                    // Total = CCE-I/II/III me se sabse zyada TOPN marks ka jod; wahi TOPN cells green; Total ke shabd In Words me
+                                    function calcRow(tr) {
+                                      var eds = Array.prototype.slice.call(tr.querySelectorAll('td.ed'));
+                                      var tot = tr.querySelector('td.tot');
+                                      var wd = tr.querySelector('td.wd');
+                                      var items = [];
+                                      eds.forEach(function(c, i) {
+                                        c.classList.remove('hi');
+                                        var v = parseFloat((c.textContent || '').trim());
+                                        if (!isNaN(v)) { items.push({v: v, i: i}); }
+                                      });
+                                      if (!items.length) {
+                                        tot.textContent = PREFILL; wd.textContent = PREFILL;
+                                        tot.classList.remove('has'); wd.classList.remove('has');
+                                        return;
+                                      }
+                                      items.sort(function(a, b) { return (b.v - a.v) || (a.i - b.i); });
+                                      var top = items.slice(0, TOPN);
+                                      var sum = 0;
+                                      top.forEach(function(t) { sum += t.v; eds[t.i].classList.add('hi'); });
+                                      sum = Math.round(sum * 100) / 100;
+                                      tot.textContent = String(sum);
+                                      wd.textContent = words(sum);
+                                      tot.classList.add('has'); wd.classList.add('has');
+                                    }
+
+                                    function setSign(on) {
+                                      if (on && editing) { setMode(false); }
+                                      signing = on;
+                                      document.body.classList.toggle('signmode', on);
+                                      signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
+                                      btn.disabled = on;
+                                      lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
+                                    }
+                                    function setMode(on) {
+                                      editing = on;
+                                      cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+                                      document.body.classList.toggle('entry', on);
+                                      btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+                                      lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+                                      if (on && cells.length) { cells[0].focus(); }
+                                    }
+                                    btn.addEventListener('click', function() { setMode(!editing); });
+                                    signBtn.addEventListener('click', function() { setSign(!signing); });
+                                    cells.forEach(function(td, i) {
+                                      td.addEventListener('keydown', function(e) {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          var nxt = cells[i + 3];   // ek row neeche, usi column me
+                                          if (nxt) { nxt.focus(); }
+                                        }
+                                      });
+                                      td.addEventListener('input', function() { calcRow(td.parentElement); });
+                                    });
+                                    window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
+                                  </script>
                                 </body>
                                 </html>
                                 """
+                                f5_full_html = (
+                                    f5_template
+                                    .replace("__FS12__", str(_p7fs(12))).replace("__FS10__", str(_p7fs(10))).replace("__FS8__", str(_p7fs(8)))
+                                    .replace("__FF__", str(p7_ff))
+                                    .replace("__PREFILL__", _json_f5.dumps(F5_PREFILL))
+                                    .replace("__TOPN__", str(int(F5_TOPN)))
+                                    .replace("__MARKS__", f5_pages_html)
+                                    .replace("__SIGN__", f5_sign_html)
+                                )
                                 st.components.v1.html(f5_full_html, height=650, scrolling=True)
                             
         # ======================================================================
