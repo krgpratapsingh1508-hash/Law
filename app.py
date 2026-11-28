@@ -3065,9 +3065,23 @@ else:
                 p7_is_f5_format = (foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)")
                 p7_f5_class_line = ""
                 if p7_is_f5_format:
-                    p7_f5_class_line = st.text_input(
-                        "📚 Subject लिखें (जैसे: Political Science) — Examination line नीचे के Filter और Semester/Year Scope से अपने-आप बनेगी:",
-                        key="p7_f5_class_line"
+                    # Semester ke hisab se Paper list: ODD sem (1,3,5,7,9) => Paper 1-6 ; EVEN sem (2,4,6,8,10) => Paper 1-5
+                    import re as _re_pp
+                    _pp_sem_txt = str(st.session_state.get("p7_foil_year_filter", "All Years"))
+                    _pp_m = _re_pp.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*sem", _pp_sem_txt)
+                    if _pp_m and int(_pp_m.group(1)) % 2 == 0:
+                        _pp_count = 5
+                    else:
+                        _pp_count = 6
+                    _pp_options = [""] + [f"Paper {_i}" for _i in range(1, _pp_count + 1)]
+                    # purani chuni hui Paper agar nayi list me nahi hai (jaise Paper 6, ab even sem) to reset
+                    if st.session_state.get("p7_f5_paper_select", "") not in _pp_options:
+                        st.session_state["p7_f5_paper_select"] = ""
+                    p7_f5_class_line = st.selectbox(
+                        "📚 Subject / Paper चुनें — Examination line नीचे के Filter और Semester/Year Scope से अपने-आप बनेगी:",
+                        options=_pp_options,
+                        format_func=lambda _p: _p if _p else "— Paper चुनें —",
+                        key="p7_f5_paper_select"
                     ).strip()
 
                 # 🎓 Degree ke hisab se list chhantne ke helper (Format 4)
