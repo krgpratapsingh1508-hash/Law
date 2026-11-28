@@ -3019,7 +3019,8 @@ else:
                         "CCE Mark Entry (Detailed Marks View)",
                         "CCE List (Internal Evaluation - Multi Paper)",
                         "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
-                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)"
+                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
+                        "CCE List - Paper-wise (P-1 to P-6)"
                     ],
                     format_func=lambda _o: {
                         "University Official Blank Foil Sheets (Side-by-Side)": "F1 - University Blank Foil",
@@ -3027,6 +3028,7 @@ else:
                         "CCE List (Internal Evaluation - Multi Paper)": "F3 - CCE List (Multi Paper)",
                         "CCE List - Signature Format (CCE-1 to CCE-4 + Total)": "F4 - CCE List (Signature)",
                         "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)": "F5 - CCE Foil (Code No.)",
+                        "CCE List - Paper-wise (P-1 to P-6)": "F6 - CCE List (P-1 to P-6)",
                     }.get(_o, _o),
                     key="p7_foil_format_type_selector"
                 )
@@ -4260,6 +4262,116 @@ body.signmode #marksSet { display:none; }
                                                                    key="p7_cce_db_dl_wide", use_container_width=True)
                                             except Exception as _xl_e:
                                                 st.error(f"Excel बनाने में समस्या: {_xl_e}")
+
+                        # --- फ़ॉर्मेट 6: CCE LIST (Internal Evaluation) — Paper-wise P-1..P-6 marks ---
+                        elif foil_format_type == "CCE List - Paper-wise (P-1 to P-6)":
+                            import html as _html_f6
+                            import re as _re_f6
+                            F6_ROWS_PER_PAGE = 35   # ✏️ ek page par kitni rows
+                            F6_TOPN = 2             # ✏️ 3 CCE marks me se sabse zyada kitne jodkar Paper ka total banega
+                            _f6_roman = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
+                            _f6_scope, _f6_n = "", 6
+                            if chosen_option != "All Years":
+                                _f6_m = _re_f6.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem|year)", str(chosen_option))
+                                if _f6_m:
+                                    _f6_num = int(_f6_m.group(1))
+                                    _f6_kind = "Semester" if _f6_m.group(2).lower() == "sem" else "Year"
+                                    _f6_scope = f"{_f6_roman.get(_f6_num, str(_f6_num))} {_f6_kind}"
+                                    if _f6_kind == "Semester" and _f6_num % 2 == 0:
+                                        _f6_n = 5   # even semester => P-1 se P-5
+                                else:
+                                    _f6_scope = str(chosen_option).strip()
+                            _f6_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
+                            _f6_exam = _html_f6.escape(f"{_f6_filter_txt} {_f6_scope}".strip())
+                            _f6_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+
+                            def _f6_total(vals):
+                                vals = [_f6_clean(v) for v in vals]
+                                if any(v == "" for v in vals):
+                                    return ""
+                                _ab = sum(1 for v in vals if v.upper() == "AB")
+                                if _ab >= 2:
+                                    return f"{_ab} AB"
+                                _nums = []
+                                for v in vals:
+                                    if v.upper() != "AB":
+                                        try:
+                                            _nums.append(float(v))
+                                        except ValueError:
+                                            pass
+                                _t = round(sum(sorted(_nums, reverse=True)[:int(F6_TOPN)]), 2)
+                                return str(int(_t)) if _t == int(_t) else str(_t)
+
+                            _f6_idx = cce_marks_index(cce_marks_load())
+                            _f6_scope_key = str(chosen_option).strip()
+                            _f6_papers = [f"Paper {_k}" for _k in range(1, _f6_n + 1)]
+                            _f6_cells = []
+                            for _r in records_list:
+                                _app = _f6_clean(_r.get("Admission Application Number", ""))
+                                _row_cells = []
+                                for _pn in _f6_papers:
+                                    _vals = _f6_idx.get(_cce_key(_app, _f6_scope_key, _pn)) if _app else None
+                                    _row_cells.append(_f6_total(_vals) if _vals else "")
+                                _f6_cells.append(_row_cells)
+                            st.caption("ℹ️ P-1..P-%d ke marks F5 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
+
+                            _f6_head = (
+                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                f'<div class="exam"><b>Examination:</b> {_f6_exam}</div>'
+                                '<div class="ttl">CCE List (Internal Evaluation)</div>'
+                                '<div class="foil">FOIL</div>'
+                            )
+                            _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
+                            _f6_total_rows = len(records_list)
+                            _f6_pages = ""
+                            for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
+                                _rows = ""
+                                for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
+                                    _rec = records_list[_i]
+                                    _roll = _f6_clean(_rec.get("_orig_roll", "")) or _f6_clean(_rec.get("Roll No.", ""))
+                                    _tds = ""
+                                    for _cv in _f6_cells[_i]:
+                                        _cv_h = _html_f6.escape(_cv).replace("AB", "<span class='ab'>AB</span>")
+                                        _tds += f"<td class='mk'>{_cv_h}</td>"
+                                    _rows += (
+                                        f"<tr><td class='b'>{_i + 1}</td><td>{_html_f6.escape(_roll)}</td>"
+                                        f"<td class='l'>{_html_f6.escape(_f6_clean(_rec.get('Student Name', '')).upper())}</td>"
+                                        f"<td class='l'>{_html_f6.escape(_f6_clean(_rec.get('Father Name', '')).upper())}</td>"
+                                        f"{_tds}</tr>"
+                                    )
+                                _f6_pages += f"""
+                                <div class="page">
+                                  {_f6_head}
+                                  <table>
+                                    <thead><tr><th>S. No.</th><th>Roll No.</th><th>Name</th><th>Father Name</th>{_f6_th}</tr></thead>
+                                    <tbody>{_rows}</tbody>
+                                  </table>
+                                </div>"""
+                            _f6_html = f"""
+                            <html><head><meta charset="utf-8"><style>
+                              body {{ font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }}
+                              .bar {{ text-align:right; margin-bottom:8px; }}
+                              .bar button {{ padding:6px 14px; font-weight:bold; cursor:pointer; }}
+                              .page {{ width:100%; max-width:950px; margin:0 auto 18px auto; page-break-after:always; }}
+                              .page:last-child {{ page-break-after:auto; }}
+                              .clg {{ border:1px solid #000; text-align:center; font-weight:bold; font-size:16px; padding:5px; }}
+                              .exam {{ border:1px solid #000; border-top:none; text-align:center; font-size:16px; padding:5px; }}
+                              .ttl {{ border:1px solid #000; border-top:none; text-align:center; font-weight:bold; font-size:17px; padding:5px; }}
+                              .foil {{ border:1px solid #000; border-top:none; text-align:center; font-weight:bold; font-size:17px; padding:5px; }}
+                              table {{ width:100%; border-collapse:collapse; table-layout:auto; font-size:{_p7fs(11)}px; font-family:{p7_ff}; text-align:center; }}
+                              th, td {{ border:1px solid #000; padding:2px 4px; white-space:nowrap; }}
+                              th {{ font-weight:bold; font-size:{_p7fs(13)}px; padding:5px 4px; }}
+                              td.l {{ text-align:left; }} td.b {{ font-weight:bold; }}
+                              td.mk {{ min-width:46px; }}
+                              .ab {{ color:#d00; font-weight:bold; }}
+                              @page {{ size:A4; margin:10mm; }}
+                              @media print {{ .bar {{ display:none; }} body {{ margin:0; }} }}
+                            </style></head><body>
+                              <div class="bar"><button onclick="window.print()">🖨️ Print</button></div>
+                              {_f6_pages}
+                            </body></html>
+                            """
+                            st.components.v1.html(_f6_html, height=650, scrolling=True)
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
