@@ -4324,10 +4324,10 @@ body.signmode #marksSet { display:none; }
                             _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
                             _f6_total_rows = len(records_list)
                             # Fixed widths => Name / Father Name lambe hone par agli line me wrap honge
-                            _f6_pw = round(40.0 / _f6_n, 2)
+                            _f6_pw = round(33.0 / _f6_n, 2)
                             _f6_colgroup = (
                                 "<colgroup><col style='width:6%'><col style='width:12%'><col style='width:21%'><col style='width:21%'>"
-                                + "".join(f"<col style='width:{_f6_pw}%'>" for _ in range(_f6_n)) + "</colgroup>"
+                                + "".join(f"<col style='width:{_f6_pw}%'>" for _ in range(_f6_n)) + "<col style='width:7%'></colgroup>"
                             )
                             # Agar kisi bhi student ka Roll No. khali hai (Unique ID dikhegi) to heading badal jaati hai
                             _f6_roll_hdr = "Roll No. / Unique ID" if any(
@@ -4346,6 +4346,20 @@ body.signmode #marksSet { display:none; }
                                     for _cv in _f6_cells[_i]:
                                         _cv_h = _html_f6.escape(_cv).replace("AB", "<span class='ab'>AB</span>")
                                         _tds += f"<td class='mk'>{_cv_h}</td>"
+                                    # Right side ka Total = P-1..P-n ka jod (AB wale Paper ka 0 ginte hain); sab Paper ke marks bhare hon tabhi dikhega
+                                    _f6_rc = _f6_cells[_i]
+                                    _f6_gt = ""
+                                    if _f6_rc and all(_c != "" for _c in _f6_rc):
+                                        _f6_sum = 0.0
+                                        for _c in _f6_rc:
+                                            if "AB" not in _c.upper():
+                                                try:
+                                                    _f6_sum += float(_c)
+                                                except ValueError:
+                                                    pass
+                                        _f6_sum = round(_f6_sum, 2)
+                                        _f6_gt = str(int(_f6_sum)) if _f6_sum == int(_f6_sum) else str(_f6_sum)
+                                    _tds += f"<td class='mk b'>{_f6_gt}</td>"
                                     _rows += (
                                         f"<tr><td class='b'>{_i + 1}</td><td>{_html_f6.escape(_roll)}</td>"
                                         f"<td class='l nm'>{_html_f6.escape(_f6_clean(_rec.get('Student Name', '')).upper())}</td>"
@@ -4357,7 +4371,7 @@ body.signmode #marksSet { display:none; }
                                   {_f6_head}
                                   <table>
                                     {_f6_colgroup}
-                                    <thead><tr><th>S. No.</th><th>{_f6_roll_hdr}</th><th>Name</th><th>Father Name</th>{_f6_th}</tr></thead>
+                                    <thead><tr><th>S. No.</th><th>{_f6_roll_hdr}</th><th>Name</th><th>Father Name</th>{_f6_th}<th>Total</th></tr></thead>
                                     <tbody>{_rows}</tbody>
                                   </table>
                                 </div>"""
