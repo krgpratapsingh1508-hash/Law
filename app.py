@@ -416,7 +416,7 @@ DEFAULT_COLUMNS = [
     "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
     "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Marks Obtained", "Result Status", "Exam Remarks",
-    "Document Submit Status"
+    "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total"
 ]
 
 # ==========================================================
@@ -3670,6 +3670,7 @@ else:
                         # --- फ़ॉर्मेट 5: CCE FOIL - CODE NO. FORMAT (CCE-I, CCE-II, CCE-III + Total + In Words) ---
                         elif foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)":
                             import html as _html_f5
+                            import re as _re_f5
                             if not records_list:
                                 st.warning("⚠️ चुने गए Filters से कोई record नहीं मिला।")
                             else:
@@ -3680,7 +3681,6 @@ else:
                                 import json as _json_f5
                                 _f5_scope = ""
                                 if chosen_option != "All Years":
-                                    import re as _re_f5
                                     _f5_scope = _re_f5.sub(r"(?i)\bsem\.?", "Semester", str(chosen_option).strip())
                                     _f5_scope = _re_f5.sub(r"(?i)\byear\b", "Year", _f5_scope)
                                 # Examination line = chuna hua Branch/Subject Filter + Semester/Year Scope (ek hi line me)
@@ -3702,6 +3702,108 @@ else:
                                 _w_code, _w_roll, _w_cce, _w_tot, _w_wd = (9, 31, 11, 9, 18) if _f5_has_names else (11, 17, 13, 11, 22)
                                 _f5_total = len(records_list)
 
+                                # ==========================================================
+                                # 💾 CCE-I / II / III MARKS — Database se bharte hain, yahin edit karke Save karein
+                                # ==========================================================
+                                for _c in ("CCE-I", "CCE-II", "CCE-III", "CCE Total"):
+                                    if _c not in live_db.columns:
+                                        live_db[_c] = ""
+                                _f5_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+
+                                def _f5_norm(v):
+                                    v = _f5_clean(v)
+                                    return "AB" if v.upper() == "AB" else v
+
+                                def _f5_valid(v):
+                                    if v in ("", "AB"):
+                                        return True
+                                    try:
+                                        float(v)
+                                        return True
+                                    except ValueError:
+                                        return False
+
+                                def _f5_calc_total(vals):
+                                    # JS wale rule jaisa hi: teeno bhare ho tabhi; 2/3 AB => "2 AB"/"3 AB"; warna top-N ka jod
+                                    if any(v == "" for v in vals):
+                                        return ""
+                                    _ab = sum(1 for v in vals if v == "AB")
+                                    if _ab >= 2:
+                                        return f"{_ab} AB"
+                                    _nums = sorted([float(v) for v in vals if v != "AB"], reverse=True)[:int(F5_TOPN)]
+                                    _t = round(sum(_nums), 2)
+                                    return str(int(_t)) if _t == int(_t) else str(_t)
+
+                                # Application Number se Database ki rows dhundhne ka lookup (Application Number pehle, phir Admission Application Number)
+                                _f5_lk1, _f5_lk2 = {}, {}
+                                for _col, _lk in (("Application Number", _f5_lk1), ("Admission Application Number", _f5_lk2)):
+                                    if _col in live_db.columns:
+                                        for _ix, _v in live_db[_col].astype(str).str.strip().items():
+                                            if _v:
+                                                _lk.setdefault(_v, []).append(_ix)
+                                _f5_find = lambda app: _f5_lk1.get(app) or _f5_lk2.get(app) or []
+
+                                _f5_grid_rows = []
+                                for _i, _r in enumerate(records_list):
+                                    _app = _f5_clean(_r.get("Admission Application Number", ""))
+                                    _found = _f5_find(_app) if _app else []
+                                    _sv = [_f5_norm(live_db.at[_found[0], _c]) for _c in ("CCE-I", "CCE-II", "CCE-III")] if _found else ["", "", ""]
+                                    _f5_grid_rows.append({
+                                        "Code No.": _i + 1,
+                                        "Roll No./ Student Name": _f5_clean(_r.get("Roll No.", "")) or _f5_clean(_r.get("Student Name", "")),
+                                        "CCE-I": _sv[0], "CCE-II": _sv[1], "CCE-III": _sv[2],
+                                        "_app": _app
+                                    })
+                                _f5_can_edit = role in ["full_admin", "p7_role"]
+
+                                st.markdown("---")
+                                st.markdown("#### 💾 CCE-I / II / III Marks Entry (Master Database se जुड़ा हुआ)")
+                                st.caption("नंबर या AB लिखें → नीचे फ़ॉयल में हरा/Total/In Words अपने-आप बनेगा। **Save** दबाने पर यही marks Master Database (CCE-I, CCE-II, CCE-III, CCE Total) में सेव होंगे और अगली बार यहीं से वापस भर जाएँगे।")
+                                if st.session_state.get("p7_f5_flash"):
+                                    st.success(st.session_state.pop("p7_f5_flash"))
+                                _f5_edit_key = "p7_f5_marks_editor_" + _re_f5.sub(r"\W", "_", f"{selected_filter_column}_{selected_subject}_{chosen_option}_{_f5_total}")
+                                _f5_edited = st.data_editor(
+                                    pd.DataFrame(_f5_grid_rows),
+                                    use_container_width=True, hide_index=True,
+                                    disabled=(True if not _f5_can_edit else ["Code No.", "Roll No./ Student Name", "_app"]),
+                                    column_order=["Code No.", "Roll No./ Student Name", "CCE-I", "CCE-II", "CCE-III"],
+                                    column_config={
+                                        "CCE-I": st.column_config.TextColumn("CCE-I", help="नंबर या AB"),
+                                        "CCE-II": st.column_config.TextColumn("CCE-II", help="नंबर या AB"),
+                                        "CCE-III": st.column_config.TextColumn("CCE-III", help="नंबर या AB"),
+                                    },
+                                    key=_f5_edit_key
+                                ).reset_index(drop=True)
+                                _f5_vals = [[_f5_norm(_e["CCE-I"]), _f5_norm(_e["CCE-II"]), _f5_norm(_e["CCE-III"])] for _, _e in _f5_edited.iterrows()]
+
+                                if _f5_can_edit:
+                                    if st.button("💾 Save Marks to Master Database", type="primary", use_container_width=True, key="p7_f5_save_marks_btn"):
+                                        try:
+                                            _saved_n, _bad, _nomatch = 0, [], 0
+                                            for _i, _e in _f5_edited.iterrows():
+                                                _vals = _f5_vals[_i]
+                                                if not all(_f5_valid(v) for v in _vals):
+                                                    _bad.append(str(_i + 1))
+                                                    continue
+                                                _found = _f5_find(_f5_clean(_e["_app"]))
+                                                if not _found:
+                                                    _nomatch += 1
+                                                    continue
+                                                _tot = _f5_calc_total(_vals)
+                                                for _ix in _found:
+                                                    live_db.at[_ix, "CCE-I"], live_db.at[_ix, "CCE-II"], live_db.at[_ix, "CCE-III"] = _vals
+                                                    live_db.at[_ix, "CCE Total"] = _tot
+                                                _saved_n += 1
+                                            save_live_data(live_db)
+                                            _msg = f"🎉 {_saved_n} छात्रों के CCE-I/II/III marks Master Database में सेव हो गए।"
+                                            if _nomatch:
+                                                _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number Database में नहीं मिला, वे छोड़ दिए गए।)"
+                                            st.success(_msg)
+                                            if _bad:
+                                                st.warning("⚠️ इन Code No. में नंबर/AB के अलावा कुछ और लिखा है, इसलिए सेव नहीं हुए: " + ", ".join(_bad))
+                                        except Exception as _f5_err:
+                                            st.error(f"Marks सेव करने में तकनीकी समस्या: {_f5_err}")
+
                                 _f5_head = (
                                     '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
                                     f'<div class="meta"><b>Examination:</b> {_f5_exam_h}</div>'
@@ -3717,8 +3819,8 @@ else:
                                         _rcls = "" if (_rv.isdigit() or not _rv) else " class='l nm'"
                                         _rows_html += (
                                             f"<tr><td class='b'>{_code}</td><td{_rcls}>{_rv}</td>"
-                                            f"<td class='ed'></td><td class='ed'></td><td class='ed'></td>"
-                                            f"<td class='f tot'>{_f5_fill_html}</td><td class='f wd'>{_f5_fill_html}</td></tr>"
+                                            + "".join(f"<td class='ed'>{_html_f5.escape(_mv)}</td>" for _mv in _f5_vals[_code - 1])
+                                            + f"<td class='f tot'>{_f5_fill_html}</td><td class='f wd'>{_f5_fill_html}</td></tr>"
                                         )
                                     f5_pages_html += f"""
                                     <div class="page">
@@ -3918,6 +4020,7 @@ else:
                                       });
                                       td.addEventListener('input', function() { calcRow(td.parentElement); });
                                     });
+                                    document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);   // Database se aaye marks ka Total/green/In Words
                                     window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
                                   </script>
                                 </body>
@@ -3933,6 +4036,7 @@ else:
                                     .replace("__MARKS__", f5_pages_html)
                                     .replace("__SIGN__", f5_sign_html)
                                 )
+                                st.caption("ℹ️ Database में सेव सिर्फ़ ऊपर वाली Marks Entry table + 💾 Save से होता है। फ़ॉयल का 'Data Entry Mode' सिर्फ़ प्रिंट/प्रीव्यू के लिए है (सेव नहीं होता)।")
                                 st.components.v1.html(f5_full_html, height=650, scrolling=True)
                             
         # ======================================================================
