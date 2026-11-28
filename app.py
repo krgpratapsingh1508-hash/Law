@@ -924,6 +924,70 @@ def save_stage_data(df_to_save):
     df_to_save.fillna("").astype(str).to_csv(STAGE_FILE, index=False)
     _load_stage_data_cached.clear()
 
+# ==========================================================
+# 🗂️ CCE MARKS DATABASE (SUBJECT / PAPER-WISE)
+# Ek course me kai subjects (papers) hote hain aur har subject ke apne CCE-I, CCE-II, CCE-III hote hain.
+# Pehle marks student ki ek hi row (CCE-I/II/III columns) me jaate the, isliye naye subject ka save
+# purane subject ke marks ko overwrite kar deta tha. Ab marks is alag file me
+#   (Application Number + Semester/Year + Subject/Paper)  ke hisab se alag-alag row me save hote hain.
+# Master Database (shared_student_database.csv) ka koi column/row yahan se nahi badalta.
+# ==========================================================
+CCE_MARKS_FILE = "cce_marks_database.csv"
+CCE_MARKS_COLS = ["Application Number", "Student Name", "Roll No.", "Semester/Year",
+                  "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At"]
+
+def _cce_norm_paper(p):
+    return " ".join(str(p).split()).upper()
+
+def _cce_key(app, scope, paper):
+    return (str(app).strip(), str(scope).strip().upper(), _cce_norm_paper(paper))
+
+def cce_marks_load():
+    """Subject-wise CCE marks file ko DataFrame (sab text) me padhta hai."""
+    if not os.path.exists(CCE_MARKS_FILE) or os.path.getsize(CCE_MARKS_FILE) == 0:
+        return pd.DataFrame(columns=CCE_MARKS_COLS)
+    try:
+        df = pd.read_csv(CCE_MARKS_FILE, dtype=str).fillna("")
+    except Exception:
+        return pd.DataFrame(columns=CCE_MARKS_COLS)
+    for c in CCE_MARKS_COLS:
+        if c not in df.columns:
+            df[c] = ""
+    return df[CCE_MARKS_COLS].copy()
+
+def cce_marks_index(df):
+    """{(app, scope, paper): [CCE-I, CCE-II, CCE-III]} — foil me marks bharne ke liye tez lookup."""
+    idx = {}
+    for _r in df.to_dict(orient="records"):
+        idx[_cce_key(_r["Application Number"], _r["Semester/Year"], _r["Paper/Subject"])] = [
+            str(_r["CCE-I"]).strip(), str(_r["CCE-II"]).strip(), str(_r["CCE-III"]).strip()]
+    return idx
+
+def cce_marks_save(updates):
+    """updates: list of dict(app, name, roll, scope, paper, vals[3], total).
+    Same (student + semester + subject) ki row update hoti hai, nahi hai to nayi judti hai;
+    teeno marks khali ho to wo row hata di jaati hai. Dusre subjects ki rows bilkul nahi chhuti."""
+    df = cce_marks_load()
+    rows = {}
+    for _r in df.to_dict(orient="records"):
+        rows[_cce_key(_r["Application Number"], _r["Semester/Year"], _r["Paper/Subject"])] = _r
+    stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    for u in updates:
+        k = _cce_key(u["app"], u["scope"], u["paper"])
+        if all(v == "" for v in u["vals"]):
+            rows.pop(k, None)
+            continue
+        rows[k] = {
+            "Application Number": str(u["app"]).strip(), "Student Name": u["name"], "Roll No.": u["roll"],
+            "Semester/Year": str(u["scope"]).strip(), "Paper/Subject": " ".join(str(u["paper"]).split()),
+            "CCE-I": u["vals"][0], "CCE-II": u["vals"][1], "CCE-III": u["vals"][2],
+            "CCE Total": u["total"], "Updated At": stamp,
+        }
+    out = pd.DataFrame(list(rows.values()), columns=CCE_MARKS_COLS) if rows else pd.DataFrame(columns=CCE_MARKS_COLS)
+    tmp = CCE_MARKS_FILE + ".tmp"
+    out.fillna("").astype(str).to_csv(tmp, index=False)
+    os.replace(tmp, CCE_MARKS_FILE)      # beech me band hone par bhi puri file kharab nahi hogi
+
 @st.cache_data(show_spinner=False)
 def get_image_base64(path):
     if os.path.exists(path):
@@ -3922,18 +3986,22 @@ else:
                                                 _lk.setdefault(_v, []).append(_ix)
                                 _f5_find = lambda app: _f5_lk1.get(app) or _f5_lk2.get(app) or []
 
-                                # Database me pehle se saved marks foil me bhar do (Application Number se match)
+                                # Subject-wise Marks Database se is Subject/Paper + Semester ke marks foil me bharo
                                 import hashlib as _hashlib_f5
+                                _f5_paper = str(p7_f5_class_line).strip()
+                                _f5_scope_key = str(chosen_option).strip()
+                                _f5_store_idx = cce_marks_index(cce_marks_load())
                                 _f5_vals, _f5_apps = [], []
                                 for _r in records_list:
                                     _app = _f5_clean(_r.get("Admission Application Number", ""))
-                                    _found = _f5_find(_app) if _app else []
                                     _f5_vals.append(
-                                        [_f5_norm(live_db.at[_found[0], _c]) for _c in ("CCE-I", "CCE-II", "CCE-III")] if _found else ["", "", ""]
+                                        list(_f5_store_idx.get(_cce_key(_app, _f5_scope_key, _f5_paper), ["", "", ""])) if (_app and _f5_paper) else ["", "", ""]
                                     )
                                     _f5_apps.append(_app)
                                 _f5_can_edit = role in ["full_admin", "p7_role"]
-                                _f5_data_sig = _hashlib_f5.md5("|".join(_f5_apps).encode("utf-8")).hexdigest()[:12]
+                                _f5_data_sig = _hashlib_f5.md5(("|".join(_f5_apps) + "##" + _f5_scope_key.upper() + "##" + _cce_norm_paper(_f5_paper)).encode("utf-8")).hexdigest()[:12]
+                                if not _f5_paper:
+                                    st.warning("⚠️ marks save karne ke liye upar 'Subject लिखें' box me Subject/Paper ka naam (जैसे: Hindi) ज़रूर लिखें — हर Subject के CCE marks अलग-अलग save होते हैं।")
                                 if st.session_state.get("p7_f5_flash"):
                                     st.success(st.session_state.pop("p7_f5_flash"))
 
@@ -4051,7 +4119,7 @@ body.signmode #marksSet { display:none; }
                                     _f5_ret = _f5_comp(
                                         css=_f5_css, marks_html=f5_pages_html, sign_html=f5_sign_html,
                                         prefill_html=_f5_fill_html, topn=int(F5_TOPN), data_sig=_f5_data_sig,
-                                        dom_sig=_f5_dom_sig, can_save=bool(_f5_can_edit),
+                                        dom_sig=_f5_dom_sig, can_save=bool(_f5_can_edit and _f5_paper),
                                         status=st.session_state.get("p7_f5_status", ""),
                                         key="p7_f5_foil_component", default=None
                                     )
@@ -4067,24 +4135,26 @@ body.signmode #marksSet { display:none; }
                                             else:
                                                 try:
                                                     _saved_n, _bad, _nomatch = 0, [], 0
+                                                    _upd = []
                                                     for _i, _row in enumerate(_mk):
                                                         _vals = [_f5_norm(_v) for _v in (list(_row) + ["", "", ""])[:3]]
                                                         if not all(_f5_valid(_v) for _v in _vals):
                                                             _bad.append(str(_i + 1))
                                                             continue
-                                                        _found = _f5_find(_f5_apps[_i])
-                                                        if not _found:
+                                                        if not _f5_apps[_i]:
                                                             _nomatch += 1
                                                             continue
-                                                        _tot = _f5_calc_total(_vals)
-                                                        for _ix in _found:
-                                                            live_db.at[_ix, "CCE-I"], live_db.at[_ix, "CCE-II"], live_db.at[_ix, "CCE-III"] = _vals
-                                                            live_db.at[_ix, "CCE Total"] = _tot
+                                                        _upd.append({
+                                                            "app": _f5_apps[_i], "scope": _f5_scope_key, "paper": _f5_paper,
+                                                            "name": _f5_nan(records_list[_i].get("Student Name", "")),
+                                                            "roll": _f5_nan(records_list[_i].get("_orig_roll", "")),
+                                                            "vals": _vals, "total": _f5_calc_total(_vals),
+                                                        })
                                                         _saved_n += 1
-                                                    save_live_data(live_db)
-                                                    _msg = f"🎉 {_saved_n} छात्रों के CCE-I/II/III marks Master Database में सेव हो गए।"
+                                                    cce_marks_save(_upd)
+                                                    _msg = f"🎉 '{_f5_paper}' ({_f5_scope_key}) के {_saved_n} छात्रों के CCE-I/II/III marks इस Subject के नाम से Marks Database में सेव हो गए (दूसरे Subjects के marks सुरक्षित हैं)।"
                                                     if _nomatch:
-                                                        _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number Database में नहीं मिला, वे छोड़ दिए गए।)"
+                                                        _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
                                                     if _bad:
                                                         _msg += " ⚠️ नंबर/AB के अलावा कुछ और लिखा होने से ये Code No. सेव नहीं हुए: " + ", ".join(_bad)
                                                     st.session_state["p7_f5_status"] = f"✅ {_saved_n} saved"
@@ -4093,6 +4163,44 @@ body.signmode #marksSet { display:none; }
                                                 except Exception as _f5_err:
                                                     st.session_state["p7_f5_status"] = "❌ Save नहीं हुआ"
                                                     st.error(f"Marks सेव करने में तकनीकी समस्या: {_f5_err}")
+
+                                # ==========================================================
+                                # 📊 Saved CCE Marks Database — Subject-wise (long) + Student-wise (wide) view + Excel
+                                # ==========================================================
+                                with st.expander("📊 Saved CCE Marks Database (Subject-wise)", expanded=False):
+                                    _db_all = cce_marks_load()
+                                    if _db_all.empty:
+                                        st.info("अभी तक कोई Subject-wise CCE marks सेव नहीं हुए हैं।")
+                                    else:
+                                        _sc_opts = ["All"] + sorted(_db_all["Semester/Year"].unique().tolist())
+                                        _sel_sc = st.selectbox("📅 Semester/Year:", _sc_opts, key="p7_cce_db_scope_view")
+                                        _db_v = _db_all if _sel_sc == "All" else _db_all[_db_all["Semester/Year"] == _sel_sc]
+                                        _pp = sorted(_db_v["Paper/Subject"].unique().tolist())
+                                        _sel_pp = st.multiselect("📚 Subject/Paper:", _pp, default=_pp, key="p7_cce_db_paper_view")
+                                        _db_v = _db_v[_db_v["Paper/Subject"].isin(_sel_pp)]
+                                        st.caption(f"कुल {len(_db_v)} rows (हर row = एक छात्र का एक Subject)")
+                                        st.dataframe(_db_v, use_container_width=True, hide_index=True)
+                                        # Wide: ek student ek row, har Subject ke CCE-I/II/III/Total alag columns me
+                                        _wide = _db_v[["Application Number", "Student Name", "Roll No.", "Semester/Year"]].drop_duplicates(["Application Number", "Semester/Year"])
+                                        for _pn in _sel_pp:
+                                            _sub = _db_v[_db_v["Paper/Subject"] == _pn][["Application Number", "Semester/Year", "CCE-I", "CCE-II", "CCE-III", "CCE Total"]].copy()
+                                            _sub.columns = ["Application Number", "Semester/Year"] + [f"{_pn} | {_c}" for _c in ("CCE-I", "CCE-II", "CCE-III", "Total")]
+                                            _wide = _wide.merge(_sub, on=["Application Number", "Semester/Year"], how="left")
+                                        _wide = _wide.fillna("")
+                                        if not _wide.empty:
+                                            try:
+                                                st.download_button("📥 Subject-wise Marks (Excel — हर Subject अलग row)",
+                                                                   data=dataframe_to_excel_bytes(_db_v, "CCE Marks"),
+                                                                   file_name=f"cce_marks_subjectwise_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                                   key="p7_cce_db_dl_long", use_container_width=True)
+                                                st.download_button("📥 Student-wise Marks (Excel — एक छात्र एक row, सब Subjects columns में)",
+                                                                   data=dataframe_to_excel_bytes(_wide, "CCE Marks Wide"),
+                                                                   file_name=f"cce_marks_studentwise_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                                   key="p7_cce_db_dl_wide", use_container_width=True)
+                                            except Exception as _xl_e:
+                                                st.error(f"Excel बनाने में समस्या: {_xl_e}")
                             
         # ======================================================================
         # P13: 🔀 MERGE & APPROVE PANEL (Complete Integrated Routing System)
