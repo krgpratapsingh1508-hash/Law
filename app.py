@@ -4447,7 +4447,7 @@ body.signmode #marksSet { display:none; }
                             _f7_idx = cce_marks_index(cce_marks_load())
                             _f7_scope_key = str(chosen_option).strip()
                             _f7_papers = [f"Paper {_k}" for _k in range(1, _f7_n + 1)]
-                            st.caption("ℹ️ P-1..P-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain; Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
+                            st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain; Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
@@ -4463,8 +4463,8 @@ body.signmode #marksSet { display:none; }
                                 + "".join(f"<col style='width:{_f7_mw}%'>" for _ in range(_f7_n * 4))
                                 + "<col style='width:4.5%'></colgroup>"
                             )
-                            _f7_th1 = "".join(f"<th colspan='4'>P-{_k}</th>" for _k in range(1, _f7_n + 1))
-                            _f7_th2 = "".join("<th>CCE-1</th><th>CCE-2</th><th>CCE-3</th><th>Total</th>" for _ in range(_f7_n))
+                            _f7_th1 = "".join(f"<th colspan='4'>Paper-{_k}</th>" for _k in range(1, _f7_n + 1))
+                            _f7_th2 = "".join("<th class='sm'>CCE-1</th><th class='sm'>CCE-2</th><th class='sm'>CCE-3</th><th class='sm'>Total</th>" for _ in range(_f7_n))
                             _f7_total_rows = len(records_list)
                             _f7_pages = ""
                             for _ps in range(0, _f7_total_rows, F7_ROWS_PER_PAGE):
@@ -4481,7 +4481,7 @@ body.signmode #marksSet { display:none; }
                                         _vals = [_f7_clean(v) for v in _vals] if _vals else ["", "", ""]
                                         _pt = _f7_total(_vals)
                                         _ptots.append(_pt)
-                                        _tds += "".join(f"<td>{_f7_ab(v)}</td>" for v in _vals) + f"<td class='b'>{_f7_ab(_pt)}</td>"
+                                        _tds += "".join(f"<td class='sm'>{_f7_ab(v)}</td>" for v in _vals) + f"<td class='b sm'>{_f7_ab(_pt)}</td>"
                                     # Master Total = sab Paper ke Total ka jod (AB wale Paper ka 0); sab Paper bhare hon tabhi dikhega
                                     _mt = ""
                                     if _ptots and all(_t != "" for _t in _ptots):
@@ -4524,6 +4524,7 @@ body.signmode #marksSet { display:none; }
                               th, td {{ border:1px solid #000; padding:2px 2px; white-space:normal; word-wrap:break-word; overflow-wrap:anywhere; vertical-align:middle; }}
                               th {{ font-weight:bold; font-size:{_p7fs(9)}px; }}
                               td.b {{ font-weight:bold; }}
+                              th.sm, td.sm {{ font-size:{_p7fs(7)}px; }}
                               td:nth-child(n+3) {{ white-space:nowrap; }}
                               .ab {{ color:#d00; font-weight:bold; }}
                               @page {{ size:A4 landscape; margin:8mm; }}
