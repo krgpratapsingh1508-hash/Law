@@ -3852,10 +3852,11 @@ else:
                                       var tot = tr.querySelector('td.tot');
                                       var wd = tr.querySelector('td.wd');
                                       var items = [];
-                                      var filled = 0;
+                                      var filled = 0, abCount = 0;
                                       eds.forEach(function(c, i) {
                                         c.classList.remove('hi');
                                         if ((c.textContent || '').trim() !== '') { filled++; }
+                                        if ((c.textContent || '').trim().toUpperCase() === 'AB') { abCount++; }
                                         c.classList.toggle('ab', (c.textContent || '').trim().toUpperCase() === 'AB');
                                         var v = parseFloat((c.textContent || '').trim());
                                         if (!isNaN(v)) { items.push({v: v, i: i}); }
@@ -3866,11 +3867,19 @@ else:
                                         tot.classList.remove('has'); wd.classList.remove('has');
                                         return;
                                       }
-                                      if (!items.length) {   // teeno me AB / koi number nahi
-                                        tot.innerHTML = "<span class='ab'>AB</span>"; wd.innerHTML = "<span class='ab'>AB</span>";
+                                      // 2 cell me AB => "2 AB", 3 cell me AB => "3 AB" (Total aur In Words dono me)
+                                      if (abCount >= 2) {
+                                        var abTxt = abCount + " <span class='ab'>AB</span>";
+                                        tot.innerHTML = abTxt; wd.innerHTML = abTxt;
                                         tot.classList.add('has'); wd.classList.add('has');
                                         return;
                                       }
+                                      if (!items.length) {
+                                        tot.innerHTML = PREFILL_HTML; wd.innerHTML = PREFILL_HTML;
+                                        tot.classList.remove('has'); wd.classList.remove('has');
+                                        return;
+                                      }
+                                      // sirf 1 cell me AB ho to wo Total me nahi ginta: baaki numbers se hi Total banta hai
                                       items.sort(function(a, b) { return (b.v - a.v) || (a.i - b.i); });
                                       var top = items.slice(0, TOPN);
                                       var sum = 0;
