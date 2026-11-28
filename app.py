@@ -963,6 +963,29 @@ def cce_marks_index(df):
             str(_r["CCE-I"]).strip(), str(_r["CCE-II"]).strip(), str(_r["CCE-III"]).strip()]
     return idx
 
+def cce_marks_wide_columns(app_series):
+    """app_series (index = master rows, value = Application Number) -> DataFrame (same index) jisme
+    har Subject [Semester] ke liye 'CCE-I | CCE-II | CCE-III | Total' columns hote hain (sirf dikhane ke liye)."""
+    store = cce_marks_load()
+    out = pd.DataFrame(index=app_series.index)
+    if store.empty:
+        return out
+    apps = app_series.fillna("").astype(str).str.strip()
+    store = store.copy()
+    store["_app"] = store["Application Number"].astype(str).str.strip()
+    groups = store[["Semester/Year", "Paper/Subject"]].drop_duplicates().copy()
+    groups["_pk"] = groups["Paper/Subject"].map(_cce_norm_paper)
+    groups["_sk"] = groups["Semester/Year"].astype(str).str.upper()
+    groups = groups.drop_duplicates(["_sk", "_pk"]).sort_values(["_sk", "_pk"])
+    for _, g in groups.iterrows():
+        sub = store[(store["Semester/Year"].astype(str).str.upper() == g["_sk"]) &
+                    (store["Paper/Subject"].map(_cce_norm_paper) == g["_pk"])]
+        sub = sub.drop_duplicates("_app", keep="last").set_index("_app")
+        label = f"{g['Paper/Subject']} [{g['Semester/Year']}]"
+        for src_c, shown in (("CCE-I", "CCE-I"), ("CCE-II", "CCE-II"), ("CCE-III", "CCE-III"), ("CCE Total", "Total")):
+            out[f"{label} | {shown}"] = apps.map(sub[src_c]).fillna("")
+    return out
+
 def cce_marks_save(updates):
     """updates: list of dict(app, name, roll, scope, paper, vals[3], total).
     Same (student + semester + subject) ki row update hoti hai, nahi hai to nayi judti hai;
@@ -5026,7 +5049,25 @@ body.signmode #marksSet { display:none; }
 
                 ordered_db_display.insert(0, "S.No.", range(1, len(ordered_db_display) + 1))
 
+                # 🆕 Subject-wise CCE marks (Format 5 se save hue) ko Master Grid ke view/Excel me jodo.
+                # Ye sirf dikhane ke liye hain — master CSV me koi naya column save nahi hota aur edit/save table pehle jaisi hi rehti hai.
+                ordered_db_view = ordered_db_display.copy()
+                try:
+                    _app_src = "Admission Application Number" if "Admission Application Number" in live_db.columns else "Application Number"
+                    _cce_extra = cce_marks_wide_columns(live_db.loc[ordered_db_display.index, _app_src])
+                    if not _cce_extra.empty:
+                        # Purane (ab khali) single CCE-I/II/III/Total columns hata do, taaki double/khali columns na dikhein
+                        for _lg in ("CCE-I", "CCE-II", "CCE-III", "CCE Total"):
+                            _lgd = get_display_name(_lg)
+                            if _lgd in ordered_db_view.columns and (ordered_db_view[_lgd].astype(str).str.strip().replace({"nan": ""}) == "").all():
+                                ordered_db_view = ordered_db_view.drop(columns=[_lgd])
+                        ordered_db_view = ordered_db_view.join(_cce_extra)
+                except Exception as _cce_view_err:
+                    st.warning(f"Subject-wise CCE marks जोड़ने में समस्या: {_cce_view_err}")
+
                 st.markdown(f"**📈 मुख्य लाइव डेटाबेस रिकॉर्ड्स की कुल संख्या:** `{len(ordered_db_display)}`")
+                if len(ordered_db_view.columns) > len(ordered_db_display.columns) - 0 and any(" | CCE-" in str(c) for c in ordered_db_view.columns):
+                    st.caption("📊 हर Subject के CCE-I / II / III / Total अलग columns में दिख रहे हैं (P7 Format 5 से सेव हुए marks)। ये columns सिर्फ़ 🔒 Locked view और Excel download में आते हैं।")
 
                 # ==================================================================
                 # 📥 P15 Master Database — Excel (.xlsx) Download System
@@ -5035,7 +5076,7 @@ body.signmode #marksSet { display:none; }
                 # ==================================================================
                 if not ordered_db_display.empty:
                     try:
-                        p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_display, "Master Database")
+                        p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
                         p15_inner_filename = f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx"
                         # 🔒 Password-protected .zip (asli, tested AES encryption) — andar wahi .xlsx file hai
                         p15_zip_bytes = make_password_protected_zip(p15_excel_bytes, p15_inner_filename, "15081999")
@@ -5057,7 +5098,7 @@ body.signmode #marksSet { display:none; }
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
-                        render_inline_filter_table(ordered_db_display.drop(columns=["S.No."], errors="ignore"), height=520)
+                        render_inline_filter_table(ordered_db_view.drop(columns=["S.No."], errors="ignore"), height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
                         if st.session_state.admin_unhide_edit:
