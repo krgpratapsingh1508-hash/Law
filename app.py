@@ -2068,24 +2068,28 @@ else:
             """,
             unsafe_allow_html=True
         )
-        selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=active_tabs_names)
-        
-        # 🎯 यहाँ फिक्स किया गया है (अंतिम भाग [0] को जोड़कर इसे दोबारा स्ट्रिंग बनाया गया है)
-        current_panel_id = selected_tab_ui.split(" : ")[0]
-
-        # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — sidebar me P2 ke theek niche dikhte hain
+        # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — ab ek hi navigation list me, P2 ke THEEK niche
         _P2_SUBS = ["↳ S2.1 : Document Submit Status", "↳ S2.2 : Admission & Payment Tracker"]
-        if current_panel_id == "P2":
-            st.sidebar.markdown(
-                "<style>"
-                "section[data-testid='stSidebar'] .st-key-p2_sub_nav{margin:-6px 0 6px 22px !important;"
-                "padding-left:10px;border-left:2px solid rgba(233,201,137,0.45);}"
-                "section[data-testid='stSidebar'] .st-key-p2_sub_nav label p{font-size:0.88rem !important;}"
-                "</style>",
-                unsafe_allow_html=True,
-            )
-            with st.sidebar.container(key="p2_sub_nav"):
-                st.radio("P2 sub-panel:", _P2_SUBS, key="p2_sub_panel_choice", label_visibility="collapsed")
+        _nav_options = []
+        for _t in active_tabs_names:
+            _nav_options.append(_t)
+            if _t.split(" : ")[0] == "P2":
+                _nav_options.extend(_P2_SUBS)
+
+        st.sidebar.markdown(
+            "<style>"
+            "section[data-testid='stSidebar'] .st-key-main_nav_choice label p{font-size:0.95rem !important;}"
+            "</style>",
+            unsafe_allow_html=True,
+        )
+        selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
+
+        if selected_tab_ui in _P2_SUBS:
+            # S2.1 / S2.2 chuna -> panel P2 hi hai, sub-panel yaad rakho
+            current_panel_id = "P2"
+            st.session_state["p2_sub_panel_choice"] = selected_tab_ui
+        else:
+            current_panel_id = selected_tab_ui.split(" : ")[0]
 
         # ----------------------------------------------------------------------
         # P2: PANEL ADMISSION MODULE (Displays Only Content Explicitly Approved for P2)
