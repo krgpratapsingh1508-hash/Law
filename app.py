@@ -3325,16 +3325,16 @@ else:
                 p7_is_f5_format = (foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)")
                 p7_f5_class_line = ""
                 if p7_is_f5_format:
-                    # Semester ke hisab se Paper list: ODD sem (1,3,5,7,9) => Paper 1-6 ; EVEN sem (2,4,6,8,10) => Paper 1-5
+                    # Semester ke hisab se Paper list: 1st-6th Sem => Paper 1-6 ; 7th Sem aur usse upar (7,8,9,10...) => Paper 1-5
                     import re as _re_pp
                     _pp_sem_txt = str(st.session_state.get("p7_foil_year_filter", "All Years"))
                     _pp_m = _re_pp.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*sem", _pp_sem_txt)
-                    if _pp_m and int(_pp_m.group(1)) % 2 == 0:
+                    if _pp_m and int(_pp_m.group(1)) >= 7:
                         _pp_count = 5
                     else:
                         _pp_count = 6
                     _pp_options = [""] + [f"Paper {_i}" for _i in range(1, _pp_count + 1)]
-                    # purani chuni hui Paper agar nayi list me nahi hai (jaise Paper 6, ab even sem) to reset
+                    # purani chuni hui Paper agar nayi list me nahi hai (jaise Paper 6, ab 7th Sem ya upar) to reset
                     if st.session_state.get("p7_f5_paper_select", "") not in _pp_options:
                         st.session_state["p7_f5_paper_select"] = ""
                     p7_f5_class_line = st.selectbox(
@@ -4535,8 +4535,8 @@ body.signmode #marksSet { display:none; }
                                     _f6_num = int(_f6_m.group(1))
                                     _f6_kind = "Semester" if _f6_m.group(2).lower() == "sem" else "Year"
                                     _f6_scope = f"{_f6_roman.get(_f6_num, str(_f6_num))} {_f6_kind}"
-                                    if _f6_kind == "Semester" and _f6_num % 2 == 0:
-                                        _f6_n = 5   # even semester => P-1 se P-5
+                                    if _f6_kind == "Semester" and _f6_num >= 7:
+                                        _f6_n = 5   # 7th Sem aur usse upar => P-1 se P-5
                                 else:
                                     _f6_scope = str(chosen_option).strip()
                             _f6_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
@@ -4675,8 +4675,8 @@ body.signmode #marksSet { display:none; }
                                     _f7_num = int(_f7_m.group(1))
                                     _f7_kind = "Semester" if _f7_m.group(2).lower() == "sem" else "Year"
                                     _f7_scope = f"{_f7_roman.get(_f7_num, str(_f7_num))} {_f7_kind}"
-                                    if _f7_kind == "Semester" and _f7_num % 2 == 0:
-                                        _f7_n = 5   # even semester (2,4,6,8,10) => sirf Paper-1 se Paper-5
+                                    if _f7_kind == "Semester" and _f7_num >= 7:
+                                        _f7_n = 5   # 7th Sem aur usse upar (7,8,9,10...) => sirf Paper-1 se Paper-5
                                 else:
                                     _f7_scope = str(chosen_option).strip()
                             _f7_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
