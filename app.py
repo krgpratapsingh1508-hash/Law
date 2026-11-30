@@ -2073,6 +2073,20 @@ else:
         # 🎯 यहाँ फिक्स किया गया है (अंतिम भाग [0] को जोड़कर इसे दोबारा स्ट्रिंग बनाया गया है)
         current_panel_id = selected_tab_ui.split(" : ")[0]
 
+        # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — sidebar me P2 ke theek niche dikhte hain
+        _P2_SUBS = ["↳ S2.1 : Document Submit Status", "↳ S2.2 : Admission & Payment Tracker"]
+        if current_panel_id == "P2":
+            st.sidebar.markdown(
+                "<style>"
+                "section[data-testid='stSidebar'] .st-key-p2_sub_nav{margin:-6px 0 6px 22px !important;"
+                "padding-left:10px;border-left:2px solid rgba(233,201,137,0.45);}"
+                "section[data-testid='stSidebar'] .st-key-p2_sub_nav label p{font-size:0.88rem !important;}"
+                "</style>",
+                unsafe_allow_html=True,
+            )
+            with st.sidebar.container(key="p2_sub_nav"):
+                st.radio("P2 sub-panel:", _P2_SUBS, key="p2_sub_panel_choice", label_visibility="collapsed")
+
         # ----------------------------------------------------------------------
         # P2: PANEL ADMISSION MODULE (Displays Only Content Explicitly Approved for P2)
         # ----------------------------------------------------------------------
@@ -2094,8 +2108,10 @@ else:
                 # 🗂️ P2 ke andar 2 sub-panel: 2.1 (Document Submit Status) aur 2.2 (purana poora P2)
                 # ==============================================================
                 # ⚡ st.tabs me dono tab ka code har baar chalta hai (2.2 ka bhi, jo bhaari hai) — isliye radio: sirf chuna hua sub-panel chalta hai
-                _P2_SUBS = ["📄 2.1 Document Submit Status", "🎓 2.2 Admission Control & Payment Tracker"]
-                _p2_sub = st.radio("P2 sub-panel:", _P2_SUBS, horizontal=True, key="p2_sub_panel_choice", label_visibility="collapsed")
+                # 🧭 Sub-panel ab sidebar me (P2 ke niche) chuna jaata hai
+                _p2_sub = st.session_state.get("p2_sub_panel_choice", _P2_SUBS[0])
+                if _p2_sub not in _P2_SUBS:
+                    _p2_sub = _P2_SUBS[0]
 
                 # ==============================================================
                 # 📄 2.1 — P2 ki list + "Document Submit Status" column + har row ke left me Submit / Not Submit Document button
