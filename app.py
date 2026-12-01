@@ -1614,7 +1614,7 @@ def save_stage_data(df_to_save):
 # ==========================================================
 CCE_MARKS_FILE = "cce_marks_database.csv"
 CCE_MARKS_COLS = ["Application Number", "Student Name", "Roll No.", "Semester/Year",
-                  "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At", "Session"]
+                  "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At", "Session", "Examination"]
 
 def _cce_norm_paper(p):
     return " ".join(str(p).split()).upper()
@@ -1666,7 +1666,7 @@ def cce_marks_wide_columns(app_series):
             out[f"{label} | {shown}"] = apps.map(sub[src_c]).fillna("")
     return out
 
-def cce_marks_save(updates):
+def cce_marks_save(updates, roster=None):
     """updates: list of dict(app, name, roll, scope, paper, vals[3], total).
     Same (student + semester + subject) ki row update hoti hai, nahi hai to nayi judti hai;
     teeno marks khali ho to wo row hata di jaati hai. Dusre subjects ki rows bilkul nahi chhuti."""
@@ -1687,14 +1687,24 @@ def cce_marks_save(updates):
             "CCE-I": u["vals"][0], "CCE-II": u["vals"][1], "CCE-III": u["vals"][2],
             "CCE Total": u["total"], "Updated At": stamp,
             "Session": str(u.get("session") or _sess_default).strip(),
+            "Examination": " ".join(str(u.get("exam") or "").split()),
         }
     out = pd.DataFrame(list(rows.values()), columns=CCE_MARKS_COLS) if rows else pd.DataFrame(columns=CCE_MARKS_COLS)
     tmp = CCE_MARKS_FILE + ".tmp"
     out.fillna("").astype(str).to_csv(tmp, index=False)
     os.replace(tmp, CCE_MARKS_FILE)      # beech me band hone par bhi puri file kharab nahi hogi
+    # 📋 Foil ki poori student list (marks wale + khali) yaad rakho, taaki backup bilkul foil jaisa dikhe
+    try:
+        if roster and roster.get("rows"):
+            cce_roster_merge(str(roster.get("session") or _sess_default).strip(), roster.get("exam", ""), roster.get("scope", ""), roster["rows"])
+            _tz = str(roster.get("session") or _sess_default).strip()
+            updates = list(updates) + [dict(session=_tz, _dummy=True)]
+    except Exception:
+        pass
     # 💾 Har save ke baad us Session ka "CCE Mark Backup - <session>.xlsx" apne aap update (fail ho to save ko nahi rokta)
     try:
         _touched = {str(u.get("session") or _sess_default).strip() for u in updates}
+        _touched = _touched or {_sess_default}
         for _s in _touched:
             cce_backup_write(_s, out.fillna("").astype(str))
     except Exception:
@@ -1703,15 +1713,56 @@ def cce_marks_save(updates):
 # ==========================================================
 # 💾 CCE MARK BACKUP EXCEL
 #   File  : cce_mark_backups/CCE Mark Backup - <Session>.xlsx   (jaise "CCE Mark Backup - 2026-27.xlsx")
-#   Sheet : har Semester/Year ki ek alag sheet (I Semester, II Semester, I Year ...)
-#   Layout: F7 foil jaisa  ->  S.No | Roll No/Unique ID | Student Name | Application No. | Paper-1..N (CCE-1, CCE-2, CCE-3, Total)
+#   Sheet : har Examination ki ek alag sheet, sheet ka naam = Examination ka naam (jaise "B.A. LL.B. (Law) I Semester")
+#   Layout: bilkul F7 foil jaisa -> S.No | Roll No/Unique ID | Paper-1..N (CCE-1, CCE-2, CCE-3, Total), Paper ke neeche Subject ka naam
 # Marks save hote hi ye file apne aap ban/update ho jaati hai.
 # ==========================================================
 CCE_BACKUP_DIR = "cce_mark_backups"
 CCE_BACKUP_COLLEGE = "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
+CCE_ROSTER_FILE = "cce_backup_roster.csv"
+CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Roll No.", "Order"]
 
 def _cce_nat_key(s):
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", str(s))]
+
+def cce_exam_name(subject, option):
+    """Foil ke 'Examination:' jaisa naam, jaise 'B.A. LL.B. (Law) I Semester'."""
+    _rm = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
+    _o = str(option or "").strip()
+    _m = re.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem|year)", _o)
+    _sc = f"{_rm.get(int(_m.group(1)), _m.group(1))} {'Semester' if _m.group(2).lower() == 'sem' else 'Year'}" if _m else _o
+    _sub = "" if str(subject).strip() in ("", "All Subjects") else str(subject).strip()
+    return f"{_sub} {_sc}".strip()
+
+def cce_roster_from_records(records_list):
+    """Foil ki student list -> [(Application Number, Roll No./Unique ID)] (foil wale hi order me)."""
+    _c = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+    out = []
+    for _r in records_list:
+        _roll = _c(_r.get("_orig_roll", _r.get("Roll No.", ""))) or _c(_r.get("Unique Id", _r.get("Unique ID", "")))
+        out.append((_c(_r.get("Admission Application Number", "")), _roll))
+    return out
+
+def _cce_roster_load():
+    if not os.path.exists(CCE_ROSTER_FILE) or os.path.getsize(CCE_ROSTER_FILE) == 0:
+        return pd.DataFrame(columns=CCE_ROSTER_COLS)
+    try:
+        d = pd.read_csv(CCE_ROSTER_FILE, dtype=str).fillna("")
+    except Exception:
+        return pd.DataFrame(columns=CCE_ROSTER_COLS)
+    for c in CCE_ROSTER_COLS:
+        if c not in d.columns:
+            d[c] = ""
+    return d[CCE_ROSTER_COLS].copy()
+
+def cce_roster_merge(session, exam, scope, rows):
+    d = _cce_roster_load()
+    d = d[~((d["Session"] == session) & (d["Examination"] == exam))]
+    new = pd.DataFrame([[session, exam, scope, a, r, str(i)] for i, (a, r) in enumerate(rows)], columns=CCE_ROSTER_COLS)
+    out = pd.concat([d, new], ignore_index=True)
+    tmp = CCE_ROSTER_FILE + ".tmp"
+    out.astype(str).to_csv(tmp, index=False)
+    os.replace(tmp, CCE_ROSTER_FILE)
 
 def cce_backup_path(session):
     _s = re.sub(r'[\\/:*?"<>|]', "-", str(session or "").strip()) or "Session not recorded"
@@ -1721,77 +1772,110 @@ def cce_backup_sessions(df=None):
     df = cce_marks_load() if df is None else df
     return sorted({str(s).strip() for s in df["Session"].tolist()}, reverse=True)
 
+def _cce_n_papers(scope):
+    m = re.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem)", str(scope or ""))
+    if not m:
+        m2 = re.match(r"(?i)\s*(VII|VIII|IX|X|XI|XII)\s+sem", str(scope or ""))
+        return 5 if m2 else 6
+    return 5 if int(m.group(1)) >= 7 else 6
+
 def cce_backup_bytes(session, df=None):
-    """Ek Session ka poora backup workbook (har Semester/Year ki alag sheet) bytes me."""
+    """Ek Session ka backup workbook — F7 foil jaisa layout, har Examination ki alag sheet (sheet ka naam = Examination)."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
     df = cce_marks_load() if df is None else df
     sess = str(session or "").strip()
-    d = df[df["Session"].astype(str).str.strip() == sess]
+    d = df[df["Session"].astype(str).str.strip() == sess].copy()
+    d["_ex"] = [(" ".join(str(e).split()) or str(s).strip()) for e, s in zip(d["Examination"], d["Semester/Year"])]
+    ro = _cce_roster_load()
+    ro = ro[ro["Session"].astype(str).str.strip() == sess]
+    exams = sorted(set(d["_ex"].tolist()) | set(ro["Examination"].tolist()), key=_cce_nat_key) or ["No Data"]
     wb = Workbook(); wb.remove(wb.active)
     thin = Side(style="thin", color="000000"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
     ctr = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    bold = Font(bold=True)
-    scopes = sorted(d["Semester/Year"].astype(str).str.strip().unique().tolist(), key=_cce_nat_key)
-    if not scopes:
-        scopes = ["No Data"]
+    bold = Font(bold=True); small = Font(size=9)
     used = set()
-    for sc in scopes:
-        nm = re.sub(r'[\\/*?:\[\]]', "-", sc)[:31] or "Sheet"
+    def _cv(v):
+        try:
+            f = float(v); return int(f) if f == int(f) else f
+        except Exception:
+            return v
+    for ex in exams:
+        nm = re.sub(r'[\\/*?:\[\]]', "-", ex)[:31] or "Sheet"
         base, n = nm, 2
         while nm.lower() in used:
             nm = f"{base[:28]}-{n}"; n += 1
         used.add(nm.lower())
         ws = wb.create_sheet(nm)
-        ds = d[d["Semester/Year"].astype(str).str.strip() == sc]
-        papers = sorted(ds["Paper/Subject"].astype(str).unique().tolist(), key=_cce_nat_key)
-        ncol = 4 + 4 * len(papers)
-        last = get_column_letter(max(ncol, 8))
+        ds = d[d["_ex"] == ex]
+        rs = ro[ro["Examination"] == ex].copy()
+        scope = (ds["Semester/Year"].iloc[0] if len(ds) else (rs["Scope"].iloc[0] if len(rs) else ex))
+        npap = _cce_n_papers(scope)
+        papers = [f"Paper {k}" for k in range(1, npap + 1)]
+        pk = {_cce_norm_paper(p) for p in papers}
+        papers += sorted({str(x) for x in ds["Paper/Subject"] if _cce_norm_paper(x) not in pk}, key=_cce_nat_key)
+        ncol = 2 + 4 * len(papers)
+        last = get_column_letter(ncol)
         ws.merge_cells(f"A1:{last}1"); ws["A1"] = CCE_BACKUP_COLLEGE
         ws["A1"].font = Font(bold=True, size=13); ws["A1"].alignment = ctr
-        ws["A2"] = f"Examination: {sc}"; ws["A2"].font = bold
+        ws["A2"] = f"Examination: {ex}"; ws["A2"].font = bold
         ws[f"{last}2"] = f"Session: {sess or '-'}"; ws[f"{last}2"].font = bold
         ws[f"{last}2"].alignment = Alignment(horizontal="right")
-        ws.merge_cells(f"A3:{last}3"); ws["A3"] = "CCE List (Internal Evaluation) — MARKS BACKUP"
+        ws.merge_cells(f"A3:{last}3"); ws["A3"] = "CCE List (Internal Evaluation)"
         ws["A3"].font = Font(bold=True, size=12); ws["A3"].alignment = ctr
-        for i, h in enumerate(["S. No.", "Roll No. / Unique ID", "Student Name", "Application No."], start=1):
+        ws.merge_cells(f"A4:{last}4"); ws["A4"] = "FOIL"
+        ws["A4"].font = Font(bold=True, size=12); ws["A4"].alignment = ctr
+        for i, h in enumerate(["S. No.", "Roll No. / Unique ID"], start=1):
             ws.merge_cells(start_row=5, start_column=i, end_row=6, end_column=i)
-            c = ws.cell(5, i, h); c.font = bold; c.alignment = ctr
-            ws.cell(6, i).border = box; c.border = box
+            c = ws.cell(5, i, h); c.font = bold; c.alignment = ctr; c.border = box; ws.cell(6, i).border = box
         for k, p in enumerate(papers):
-            c0 = 5 + 4 * k
+            c0 = 3 + 4 * k
             ws.merge_cells(start_row=5, start_column=c0, end_row=5, end_column=c0 + 3)
-            c = ws.cell(5, c0, p); c.font = bold; c.alignment = ctr
+            subj = ""
+            try:
+                subj = _p7_subj_get(scope, p)
+            except Exception:
+                subj = ""
+            lab = re.sub(r"(?i)^paper\s+(\d+)$", r"Paper-\1", p) + (f"\n{subj}" if subj else "")
+            c = ws.cell(5, c0, lab); c.font = bold; c.alignment = ctr
             for j in range(4):
                 ws.cell(5, c0 + j).border = box
                 h = ws.cell(6, c0 + j, ["CCE-1", "CCE-2", "CCE-3", "Total"][j]); h.font = Font(bold=True, size=9); h.alignment = ctr; h.border = box
-        # students
-        stu = {}
+        ws.row_dimensions[5].height = 30
+        # students: foil ki poori list (order me), phir marks wale jo list me nahi
+        marks = {}
         for r in ds.to_dict(orient="records"):
             a = str(r["Application Number"]).strip()
-            s = stu.setdefault(a, {"roll": "", "name": "", "m": {}})
-            s["roll"] = s["roll"] or str(r["Roll No."]).strip(); s["name"] = s["name"] or str(r["Student Name"]).strip()
-            s["m"][str(r["Paper/Subject"])] = [str(r["CCE-I"]).strip(), str(r["CCE-II"]).strip(), str(r["CCE-III"]).strip(), str(r["CCE Total"]).strip()]
-        order = sorted(stu.items(), key=lambda kv: (_cce_nat_key(kv[1]["roll"] or "~"), kv[1]["name"].lower()))
-        def _cv(v):
-            try:
-                f = float(v); return int(f) if f == int(f) else f
-            except Exception:
-                return v
-        for i, (app, s) in enumerate(order, start=1):
+            m = marks.setdefault(a, {"roll": "", "m": {}})
+            m["roll"] = m["roll"] or str(r["Roll No."]).strip()
+            m["m"][_cce_norm_paper(r["Paper/Subject"])] = [str(r["CCE-I"]).strip(), str(r["CCE-II"]).strip(), str(r["CCE-III"]).strip(), str(r["CCE Total"]).strip()]
+        lst, seen = [], set()
+        if len(rs):
+            rs["_o"] = rs["Order"].map(lambda x: int(x) if str(x).isdigit() else 0)
+            for _, r in rs.sort_values("_o").iterrows():
+                a = str(r["Application Number"]).strip()
+                lst.append((a, str(r["Roll No."]).strip() or marks.get(a, {}).get("roll", "")))
+                if a: seen.add(a)
+        extra = [(a, m["roll"]) for a, m in marks.items() if a not in seen]
+        extra.sort(key=lambda x: _cce_nat_key(x[1] or "~"))
+        lst += extra
+        for i, (app, roll) in enumerate(lst, start=1):
             rr = 6 + i
-            vals = [i, s["roll"], s["name"], app]
-            for p in papers:
-                vals += [_cv(x) for x in s["m"].get(p, ["", "", "", ""])]
-            for ci, v in enumerate(vals, start=1):
-                c = ws.cell(rr, ci, v); c.border = box
-                c.alignment = Alignment(horizontal="left" if ci == 3 else "center", vertical="center")
-        ws.column_dimensions["A"].width = 7; ws.column_dimensions["B"].width = 20
-        ws.column_dimensions["C"].width = 28; ws.column_dimensions["D"].width = 18
-        for ci in range(5, ncol + 1):
-            ws.column_dimensions[get_column_letter(ci)].width = 8
-        ws.freeze_panes = "E7"
+            ws.cell(rr, 1, i).font = bold
+            ws.cell(rr, 2, roll)
+            mm = marks.get(app, {}).get("m", {}) if app else {}
+            for k, p in enumerate(papers):
+                for j, v in enumerate(mm.get(_cce_norm_paper(p), ["", "", "", ""])):
+                    ws.cell(rr, 3 + 4 * k + j, _cv(v)).font = small
+            for ci in range(1, ncol + 1):
+                c = ws.cell(rr, ci); c.border = box; c.alignment = Alignment(horizontal="center", vertical="center")
+        ws.column_dimensions["A"].width = 6; ws.column_dimensions["B"].width = 18
+        for ci in range(3, ncol + 1):
+            ws.column_dimensions[get_column_letter(ci)].width = 6.5
+        ws.freeze_panes = "C7"
+        ws.page_setup.orientation = "landscape"; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
     bio = io.BytesIO(); wb.save(bio)
     return bio.getvalue()
 
@@ -1804,7 +1888,6 @@ def cce_backup_write(session, df=None):
         fh.write(cce_backup_bytes(session, df))
     os.replace(tmp, p)
     return p
-
 
 @st.cache_data(show_spinner=False)
 def get_image_base64(path):
@@ -4548,11 +4631,12 @@ else:
                                                     _u_stu += 1
                                                     _u_upd.append({
                                                         "app": _u_apps[_i], "scope": _u_scope_key, "paper": _u_paper_key,
+                                                        "exam": cce_exam_name(selected_subject, chosen_option),
                                                         "name": _u_clean(records_list[_i].get("Student Name", "")),
                                                         "roll": _u_clean(records_list[_i].get("_orig_roll", "")),
                                                         "vals": _trip, "total": _u_total(_trip),
                                                     })
-                                                cce_marks_save(_u_upd)
+                                                cce_marks_save(_u_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _u_scope_key, "rows": cce_roster_from_records(records_list)})
                                                 _u_msg = f"🎉 '{_u_scope_key}' · {_u_paper_label} · {_u_cce} के {_u_stu} छात्रों के marks Marks Database में सेव हो गए।"
                                                 if _u_nomatch:
                                                     _u_msg += f" ({_u_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
@@ -5179,12 +5263,13 @@ body.signmode #marksSet { display:none; }
                                                             continue
                                                         _upd.append({
                                                             "app": _f5_apps[_i], "scope": _f5_scope_key, "paper": _f5_paper,
+                                                            "exam": cce_exam_name(selected_subject, chosen_option),
                                                             "name": _f5_nan(records_list[_i].get("Student Name", "")),
                                                             "roll": _f5_nan(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _vals, "total": _f5_calc_total(_vals),
                                                         })
                                                         _saved_n += 1
-                                                    cce_marks_save(_upd)
+                                                    cce_marks_save(_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _f5_scope_key, "rows": cce_roster_from_records(records_list)})
                                                     _msg = f"🎉 '{_f5_paper}' ({_f5_scope_key}) के {_saved_n} छात्रों के CCE-I/II/III marks इस Subject के नाम से Marks Database में सेव हो गए (दूसरे Subjects के marks सुरक्षित हैं)।"
                                                     if _nomatch:
                                                         _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
@@ -5588,11 +5673,12 @@ body.blankmode #marksSet { display:none; }
                                                         _v3 = _row[_k * 3:_k * 3 + 3]
                                                         _upd7.append({
                                                             "app": _f7_apps[_i], "scope": _f7_scope_key, "paper": _pn,
+                                                            "exam": cce_exam_name(selected_subject, chosen_option),
                                                             "name": _f7_clean(records_list[_i].get("Student Name", "")),
                                                             "roll": _f7_clean(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _v3, "total": _f7_total(_v3),
                                                         })
-                                                cce_marks_save(_upd7)
+                                                cce_marks_save(_upd7, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _f7_scope_key, "rows": cce_roster_from_records(records_list)})
                                                 _msg7 = f"🎉 '{_f7_scope_key}' के {_stu7} छात्रों के Paper-1 से Paper-{_f7_n} तक के CCE-1/2/3 marks Marks Database में सेव हो गए।"
                                                 if _nomatch7:
                                                     _msg7 += f" ({_nomatch7} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
