@@ -4078,7 +4078,11 @@ else:
                             _u_c1, _u_c2 = st.columns(2)
                             with _u_c1:
                                 _u_cce = st.selectbox("📝 Examination :- ये कौन सा CCE है?", ["CCE-1", "CCE-2", "CCE-3"], key="p7_uef_cce")
+                                # S7.6 me dikhane ke liye Subject yaad rakhna (widget ki state doosre panel me jane par Streamlit hata deta hai)
+                                if "p7_uef_subject" not in st.session_state and st.session_state.get("p7_shared_subject"):
+                                    st.session_state["p7_uef_subject"] = st.session_state["p7_shared_subject"]
                                 _u_subject = st.text_input("📚 Subject (type करें):", key="p7_uef_subject").strip()
+                                st.session_state["p7_shared_subject"] = _u_subject
                             with _u_c2:
                                 _u_paper_sel = st.selectbox("📘 Paper:", _u_paper_opts, key="p7_uef_paper_sel")
                                 if _u_paper_sel == _u_custom_opt:
@@ -4686,7 +4690,7 @@ else:
                                 _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                                 _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
                                 # Subject line = jo upar text box me likha gaya
-                                _f5_subject = p7_f5_class_line
+                                _f5_subject = str(st.session_state.get("p7_shared_subject", "") or "").strip() or p7_f5_class_line
                                 _f5_exam_h = _html_f5.escape(_f5_exam)
                                 _f5_subj_h = _html_f5.escape(_f5_subject)
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
