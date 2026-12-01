@@ -4019,6 +4019,8 @@ else:
                                 st.warning("⚠️ Paper चुनें/लिखें — तभी marks Database में सेव और वहाँ से लोड होंगे (हर Paper के CCE marks अलग सेव होते हैं)।")
                             if st.session_state.get("p7_uef_flash"):
                                 st.success(st.session_state.pop("p7_uef_flash"))
+                            if st.session_state.get("p7_uef_err"):
+                                st.error(st.session_state.pop("p7_uef_err"))
 
                             # ---------- Data ----------
                             _u_cidx = ["CCE-1", "CCE-2", "CCE-3"].index(_u_cce)
@@ -4137,12 +4139,14 @@ else:
                                         st.session_state["p7_uef_last_ocr_nonce"] = _u_nonce_o
                                         if _u_ret.get("sig") != _u_data_sig:
                                             st.session_state["p7_uef_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                            st.rerun()
                                         else:
                                             with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                                 _u_ocr_rows, _u_ocr_err = _p7_uef_ocr_image(_u_ret.get("image"))
                                             if _u_ocr_err:
                                                 st.session_state["p7_uef_status"] = "❌ Upload fail"
-                                                st.error(_u_ocr_err)
+                                                st.session_state["p7_uef_err"] = _u_ocr_err
+                                                st.rerun()
                                             else:
                                                 _u_nr = lambda v: _re_u.sub(r"\s+", "", str(v)).lower()
                                                 _u_by_roll, _u_by_sno = {}, {}
