@@ -4902,6 +4902,7 @@ else:
                                         </thead>
                                         <tbody>{_rows_html}</tbody>
                                       </table>
+                                      <div class="note">नोट: Total = CCE-I, CCE-II, CCE-III में से सबसे अधिक (Highest) {int(F5_TOPN)} अंकों का योग।</div>
                                     </div>
                                     """
 
@@ -4963,7 +4964,8 @@ body.signmode #signSet { display:block; }
 body.signmode #marksSet { display:none; }
 .pg-sign td { height:50px; }
 @page { size: A4; margin: 10mm; }
-@media print { .bar { display:none; } body { margin:0; } .page { margin:0; } }
+.note { display:none; }
+@media print { .bar { display:none; } body { margin:0; } .page { margin:0; } .note { display:block; text-align:left; font-size:15px; font-weight:bold; color:#d00; -webkit-print-color-adjust:exact; print-color-adjust:exact; margin-top:6px; } }
 #statusLbl { font-size:12px; font-weight:bold; margin-right:8px; color:#1b5e20; }"""
                                 _f5_css = (
                                     _f5_css.replace("__FS12__", str(_p7fs(12))).replace("__FS10__", str(_p7fs(10)))
@@ -5365,7 +5367,7 @@ body.blankmode #marksSet { display:none; }
 #blankSet td { height:22px; }
 @page { size:A4 landscape; margin:8mm; }
 .note { display:none; }
-@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } .note { display:block; text-align:left; font-size:15px; font-weight:bold; color:#d00; -webkit-print-color-adjust:exact; print-color-adjust:exact; margin-top:6px; font-family:__FF__; } }"""
+@media print { .bar { display:none; } html, body { width:100% !important; margin:0 !important; } #sw { width:100% !important; } .page { width:100% !important; max-width:100% !important; box-sizing:border-box; overflow:visible; margin:0; } .clg, .exam, .ttl, .foil { box-sizing:border-box; width:100%; } table { width:100% !important; max-width:100% !important; min-width:0 !important; table-layout:fixed; } td:nth-child(n+3) { white-space:normal; } tr { page-break-inside:avoid; } thead { display:table-header-group; } .note { display:block; text-align:left; font-size:15px; font-weight:bold; color:#d00; -webkit-print-color-adjust:exact; print-color-adjust:exact; margin-top:6px; font-family:__FF__; } }"""
                             _f7_css = (
                                 _f7_css.replace("__FS9__", str(_p7fs(9))).replace("__FS7__", str(_p7fs(7)))
                                 .replace("__FF__", str(p7_ff))
