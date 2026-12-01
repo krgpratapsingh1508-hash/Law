@@ -1806,6 +1806,29 @@ def cce_backup_bytes(session, df=None):
     sess = str(session or "").strip()
     d = df[df["Session"].astype(str).str.strip() == sess].copy()
     d["_ex"] = [(" ".join(str(e).split()) or str(s).strip()) for e, s in zip(d["Examination"], d["Semester/Year"])]
+    # Purane marks me Examination sirf "1 sem" jaisa hota hai (subject nahi) -> "B.A. LL.B. 1st Semester" banao
+    try:
+        _only_sc = re.compile(r"(?i)^\s*(?:\d+\s*(?:st|nd|rd|th)?|[ivx]+)\s*(?:sem\w*|year)\s*$")
+        _a2s = {}
+        for _mr in load_live_data().to_dict(orient="records"):
+            _ak = str(_mr.get("Admission Application Number", "")).strip()
+            for _col in ("Subject", "Branch"):
+                _v = str(_mr.get(_col, "")).strip()
+                if _ak and _v and _v.lower() not in ("nan", "none"):
+                    _a2s[_ak] = _v; break
+        _bases, _subs = [], {}
+        for _ex, _sc, _ap in zip(d["_ex"], d["Semester/Year"], d["Application Number"]):
+            if _only_sc.match(_ex):
+                _b = cce_exam_name("", str(_sc).strip() or _ex)
+                _bases.append(_b)
+                if _a2s.get(str(_ap).strip()):
+                    _subs.setdefault(_b, set()).add(_a2s[str(_ap).strip()])
+            else:
+                _bases.append(None)
+        d["_ex"] = [(_ex if _b is None else (f"{list(_subs[_b])[0]} {_b}" if len(_subs.get(_b, ())) == 1 else _b))
+                    for _ex, _b in zip(d["_ex"], _bases)]
+    except Exception:
+        pass
     ro = _cce_roster_load()
     ro = ro[ro["Session"].astype(str).str.strip() == sess]
     exams = sorted(set(d["_ex"].tolist()) | set(ro["Examination"].tolist()), key=_cce_nat_key) or ["No Data"]
