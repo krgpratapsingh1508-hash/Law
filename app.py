@@ -388,6 +388,54 @@ def _p7_get_foil_component_f7():
 GEMINI_OCR_MODELS = ["gemini-4-hydrogen", "gemini-flash-latest", "gemini-2.5-flash"]   # ✏️ pehla chalega; na mile (404) ya limit ho to agla try hoga
 
 
+# 📚 Paper ke hisab se Subject yaad rakhna: (Year/Sem + Paper) -> Subject  (S7.2 me type karo, S7.6 me wahi Paper ke sath aayega)
+def _p7_subj_file():
+    try:
+        _b = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _b = os.getcwd()
+    return os.path.join(_b, "p7_paper_subjects.json")
+
+
+def _p7_subj_map():
+    if "p7_paper_subject_map" not in st.session_state:
+        _d = {}
+        try:
+            import json as _j0
+            with open(_p7_subj_file(), "r", encoding="utf-8") as _fh:
+                _d = _j0.load(_fh) or {}
+        except Exception:
+            _d = {}
+        st.session_state["p7_paper_subject_map"] = _d
+    return st.session_state["p7_paper_subject_map"]
+
+
+def _p7_subj_ctx(scope, paper):
+    import re as _r0
+    return str(scope).strip().upper() + "|" + _r0.sub(r"\s+", "", str(paper)).lower().replace("paper-", "paper")
+
+
+def _p7_subj_get(scope, paper):
+    return str(_p7_subj_map().get(_p7_subj_ctx(scope, paper), "") or "").strip()
+
+
+def _p7_subj_set(scope, paper, subject):
+    _m = _p7_subj_map()
+    _k = _p7_subj_ctx(scope, paper)
+    if str(_m.get(_k, "")) == str(subject):
+        return
+    if subject:
+        _m[_k] = subject
+    else:
+        _m.pop(_k, None)
+    try:
+        import json as _j1
+        with open(_p7_subj_file(), "w", encoding="utf-8") as _fh:
+            _j1.dump(_m, _fh, ensure_ascii=False)
+    except Exception:
+        pass
+
+
 def _p7_gemini_key():
     _k = None
     try:
@@ -4100,11 +4148,19 @@ else:
                             _u_c1, _u_c2 = st.columns(2)
                             with _u_c1:
                                 _u_cce = st.selectbox("📝 Examination :- ये कौन सा CCE है?", ["CCE-1", "CCE-2", "CCE-3"], key="p7_uef_cce")
-                                # S7.6 me dikhane ke liye Subject yaad rakhna (widget ki state doosre panel me jane par Streamlit hata deta hai)
-                                if "p7_uef_subject" not in st.session_state and st.session_state.get("p7_shared_subject"):
-                                    st.session_state["p7_uef_subject"] = st.session_state["p7_shared_subject"]
+                                # Subject har (Year/Sem + Paper) ke liye alag yaad rahega; Paper badalne par us Paper ka purana Subject aa jayega
+                                _u_sel0 = st.session_state.get("p7_uef_paper_sel", _u_paper_opts[0])
+                                if _u_sel0 == _u_custom_opt:
+                                    _u_pk0 = str(st.session_state.get("p7_uef_paper_custom", "")).strip()
+                                else:
+                                    _u_pk0 = str(_u_sel0).replace("Paper-", "Paper ")
+                                _u_ctx0 = _p7_subj_ctx(chosen_option, _u_pk0)
+                                if st.session_state.get("p7_uef_subj_ctx") != _u_ctx0 or "p7_uef_subject" not in st.session_state:
+                                    st.session_state["p7_uef_subj_ctx"] = _u_ctx0
+                                    st.session_state["p7_uef_subject"] = _p7_subj_get(chosen_option, _u_pk0)
                                 _u_subject = st.text_input("📚 Subject (type करें):", key="p7_uef_subject").strip()
-                                st.session_state["p7_shared_subject"] = _u_subject
+                                if _u_pk0:
+                                    _p7_subj_set(chosen_option, _u_pk0, _u_subject)
                             with _u_c2:
                                 _u_paper_sel = st.selectbox("📘 Paper:", _u_paper_opts, key="p7_uef_paper_sel")
                                 if _u_paper_sel == _u_custom_opt:
@@ -4712,8 +4768,8 @@ else:
                                 _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                                 _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
                                 # Subject line = jo upar text box me likha gaya
-                                _f5_subj_typed = str(st.session_state.get("p7_shared_subject", "") or "").strip()
-                                _f5_subject = (f"{_f5_subj_typed} ({p7_f5_class_line})" if (_f5_subj_typed and p7_f5_class_line) else (_f5_subj_typed or p7_f5_class_line))
+                                _f5_subj_typed = _p7_subj_get(chosen_option, p7_f5_class_line) if p7_f5_class_line else ""
+                                _f5_subject = (f"{p7_f5_class_line} ({_f5_subj_typed})" if (_f5_subj_typed and p7_f5_class_line) else (p7_f5_class_line or _f5_subj_typed))
                                 _f5_exam_h = _html_f5.escape(_f5_exam)
                                 _f5_subj_h = _html_f5.escape(_f5_subject)
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
