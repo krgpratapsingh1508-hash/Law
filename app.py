@@ -19,7 +19,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
+<style>html,body{overflow:hidden !important;}#sw{height:634px;max-height:calc(100vh - 8px);overflow-y:scroll;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
@@ -177,7 +177,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
+<style>html,body{overflow:hidden !important;}#sw{height:634px;max-height:calc(100vh - 8px);overflow-y:scroll;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
@@ -371,11 +371,11 @@ def _p7_get_foil_component_f7():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_f7")
+            _d = os.path.join(_root, "_p7_foil_component_f7_v2")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_F7_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component_f7", path=_d)
+            return components.declare_component("p7_foil_marks_component_f7_v2", path=_d)
         except Exception:
             continue
     return None
@@ -508,7 +508,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
+<style>html,body{overflow:hidden !important;}#sw{height:634px;max-height:calc(100vh - 8px);overflow-y:scroll;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
@@ -722,11 +722,11 @@ def _p7_get_foil_component_uef():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_uef")
+            _d = os.path.join(_root, "_p7_foil_component_uef_v2")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_UEF_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component_uef", path=_d)
+            return components.declare_component("p7_foil_marks_component_uef_v2", path=_d)
         except Exception:
             continue
     return None
@@ -793,11 +793,11 @@ def _p7_get_foil_component():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component")
+            _d = os.path.join(_root, "_p7_foil_component_v2")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_F5_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component", path=_d)
+            return components.declare_component("p7_foil_marks_component_v2", path=_d)
         except Exception:
             continue
     return None
