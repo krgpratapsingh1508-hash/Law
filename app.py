@@ -5365,7 +5365,7 @@ body.blankmode #marksSet { display:none; }
 #blankSet td { height:22px; }
 @page { size:A4 landscape; margin:8mm; }
 .note { display:none; }
-@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } .note { display:block; text-align:left; font-size:11px; font-weight:bold; margin-top:3px; font-family:__FF__; } }"""
+@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } .note { display:block; text-align:left; font-size:15px; font-weight:bold; color:#d00; -webkit-print-color-adjust:exact; print-color-adjust:exact; margin-top:6px; font-family:__FF__; } }"""
                             _f7_css = (
                                 _f7_css.replace("__FS9__", str(_p7fs(9))).replace("__FS7__", str(_p7fs(7)))
                                 .replace("__FF__", str(p7_ff))
