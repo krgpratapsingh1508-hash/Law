@@ -2070,15 +2070,16 @@ else:
         )
         # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — ab ek hi navigation list me, P2 ke THEEK niche
         _P2_SUBS = ["↳ S2.1 : Document Submit Status", "↳ S2.2 : Admission & Payment Tracker"]
-        # 🗂️ P7 ke 7 sub-panels (S7.1 se S7.7) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
+        # 🗂️ P7 ke 8 sub-panels (S7.1 se S7.8) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
             "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
-            "↳ S7.2 : F2 - CCE Mark Entry": "CCE Mark Entry (Detailed Marks View)",
-            "↳ S7.3 : F3 - CCE List (Multi Paper)": "CCE List (Internal Evaluation - Multi Paper)",
-            "↳ S7.4 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
-            "↳ S7.5 : F5 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
-            "↳ S7.6 : F6 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
-            "↳ S7.7 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)",
+            "↳ S7.2 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
+            "↳ S7.3 : F2 - CCE Mark Entry": "CCE Mark Entry (Detailed Marks View)",
+            "↳ S7.4 : F3 - CCE List (Multi Paper)": "CCE List (Internal Evaluation - Multi Paper)",
+            "↳ S7.5 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
+            "↳ S7.6 : F5 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
+            "↳ S7.7 : F6 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
+            "↳ S7.8 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)",
         }
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
@@ -3097,7 +3098,7 @@ else:
                 st.markdown("---")
                 st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                 if _p7_sub is None:
-                    st.info("📄 **Foil Sheets (F1 se F7):** sidebar me P7 ke theek niche **S7.1 se S7.7** me se jo format chahiye wo chunein — har sub-panel me ek Foil Format ka generator hai.")
+                    st.info("📄 **Foil Sheets (F1 se F7):** sidebar me P7 ke theek niche **S7.1 se S7.8** me se jo format chahiye wo chunein — har sub-panel me ek Foil Format ka generator hai.")
                     st.stop()   # P15 elif hai aur uske baad koi code nahi, isliye yahin rukna surakshit hai
                 st.subheader(f"📄 {_p7_sub.replace('↳ ', '')}")
                 
