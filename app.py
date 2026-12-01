@@ -2081,12 +2081,16 @@ else:
             "↳ S7.7 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)",
         }
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
+        # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
+        _cur_nav = st.session_state.get("main_nav_choice") or (active_tabs_names[0] if active_tabs_names else "")
+        _cur_pid = "P2" if _cur_nav in _P2_SUBS else ("P7" if _cur_nav in _P7_SUBS else str(_cur_nav).split(" : ")[0])
         _nav_options = []
         for _t in active_tabs_names:
             _nav_options.append(_t)
-            if _t.split(" : ")[0] == "P2":
+            _tid = _t.split(" : ")[0]
+            if _tid == "P2" and _cur_pid == "P2":
                 _nav_options.extend(_P2_SUBS)
-            elif _t.split(" : ")[0] == "P7":
+            elif _tid == "P7" and _cur_pid == "P7":
                 _nav_options.extend(_P7_SUBS)
 
         st.sidebar.markdown(
