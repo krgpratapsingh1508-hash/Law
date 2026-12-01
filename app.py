@@ -19,9 +19,11 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
+<div id="sw">
 <div class="bar">
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
@@ -32,6 +34,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
 </div>
 <div id="marksSet"></div>
 <div id="signSet"></div>
+</div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, signing = false;
   var TOPN = 2, PREFILL_HTML = "";
@@ -156,7 +159,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
     saveBtn.style.display = a.can_save ? '' : 'none';
     statusLbl.textContent = a.status || '';
-    post("streamlit:setFrameHeight", {height: 700});
+    post("streamlit:setFrameHeight", {height: 650});
   }
 
   window.addEventListener("message", function(ev) {
@@ -174,9 +177,11 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
+<div id="sw">
 <div class="bar">
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
@@ -189,6 +194,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
 </div>
 <div id="marksSet"></div>
 <div id="blankSet"></div>
+</div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, blanking = false;
   var TOPN = 2, NP = 6;
@@ -341,7 +347,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
       lastFillNonce = a.fill.nonce;
       applyFill(a.fill);
     }
-    post("streamlit:setFrameHeight", {height: 700});
+    post("streamlit:setFrameHeight", {height: 650});
   }
 
   window.addEventListener("message", function(ev) {
@@ -502,9 +508,11 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
+<style>html,body{overflow:hidden !important;}#sw{height:calc(100vh - 16px);overflow-y:auto;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
 <style id="dyn"></style>
 </head>
 <body>
+<div id="sw">
 <div class="bar">
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
@@ -517,6 +525,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
 </div>
 <div id="marksSet"></div>
 <div id="blankSet"></div>
+</div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, blanking = false;
   var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
@@ -689,7 +698,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
       lastFillNonce = a.fill.nonce;
       applyFill(a.fill);
     }
-    post("streamlit:setFrameHeight", {height: 700});
+    post("streamlit:setFrameHeight", {height: 650});
   }
 
   window.addEventListener("message", function(ev) {
