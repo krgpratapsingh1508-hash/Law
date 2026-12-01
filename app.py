@@ -3662,6 +3662,16 @@ else:
                         "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"
                     ]
                     chosen_option = st.selectbox("📅 Select Semester / Year Scope:", options=custom_year_options, key="p7_foil_year_filter")
+
+                # 🗓️ Session (S7.1 se S7.8 sab me): scroll karke chunein. Foil par sirf S7.6 (F5), S7.7 (F6), S7.8 (F7) me "FOIL" ke upar dikhega, baaki me dikhega nahi.
+                import datetime as _dt_sess
+                _sess_today = _dt_sess.date.today()
+                _sess_y0 = _sess_today.year if _sess_today.month >= 6 else _sess_today.year - 1
+                _p7_sess_opts = [f"{_y}-{str(_y + 1)[-2:]}" for _y in range(2018, 2041)]
+                _p7_sess_def = f"{_sess_y0}-{str(_sess_y0 + 1)[-2:]}"
+                if st.session_state.get("p7_session_pick") not in _p7_sess_opts:
+                    st.session_state["p7_session_pick"] = _p7_sess_def if _p7_sess_def in _p7_sess_opts else _p7_sess_opts[-1]
+                st.selectbox("🗓️ Session चुनें:", options=_p7_sess_opts, key="p7_session_pick")
                     
                 # 🆕 Format 4: Paper Line — chune hue Column ke hisab se scroll list (Major - I, II, III / Minor - I, II ...)
                 if p7_is_sig_format:
@@ -4853,6 +4863,7 @@ else:
                                     '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
                                     f'<div class="meta"><b>Examination:</b> {_f5_exam_h}</div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
+                                    f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 )
 
                                 # 📄 Marks pages (Code No. foil)
@@ -5107,6 +5118,7 @@ body.signmode #marksSet { display:none; }
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam"><b>Examination:</b> {_f6_exam}</div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
+                                f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 '<div class="foil">FOIL</div>'
                             )
                             _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
@@ -5253,6 +5265,7 @@ body.signmode #marksSet { display:none; }
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam"><b>Examination:</b> {_f7_exam}</div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
+                                f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 '<div class="foil">FOIL</div>'
                             )
                             _f7_has_alt = any(not _f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
