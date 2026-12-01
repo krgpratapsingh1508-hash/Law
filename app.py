@@ -1797,6 +1797,37 @@ def _cce_n_papers(scope):
         return 5 if m2 else 6
     return 5 if int(m.group(1)) >= 7 else 6
 
+_CCE_ONLY_SC = re.compile(r"(?i)^\s*(?:\d+\s*(?:st|nd|rd|th)?|[ivx]+)\s*(?:sem\w*|year)\.?\s*$")
+
+def _cce_fix_exams(items):
+    """items: [(exam, scope, app)] -> exam naam list. Jahan naam sirf '1st Sem.' jaisa hai wahan Master DB se
+    Subject/Branch/Degree (jo us semester ke sabhi students me ek hi ho) lagakar 'B.A. LL.B. 1st Semester' banata hai."""
+    try:
+        mdb = load_live_data().to_dict(orient="records")
+        cols = ("Subject", "Branch", "Degree")
+        a2 = {c: {} for c in cols}
+        for r in mdb:
+            ak = str(r.get("Admission Application Number", "")).strip()
+            for c in cols:
+                v = str(r.get(c, "")).strip()
+                if ak and v and v.lower() not in ("nan", "none"):
+                    a2[c][ak] = v
+        bases = []
+        for ex, sc, ap in items:
+            ex = " ".join(str(ex).split())
+            bases.append(cce_exam_name("", str(sc).strip() or ex) if (not ex or _CCE_ONLY_SC.match(ex)) else None)
+        subj = {}
+        for b in set(x for x in bases if x):
+            apps = {str(ap).strip() for (ex, sc, ap), bb in zip(items, bases) if bb == b}
+            for c in cols:
+                vals = {a2[c][a] for a in apps if a in a2[c]}
+                if len(vals) == 1:
+                    subj[b] = vals.pop(); break
+        return [(" ".join(str(ex).split()) if b is None else (f"{subj[b]} {b}" if b in subj else b))
+                for (ex, sc, ap), b in zip(items, bases)]
+    except Exception:
+        return [" ".join(str(ex).split()) for ex, sc, ap in items]
+
 def cce_backup_bytes(session, df=None):
     """Ek Session ka backup workbook — F7 foil jaisa layout, har Examination ki alag sheet (sheet ka naam = Examination)."""
     from openpyxl import Workbook
@@ -1806,31 +1837,12 @@ def cce_backup_bytes(session, df=None):
     sess = str(session or "").strip()
     d = df[df["Session"].astype(str).str.strip() == sess].copy()
     d["_ex"] = [(" ".join(str(e).split()) or str(s).strip()) for e, s in zip(d["Examination"], d["Semester/Year"])]
-    # Purane marks me Examination sirf "1 sem" jaisa hota hai (subject nahi) -> "B.A. LL.B. 1st Semester" banao
-    try:
-        _only_sc = re.compile(r"(?i)^\s*(?:\d+\s*(?:st|nd|rd|th)?|[ivx]+)\s*(?:sem\w*|year)\s*$")
-        _a2s = {}
-        for _mr in load_live_data().to_dict(orient="records"):
-            _ak = str(_mr.get("Admission Application Number", "")).strip()
-            for _col in ("Subject", "Branch"):
-                _v = str(_mr.get(_col, "")).strip()
-                if _ak and _v and _v.lower() not in ("nan", "none"):
-                    _a2s[_ak] = _v; break
-        _bases, _subs = [], {}
-        for _ex, _sc, _ap in zip(d["_ex"], d["Semester/Year"], d["Application Number"]):
-            if _only_sc.match(_ex):
-                _b = cce_exam_name("", str(_sc).strip() or _ex)
-                _bases.append(_b)
-                if _a2s.get(str(_ap).strip()):
-                    _subs.setdefault(_b, set()).add(_a2s[str(_ap).strip()])
-            else:
-                _bases.append(None)
-        d["_ex"] = [(_ex if _b is None else (f"{list(_subs[_b])[0]} {_b}" if len(_subs.get(_b, ())) == 1 else _b))
-                    for _ex, _b in zip(d["_ex"], _bases)]
-    except Exception:
-        pass
     ro = _cce_roster_load()
-    ro = ro[ro["Session"].astype(str).str.strip() == sess]
+    ro = ro[ro["Session"].astype(str).str.strip() == sess].copy()
+    _all = list(zip(d["_ex"], d["Semester/Year"], d["Application Number"])) + list(zip(ro["Examination"], ro["Scope"], ro["Application Number"]))
+    _fx = _cce_fix_exams(_all)
+    d["_ex"] = _fx[:len(d)]
+    ro["Examination"] = _fx[len(d):]
     exams = sorted(set(d["_ex"].tolist()) | set(ro["Examination"].tolist()), key=_cce_nat_key) or ["No Data"]
     wb = Workbook(); wb.remove(wb.active)
     thin = Side(style="thin", color="000000"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
