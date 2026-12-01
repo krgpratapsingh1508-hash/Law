@@ -1614,7 +1614,7 @@ def save_stage_data(df_to_save):
 # ==========================================================
 CCE_MARKS_FILE = "cce_marks_database.csv"
 CCE_MARKS_COLS = ["Application Number", "Student Name", "Roll No.", "Semester/Year",
-                  "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At"]
+                  "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At", "Session"]
 
 def _cce_norm_paper(p):
     return " ".join(str(p).split()).upper()
@@ -1674,6 +1674,7 @@ def cce_marks_save(updates):
     rows = {}
     for _r in df.to_dict(orient="records"):
         rows[_cce_key(_r["Application Number"], _r["Semester/Year"], _r["Paper/Subject"])] = _r
+    _sess_default = str(st.session_state.get("p7_session_pick", "") or "").strip()
     stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
     for u in updates:
         k = _cce_key(u["app"], u["scope"], u["paper"])
@@ -1685,11 +1686,125 @@ def cce_marks_save(updates):
             "Semester/Year": str(u["scope"]).strip(), "Paper/Subject": " ".join(str(u["paper"]).split()),
             "CCE-I": u["vals"][0], "CCE-II": u["vals"][1], "CCE-III": u["vals"][2],
             "CCE Total": u["total"], "Updated At": stamp,
+            "Session": str(u.get("session") or _sess_default).strip(),
         }
     out = pd.DataFrame(list(rows.values()), columns=CCE_MARKS_COLS) if rows else pd.DataFrame(columns=CCE_MARKS_COLS)
     tmp = CCE_MARKS_FILE + ".tmp"
     out.fillna("").astype(str).to_csv(tmp, index=False)
     os.replace(tmp, CCE_MARKS_FILE)      # beech me band hone par bhi puri file kharab nahi hogi
+    # 💾 Har save ke baad us Session ka "CCE Mark Backup - <session>.xlsx" apne aap update (fail ho to save ko nahi rokta)
+    try:
+        _touched = {str(u.get("session") or _sess_default).strip() for u in updates}
+        for _s in _touched:
+            cce_backup_write(_s, out.fillna("").astype(str))
+    except Exception:
+        pass
+
+# ==========================================================
+# 💾 CCE MARK BACKUP EXCEL
+#   File  : cce_mark_backups/CCE Mark Backup - <Session>.xlsx   (jaise "CCE Mark Backup - 2026-27.xlsx")
+#   Sheet : har Semester/Year ki ek alag sheet (I Semester, II Semester, I Year ...)
+#   Layout: F7 foil jaisa  ->  S.No | Roll No/Unique ID | Student Name | Application No. | Paper-1..N (CCE-1, CCE-2, CCE-3, Total)
+# Marks save hote hi ye file apne aap ban/update ho jaati hai.
+# ==========================================================
+CCE_BACKUP_DIR = "cce_mark_backups"
+CCE_BACKUP_COLLEGE = "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
+
+def _cce_nat_key(s):
+    return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", str(s))]
+
+def cce_backup_path(session):
+    _s = re.sub(r'[\\/:*?"<>|]', "-", str(session or "").strip()) or "Session not recorded"
+    return os.path.join(CCE_BACKUP_DIR, f"CCE Mark Backup - {_s}.xlsx")
+
+def cce_backup_sessions(df=None):
+    df = cce_marks_load() if df is None else df
+    return sorted({str(s).strip() for s in df["Session"].tolist()}, reverse=True)
+
+def cce_backup_bytes(session, df=None):
+    """Ek Session ka poora backup workbook (har Semester/Year ki alag sheet) bytes me."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    df = cce_marks_load() if df is None else df
+    sess = str(session or "").strip()
+    d = df[df["Session"].astype(str).str.strip() == sess]
+    wb = Workbook(); wb.remove(wb.active)
+    thin = Side(style="thin", color="000000"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ctr = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    bold = Font(bold=True)
+    scopes = sorted(d["Semester/Year"].astype(str).str.strip().unique().tolist(), key=_cce_nat_key)
+    if not scopes:
+        scopes = ["No Data"]
+    used = set()
+    for sc in scopes:
+        nm = re.sub(r'[\\/*?:\[\]]', "-", sc)[:31] or "Sheet"
+        base, n = nm, 2
+        while nm.lower() in used:
+            nm = f"{base[:28]}-{n}"; n += 1
+        used.add(nm.lower())
+        ws = wb.create_sheet(nm)
+        ds = d[d["Semester/Year"].astype(str).str.strip() == sc]
+        papers = sorted(ds["Paper/Subject"].astype(str).unique().tolist(), key=_cce_nat_key)
+        ncol = 4 + 4 * len(papers)
+        last = get_column_letter(max(ncol, 8))
+        ws.merge_cells(f"A1:{last}1"); ws["A1"] = CCE_BACKUP_COLLEGE
+        ws["A1"].font = Font(bold=True, size=13); ws["A1"].alignment = ctr
+        ws["A2"] = f"Examination: {sc}"; ws["A2"].font = bold
+        ws[f"{last}2"] = f"Session: {sess or '-'}"; ws[f"{last}2"].font = bold
+        ws[f"{last}2"].alignment = Alignment(horizontal="right")
+        ws.merge_cells(f"A3:{last}3"); ws["A3"] = "CCE List (Internal Evaluation) — MARKS BACKUP"
+        ws["A3"].font = Font(bold=True, size=12); ws["A3"].alignment = ctr
+        for i, h in enumerate(["S. No.", "Roll No. / Unique ID", "Student Name", "Application No."], start=1):
+            ws.merge_cells(start_row=5, start_column=i, end_row=6, end_column=i)
+            c = ws.cell(5, i, h); c.font = bold; c.alignment = ctr
+            ws.cell(6, i).border = box; c.border = box
+        for k, p in enumerate(papers):
+            c0 = 5 + 4 * k
+            ws.merge_cells(start_row=5, start_column=c0, end_row=5, end_column=c0 + 3)
+            c = ws.cell(5, c0, p); c.font = bold; c.alignment = ctr
+            for j in range(4):
+                ws.cell(5, c0 + j).border = box
+                h = ws.cell(6, c0 + j, ["CCE-1", "CCE-2", "CCE-3", "Total"][j]); h.font = Font(bold=True, size=9); h.alignment = ctr; h.border = box
+        # students
+        stu = {}
+        for r in ds.to_dict(orient="records"):
+            a = str(r["Application Number"]).strip()
+            s = stu.setdefault(a, {"roll": "", "name": "", "m": {}})
+            s["roll"] = s["roll"] or str(r["Roll No."]).strip(); s["name"] = s["name"] or str(r["Student Name"]).strip()
+            s["m"][str(r["Paper/Subject"])] = [str(r["CCE-I"]).strip(), str(r["CCE-II"]).strip(), str(r["CCE-III"]).strip(), str(r["CCE Total"]).strip()]
+        order = sorted(stu.items(), key=lambda kv: (_cce_nat_key(kv[1]["roll"] or "~"), kv[1]["name"].lower()))
+        def _cv(v):
+            try:
+                f = float(v); return int(f) if f == int(f) else f
+            except Exception:
+                return v
+        for i, (app, s) in enumerate(order, start=1):
+            rr = 6 + i
+            vals = [i, s["roll"], s["name"], app]
+            for p in papers:
+                vals += [_cv(x) for x in s["m"].get(p, ["", "", "", ""])]
+            for ci, v in enumerate(vals, start=1):
+                c = ws.cell(rr, ci, v); c.border = box
+                c.alignment = Alignment(horizontal="left" if ci == 3 else "center", vertical="center")
+        ws.column_dimensions["A"].width = 7; ws.column_dimensions["B"].width = 20
+        ws.column_dimensions["C"].width = 28; ws.column_dimensions["D"].width = 18
+        for ci in range(5, ncol + 1):
+            ws.column_dimensions[get_column_letter(ci)].width = 8
+        ws.freeze_panes = "E7"
+    bio = io.BytesIO(); wb.save(bio)
+    return bio.getvalue()
+
+def cce_backup_write(session, df=None):
+    """Backup workbook ko disk par (cce_mark_backups/) safe tareeke se likhta hai."""
+    os.makedirs(CCE_BACKUP_DIR, exist_ok=True)
+    p = cce_backup_path(session)
+    tmp = p + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(cce_backup_bytes(session, df))
+    os.replace(tmp, p)
+    return p
+
 
 @st.cache_data(show_spinner=False)
 def get_image_base64(path):
@@ -3530,6 +3645,24 @@ else:
                     # ==========================================================
                     # 📊 Saved CCE Marks Database — Subject-wise (long) + Student-wise (wide) view + Excel
                     # ==========================================================
+                    with st.expander("💾 CCE Mark Backup (Excel — Session-wise, har Year/Semester ki alag sheet)", expanded=False):
+                        _bk_df = cce_marks_load()
+                        _bk_sess = cce_backup_sessions(_bk_df)
+                        if not _bk_sess:
+                            st.info("अभी कोई marks सेव नहीं हुए, इसलिए Backup भी नहीं बना।")
+                        else:
+                            _bk_pick = st.selectbox("🗓️ Session:", _bk_sess, key="p7_cce_backup_session",
+                                                    format_func=lambda s: s or "(Session दर्ज नहीं — पुराने marks)")
+                            st.caption("हर बार marks Save करते ही इस Session की Excel अपने आप अपडेट होती है (फ़ोल्डर: cce_mark_backups/)।")
+                            try:
+                                st.download_button(f"📥 CCE Mark Backup - {_bk_pick or 'Session not recorded'}.xlsx",
+                                                   data=cce_backup_bytes(_bk_pick, _bk_df),
+                                                   file_name=os.path.basename(cce_backup_path(_bk_pick)),
+                                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                   key="p7_cce_backup_dl", use_container_width=True)
+                            except Exception as _bk_e:
+                                st.error(f"Backup Excel बनाने में समस्या: {_bk_e}")
+
                     with st.expander("📊 Saved CCE Marks Database (Subject-wise)", expanded=False):
                         _db_all = cce_marks_load()
                         if _db_all.empty:
