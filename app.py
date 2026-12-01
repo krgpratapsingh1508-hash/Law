@@ -426,6 +426,283 @@ def _p7_f7_ocr_image(data_url, n_papers):
         return None, f"Image पढ़ने में समस्या: {_e}"
 
 
+# ==========================================================
+# 📄 S7.2 — University Entry Foil: F1 jaisa Side-by-Side foil + F7 jaisa Data Entry / Save / Upload Image toolbar
+# ==========================================================
+_UEF_SHELL_HTML = r"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style id="dyn"></style>
+</head>
+<body>
+<div class="bar">
+  <span id="statusLbl"></span>
+  <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+  <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="blankBtn" type="button">📄 Blank List</button>
+  <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="uploadBtn" type="button">📤 Upload Image</button>
+  <input id="imgInput" type="file" accept="image/*" style="display:none">
+  <button id="printBtn" type="button">🖨️ Print</button>
+</div>
+<div id="marksSet"></div>
+<div id="blankSet"></div>
+<script>
+  var A = null, domSig = null, cells = [], editing = false, blanking = false;
+  var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
+  var blankBtn = document.getElementById('blankBtn'), saveBtn = document.getElementById('saveBtn');
+  var statusLbl = document.getElementById('statusLbl');
+  var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
+  var lastFillNonce = null;
+
+  function post(type, data) {
+    var m = {isStreamlitMessage: true, type: type};
+    for (var k in data) { m[k] = data[k]; }
+    window.parent.postMessage(m, "*");
+  }
+
+  // ---- number -> words (In Words column) ----
+  var ONES = ['ZERO','ONE','TWO','THREE','FOUR','FIVE','SIX','SEVEN','EIGHT','NINE','TEN','ELEVEN','TWELVE','THIRTEEN','FOURTEEN','FIFTEEN','SIXTEEN','SEVENTEEN','EIGHTEEN','NINETEEN'];
+  var TENS = ['','','TWENTY','THIRTY','FORTY','FIFTY','SIXTY','SEVENTY','EIGHTY','NINETY'];
+  function intWords(n) {
+    if (n < 20) { return ONES[n]; }
+    if (n < 100) { return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''); }
+    if (n < 1000) { return ONES[Math.floor(n / 100)] + ' HUNDRED' + (n % 100 ? ' ' + intWords(n % 100) : ''); }
+    return String(n);
+  }
+  function numWords(t) {
+    t = (t || '').trim();
+    if (!t) { return ''; }
+    if (t.toUpperCase() === 'AB') { return 'ABSENT'; }
+    if (!/^\d+(\.\d+)?$/.test(t)) { return ''; }
+    var parts = t.split('.');
+    var w = intWords(parseInt(parts[0], 10));
+    if (parts.length > 1) {
+      var fr = parts[1].replace(/0+$/, '');
+      if (fr !== '') {
+        w += ' POINT ' + fr.split('').map(function(d) { return ONES[parseInt(d, 10)]; }).join(' ');
+      }
+    }
+    return w + ' ONLY';
+  }
+
+  // ---- header (Examination / Subject / Paper / Max / Min) ----
+  function setHdr(sel, text, dots) {
+    var t = (text === null || text === undefined) ? '' : String(text).trim();
+    var shown = t !== '' ? t : new Array(dots + 1).join('.');
+    document.querySelectorAll(sel).forEach(function(el) { el.textContent = shown; });
+  }
+  function applyHeader(h) {
+    h = h || {};
+    setHdr('.h-exam', h.exam, 8);
+    setHdr('.h-subj', h.subject, 22);
+    setHdr('.h-paper', h.paper, 18);
+    setHdr('.h-min', h.minpass, 10);
+  }
+
+  // marks -> In Words, AB, Min Pass se kam => red, aur Maximum Marks (entered marks me sabse bada)
+  function recalc() {
+    var minp = NaN;
+    if (A && A.hdr && A.hdr.minpass !== '' && A.hdr.minpass !== null && A.hdr.minpass !== undefined) { minp = parseFloat(A.hdr.minpass); }
+    var mx = null;
+    document.querySelectorAll('#marksSet td.ed').forEach(function(td) {
+      var t = (td.textContent || '').trim();
+      td.classList.toggle('ab', t.toUpperCase() === 'AB');
+      var num = /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+      var low = !isNaN(num) && !isNaN(minp) && num < minp;
+      td.classList.toggle('low', low);
+      var wd = td.parentElement.querySelector('td.wd');
+      if (wd) { wd.textContent = numWords(t); wd.classList.toggle('low', low); }
+      if (!isNaN(num) && (mx === null || num > mx)) { mx = num; }
+    });
+    setHdr('.h-max', mx === null ? '' : String(Math.round(mx * 100) / 100), 14);
+  }
+
+  // 📤 Image upload: photo/screenshot chhota karke Python ko bhejte hain; wahan se padhe numbers wapas cells me bharte hain
+  uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
+  imgInput.addEventListener('change', function() {
+    var f = imgInput.files && imgInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Image padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() {
+        var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(im.width, im.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+        var cx = cv.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(im, 0, 0, cv.width, cv.height);
+        post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+      };
+      im.onerror = function() { statusLbl.textContent = '❌ Image khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
+  function applyFill(fl) {
+    var n = 0;
+    cells.forEach(function(td) {
+      var i = parseInt(td.getAttribute('data-i'), 10);
+      var v = (fl.marks[i] === null || fl.marks[i] === undefined) ? '' : String(fl.marks[i]).trim();
+      if (v !== '') { td.textContent = v; n++; }
+    });
+    recalc();
+    setMode(true);   // check/sudhaar karke Save kar sakein
+    statusLbl.textContent = fl.msg || ('✅ ' + n + ' cells bhare');
+  }
+
+  function setBlank(on) {
+    if (on && editing) { setMode(false); }
+    blanking = on;
+    document.body.classList.toggle('blankmode', on);
+    blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on;
+    lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+  function setMode(on) {
+    editing = on;
+    cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    document.body.classList.toggle('entry', on);
+    btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+    lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+    if (on && cells.length) { cells[0].focus(); }
+  }
+  btn.addEventListener('click', function() { setMode(!editing); });
+  blankBtn.addEventListener('click', function() { setBlank(!blanking); });
+  document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+  window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
+
+  saveBtn.addEventListener('click', function() {
+    if (editing) { setMode(false); }
+    var n = (A && A.total) ? A.total : cells.length;
+    var marks = [];
+    for (var k = 0; k < n; k++) { marks.push(''); }
+    cells.forEach(function(td) { marks[parseInt(td.getAttribute('data-i'), 10)] = (td.textContent || '').trim(); });
+    statusLbl.textContent = '⏳ Saving...';
+    post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
+  });
+
+  function build(a) {
+    document.getElementById('marksSet').innerHTML = a.marks_html;
+    document.getElementById('blankSet').innerHTML = a.blank_html;
+    cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+    cells.sort(function(x, y) { return parseInt(x.getAttribute('data-i'), 10) - parseInt(y.getAttribute('data-i'), 10); });
+    cells.forEach(function(td, pos) {
+      td.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          var nxt = cells[pos + 1];   // agla student
+          if (nxt) { nxt.focus(); }
+        }
+      });
+      td.addEventListener('input', recalc);
+    });
+    editing = false;
+    document.body.classList.remove('entry');
+    btn.textContent = '✏️ Data Entry Mode';
+    lbl.textContent = blanking ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+
+  function onRender(a) {
+    A = a;
+    document.getElementById('dyn').textContent = a.css;
+    if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
+    applyHeader(a.hdr);
+    recalc();
+    saveBtn.style.display = a.can_save ? '' : 'none';
+    uploadBtn.style.display = a.can_save ? '' : 'none';
+    statusLbl.textContent = a.status || '';
+    if (a.fill && a.fill.sig === a.data_sig && a.fill.nonce !== lastFillNonce) {
+      lastFillNonce = a.fill.nonce;
+      applyFill(a.fill);
+    }
+    post("streamlit:setFrameHeight", {height: 700});
+  }
+
+  window.addEventListener("message", function(ev) {
+    var d = ev.data;
+    if (d && d.type === "streamlit:render") { onRender(d.args); }
+  });
+  post("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
+"""
+
+
+@st.cache_resource(show_spinner=False)
+def _p7_get_foil_component_uef():
+    """S7.2 (University Entry Foil) ka alag two-way component (F5/F7 wale se bilkul alag folder/naam)."""
+    import tempfile
+    try:
+        _base = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _base = os.getcwd()
+    for _root in (_base, tempfile.gettempdir()):
+        try:
+            _d = os.path.join(_root, "_p7_foil_component_uef")
+            os.makedirs(_d, exist_ok=True)
+            with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+                _fh.write(_UEF_SHELL_HTML)
+            return components.declare_component("p7_foil_marks_component_uef", path=_d)
+        except Exception:
+            continue
+    return None
+
+
+def _p7_uef_ocr_image(data_url):
+    """S7.2 ki image (foil ki photo/screenshot) se sirf 'Marks Obtained (In Fig)' ke numbers padhta hai (Claude vision).
+    Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "marks": "15"}, ...]"""
+    import re as _re, json as _json
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "ANTHROPIC_API_KEY नहीं मिली — Streamlit Secrets में ANTHROPIC_API_KEY जोड़ें।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
+    _prompt = (
+        "This image is a university marks foil (CCE) for college students. The table has columns: Code No. (serial number), "
+        "Roll No. (or the student's name/ID), and 'Marks Obtained' split into 'In Fig' (figures) and 'In Words'. "
+        "The image may contain one foil or two foils side by side.\n"
+        "Read EVERY student row. For each row return the Code No. as s_no, the Roll No. (or the text printed in that column) as roll, "
+        "and ONLY the number written in the 'In Fig' column as marks. Do NOT return the words column.\n"
+        "Rules: marks are numbers (may have a decimal point) or the text AB for absent. If a cell is empty or you cannot read it "
+        "with certainty, use an empty string \"\" - never guess or calculate.\n"
+        "Return ONLY valid JSON, no markdown, in exactly this shape:\n"
+        '{"rows":[{"s_no":"1","roll":"25360001","marks":"15"},{"s_no":"2","roll":"25360002","marks":"AB"}]}'
+    )
+    try:
+        _client = anthropic.Anthropic(api_key=_key)
+        _resp = _client.messages.create(
+            model=F7_OCR_MODEL, max_tokens=8000,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": _m.group(1), "data": _m.group(2)}},
+                {"type": "text", "text": _prompt},
+            ]}],
+        )
+        _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+        _a, _b2 = _txt.find("{"), _txt.rfind("}")
+        if _a < 0 or _b2 <= _a:
+            return None, "Image से कोई table नहीं पढ़ी जा सकी।"
+        _data = _json.loads(_txt[_a:_b2 + 1])
+        return list(_data.get("rows", [])), None
+    except Exception as _e:
+        return None, f"Image पढ़ने में समस्या: {_e}"
+
+
 @st.cache_resource(show_spinner=False)
 def _p7_get_foil_component():
     """index.html ko app ke saath wale folder me likh kar two-way component register karta hai."""
@@ -2073,7 +2350,7 @@ else:
         # 🗂️ P7 ke 8 sub-panels (S7.1 se S7.8) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
             "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
-            "↳ S7.2 : F2 - University Entry Foil": "University Official Blank Foil Sheets (Side-by-Side)",
+            "↳ S7.2 : F2 - University Entry Foil": "University Entry Foil (Side-by-Side + Marks Entry)",
             "↳ S7.3 : F2 - CCE Mark Entry": "CCE Mark Entry (Detailed Marks View)",
             "↳ S7.4 : F3 - CCE List (Multi Paper)": "CCE List (Internal Evaluation - Multi Paper)",
             "↳ S7.5 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
@@ -3662,6 +3939,283 @@ else:
                                 """,
                                 height=60
                             )
+
+                        elif foil_format_type == "University Entry Foil (Side-by-Side + Marks Entry)":
+                            import html as _h_u
+                            import re as _re_u
+                            import hashlib as _hl_u
+                            import math as _math_u
+                            UEF_ROWS = 35      # ✏️ ek block me rows (F1 jaisa)
+                            UEF_TOPN = 2       # ✏️ 3 CCE me se sabse zyada kitne jodkar Total banta hai (F5/F6/F7 jaisa)
+                            _u_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
+                            _u_norm = lambda v: "AB" if _u_clean(v).upper() == "AB" else _u_clean(v)
+
+                            def _u_valid(v):
+                                if v in ("", "AB"):
+                                    return True
+                                try:
+                                    float(v)
+                                    return True
+                                except ValueError:
+                                    return False
+
+                            def _u_total(vals):
+                                # F5/F6/F7 wala hi rule: teeno bhare ho tabhi; 2/3 AB => "2 AB"/"3 AB"; warna top-N ka jod
+                                if any(v == "" for v in vals):
+                                    return ""
+                                _ab = sum(1 for v in vals if v == "AB")
+                                if _ab >= 2:
+                                    return f"{_ab} AB"
+                                _nums = sorted([float(v) for v in vals if v != "AB"], reverse=True)[:int(UEF_TOPN)]
+                                _t = round(sum(_nums), 2)
+                                return str(int(_t)) if _t == int(_t) else str(_t)
+
+                            # ---------- Header ke liye inputs: Examination (CCE-1/2/3), Subject (type), Paper (scroll list), Min Pass Marks (type) ----------
+                            _u_raw = str(chosen_option).strip().lower()
+                            if chosen_option == "All Years":
+                                _u_scope_lbl = ""
+                            elif "sem" in _u_raw:
+                                _u_scope_lbl = _u_raw.split("sem")[0].strip() + " Sem."
+                            elif "year" in _u_raw:
+                                _u_scope_lbl = _u_raw.split("year")[0].strip() + " Year"
+                            else:
+                                _u_scope_lbl = str(chosen_option)
+                            # 1-6 Sem / 1-3 Year => Paper-1..6 ; 7-10 Sem / 4-5 Year => Paper-1..5 ; baaki => khud type karein
+                            _u_m = _re_u.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem|year)", str(chosen_option))
+                            _u_np = None
+                            if _u_m:
+                                _u_n = int(_u_m.group(1))
+                                _u_is_sem = _u_m.group(2).lower() == "sem"
+                                if (_u_is_sem and 1 <= _u_n <= 6) or ((not _u_is_sem) and 1 <= _u_n <= 3):
+                                    _u_np = 6
+                                elif (_u_is_sem and 7 <= _u_n <= 10) or ((not _u_is_sem) and 4 <= _u_n <= 5):
+                                    _u_np = 5
+                            _u_custom_opt = "Custom (खुद लिखें)"
+                            _u_paper_opts = ([f"Paper-{_k}" for _k in range(1, _u_np + 1)] if _u_np else []) + [_u_custom_opt]
+                            if st.session_state.get("p7_uef_paper_sel") not in _u_paper_opts:
+                                st.session_state["p7_uef_paper_sel"] = _u_paper_opts[0]
+
+                            _u_c1, _u_c2 = st.columns(2)
+                            with _u_c1:
+                                _u_cce = st.selectbox("📝 Examination :- ये कौन सा CCE है?", ["CCE-1", "CCE-2", "CCE-3"], key="p7_uef_cce")
+                                _u_subject = st.text_input("📚 Subject (type करें):", key="p7_uef_subject").strip()
+                            with _u_c2:
+                                _u_paper_sel = st.selectbox("📘 Paper:", _u_paper_opts, key="p7_uef_paper_sel")
+                                if _u_paper_sel == _u_custom_opt:
+                                    _u_paper_txt = st.text_input("✍️ Paper खुद लिखें:", key="p7_uef_paper_custom").strip()
+                                    _u_paper_label, _u_paper_key = _u_paper_txt, _u_paper_txt
+                                else:
+                                    _u_paper_label, _u_paper_key = _u_paper_sel, _u_paper_sel.replace("Paper-", "Paper ")
+                                _u_min_txt = st.text_input("🎯 Min Pass Marks (जैसे 8):", key="p7_uef_minpass").strip()
+                            _u_min_show = ""
+                            if _u_min_txt:
+                                try:
+                                    _u_mv = float(_u_min_txt)
+                                    _u_min_show = str(int(_u_mv)) if _u_mv == int(_u_mv) else str(_u_mv)
+                                except ValueError:
+                                    st.warning("⚠️ Min Pass Marks में सिर्फ़ नंबर लिखें (जैसे 8)।")
+                            st.caption("ℹ️ Maximum Marks अपने-आप भरेगा: जो marks आप डालेंगे उनमें से सबसे बड़ा। Min Pass Marks से कम marks लाल (red) दिखेंगे।")
+                            if not _u_paper_key:
+                                st.warning("⚠️ Paper चुनें/लिखें — तभी marks Database में सेव और वहाँ से लोड होंगे (हर Paper के CCE marks अलग सेव होते हैं)।")
+                            if st.session_state.get("p7_uef_flash"):
+                                st.success(st.session_state.pop("p7_uef_flash"))
+
+                            # ---------- Data ----------
+                            _u_cidx = ["CCE-1", "CCE-2", "CCE-3"].index(_u_cce)
+                            _u_scope_key = str(chosen_option).strip()
+                            _u_total_n = len(records_list)
+                            _u_apps = [_u_clean(_r.get("Admission Application Number", "")) for _r in records_list]
+                            _u_rolls = [_u_clean(_r.get("Roll No.", "")) for _r in records_list]
+                            _u_store = cce_marks_index(cce_marks_load())
+                            _u_marks = []
+                            for _i in range(_u_total_n):
+                                _v3 = _u_store.get(_cce_key(_u_apps[_i], _u_scope_key, _u_paper_key)) if (_u_apps[_i] and _u_paper_key) else None
+                                _u_marks.append(_u_norm(_v3[_u_cidx]) if _v3 else "")
+                            _u_has_names = any(not _r.isdigit() for _r in _u_rolls if _r != "")
+                            _u_roll_hdr = "Roll No./ Student Name" if _u_has_names else "Roll No."
+                            _u_right_span = _h_u.escape(f"{selected_subject.upper()} {_u_scope_lbl}".strip())
+
+                            # ---------- Foil pages (F1 jaisa: har A4 par left + right block) ----------
+                            def _u_block(idx_start, subset, editable):
+                                rows = ""
+                                for _k in range(UEF_ROWS):
+                                    _ix = idx_start + _k
+                                    if _k < len(subset):
+                                        _rv = _h_u.escape(_u_rolls[_ix])
+                                        _cls = "" if (_rv.isdigit() or not _rv) else " class='l'"
+                                        if editable:
+                                            _cells = f"<td class='ed' data-i='{_ix}'>{_h_u.escape(_u_marks[_ix])}</td><td class='wd'></td>"
+                                        else:
+                                            _cells = "<td></td><td></td>"
+                                        rows += f"<tr><td class='b'>{_ix + 1}</td><td{_cls}>{_rv}</td>{_cells}</tr>"
+                                    else:
+                                        rows += f"<tr><td class='b'>{_ix + 1}</td><td>&nbsp;</td><td></td><td></td></tr>"
+                                return (
+                                    "<div class='blk'>"
+                                    "<div class='meta'><div>Paper Code...................</div><div>Bundle No.....................</div></div>"
+                                    "<div class='clg'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+                                    f"<div class='ir'><span>Examination :- <b class='h-exam'></b></span><span>{_u_right_span}</span></div>"
+                                    "<div class='ir'><span>Subject: <b class='h-subj'></b></span><span>Paper: <b class='h-paper'></b></span></div>"
+                                    "<div class='ir'><span>Maximum Marks: <b class='h-max'></b></span><span>Min Pass Marks: <b class='h-min'></b></span></div>"
+                                    "<div class='fl'>FOIL</div>"
+                                    "<table><colgroup><col style='width:15%'><col style='width:35%'><col style='width:20%'><col style='width:30%'></colgroup>"
+                                    "<thead>"
+                                    "<tr><th colspan='2'>1</th><th colspan='2'>2</th></tr>"
+                                    f"<tr><th rowspan='2'>Code No.</th><th rowspan='2'>{_u_roll_hdr}</th><th colspan='2'>Marks Obtained</th></tr>"
+                                    "<tr><th>In Fig</th><th>In Words</th></tr>"
+                                    "</thead>"
+                                    f"<tbody>{rows}</tbody></table>"
+                                    "<div class='note'><b>Note:</b> Roll Number and Marks awarded to the candidate may be entered under respective columns very carefully. Marks and Roll Number should be legible.</div>"
+                                    "<div class='sg'><div>Signature of Examiner........................................................</div>"
+                                    "<div>Name of Examiner...........................................................</div>"
+                                    "<div style='display:flex;justify-content:space-between;margin-top:3px;'><span>Place............................................</span>"
+                                    "<span style='font-size:9px;'>Date: ____/____/________</span></div></div>"
+                                    "</div>"
+                                )
+
+                            _u_pages_n = max(1, _math_u.ceil(_u_total_n / (UEF_ROWS * 2)))
+                            _u_half = _u_pages_n * UEF_ROWS
+                            _u_left, _u_right = records_list[0:_u_half], records_list[_u_half:]
+                            _u_pages, _u_blank_pages = "", ""
+                            for _p in range(_u_pages_n):
+                                _ls, _rs = _p * UEF_ROWS, _u_half + _p * UEF_ROWS
+                                _lc, _rc = _u_left[_p * UEF_ROWS:(_p + 1) * UEF_ROWS], _u_right[_p * UEF_ROWS:(_p + 1) * UEF_ROWS]
+                                _u_pages += "<div class='pg'>" + _u_block(_ls, _lc, True) + _u_block(_rs, _rc, True) + "</div>"
+                                _u_blank_pages += "<div class='pg'>" + _u_block(_ls, _lc, False) + _u_block(_rs, _rc, False) + "</div>"
+
+                            _u_css = """body { font-family: Arial, sans-serif; margin: 8px; background:#f0f2f5; color:#000; }
+                        .bar { text-align:right; margin-bottom:8px; background:#fff; padding:6px; }
+                        .bar button { padding:6px 14px; font-weight:bold; cursor:pointer; margin-left:6px; }
+                        .bar #modeLbl { font-size:12px; font-weight:bold; margin-right:8px; }
+                        #statusLbl { font-size:12px; font-weight:bold; margin-right:8px; color:#1b5e20; }
+                        .pg { box-sizing:border-box; width:210mm; max-width:100%; margin:0 auto 18px auto; padding:10mm; background:#fff; display:flex; justify-content:space-between; gap:3%; page-break-after:always; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+                        .blk { width:48.5%; border:1px solid #000; padding:10px; box-sizing:border-box; display:flex; flex-direction:column; background:#fff; }
+                        .meta { display:flex; flex-direction:column; align-items:flex-end; font-size:11px; font-weight:bold; margin-bottom:5px; }
+                        .clg { text-align:center; border-top:1.5px solid #000; border-bottom:1.5px solid #000; padding:6px 0; margin:5px 0 8px 0; font-size:14px; font-weight:bold; }
+                        .ir { display:flex; justify-content:space-between; gap:6px; font-size:11px; font-weight:bold; border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:4px; }
+                        .fl { text-align:center; font-weight:bold; font-size:12px; margin-bottom:5px; letter-spacing:2px; }
+                        table { width:100%; border-collapse:collapse; table-layout:fixed; font-family:__FF__; font-size:__FS10__px; margin-bottom:8px; }
+                        th, td { border:1px solid #000; padding:3px 2px; text-align:center; overflow:hidden; }
+                        td.b { font-weight:bold; }
+                        td.l { text-align:left; padding-left:5px; white-space:nowrap; text-overflow:ellipsis; font-size:__FS9__px; }
+                        td.ed { height:20px; font-weight:bold; color:#0b3d91; }
+                        td.wd { font-size:__FS8__px; text-align:left; padding-left:4px; }
+                        td.ab { color:#d00; }
+                        td.low { color:#d00 !important; background:#ffd6d6; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+                        body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; background:#fffde7; }
+                        body.entry td.ed:focus { outline:2px solid #0b57d0; }
+                        .note { border:1px solid #000; padding:5px; font-size:9px; line-height:1.2; margin-bottom:10px; text-align:justify; }
+                        .sg { font-size:10px; line-height:1.6; font-weight:bold; }
+                        #blankSet { display:none; }
+                        body.blankmode #blankSet { display:block; }
+                        body.blankmode #marksSet { display:none; }
+                        @page { size:A4 portrait; margin:8mm; }
+                        @media print { .bar { display:none; } body { margin:0; background:#fff; } .pg { width:100%; padding:0; margin:0; box-shadow:none; } }"""
+                            _u_css = (_u_css.replace("__FF__", str(p7_ff)).replace("__FS10__", str(_p7fs(10)))
+                                      .replace("__FS9__", str(_p7fs(9))).replace("__FS8__", str(_p7fs(8))))
+                            _u_data_sig = _hl_u.md5(("|".join(_u_apps) + "##" + _u_scope_key.upper() + "##" + _u_cce + "##" + _cce_norm_paper(_u_paper_key)).encode("utf-8")).hexdigest()[:12]
+                            _u_dom_sig = _hl_u.md5((_u_css + _u_pages + _u_blank_pages).encode("utf-8")).hexdigest()[:12]
+                            _u_can_edit = role in ["full_admin", "p7_role"]
+                            _u_hdr = {"exam": _u_cce, "subject": _u_subject, "paper": _u_paper_label, "minpass": _u_min_show}
+
+                            _u_comp = _p7_get_foil_component_uef()
+                            if _u_comp is None:
+                                st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
+                            else:
+                                _u_fill = st.session_state.get("p7_uef_fill")
+                                _u_ret = _u_comp(
+                                    css=_u_css, marks_html=_u_pages, blank_html=_u_blank_pages, hdr=_u_hdr, total=int(_u_total_n),
+                                    data_sig=_u_data_sig, dom_sig=_u_dom_sig, can_save=bool(_u_can_edit and _u_paper_key),
+                                    status=st.session_state.get("p7_uef_status", ""),
+                                    fill=(_u_fill if (_u_fill or {}).get("sig") == _u_data_sig else None),
+                                    key="p7_uef_foil_component", default=None
+                                )
+                                # 📤 Image upload se aaya hua data -> OCR -> cells me bharne ke liye wapas bhejo
+                                if isinstance(_u_ret, dict) and _u_ret.get("action") == "ocr" and _u_can_edit:
+                                    _u_nonce_o = str(_u_ret.get("nonce"))
+                                    if st.session_state.get("p7_uef_last_ocr_nonce") != _u_nonce_o:
+                                        st.session_state["p7_uef_last_ocr_nonce"] = _u_nonce_o
+                                        if _u_ret.get("sig") != _u_data_sig:
+                                            st.session_state["p7_uef_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                        else:
+                                            with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
+                                                _u_ocr_rows, _u_ocr_err = _p7_uef_ocr_image(_u_ret.get("image"))
+                                            if _u_ocr_err:
+                                                st.session_state["p7_uef_status"] = "❌ Upload fail"
+                                                st.error(_u_ocr_err)
+                                            else:
+                                                _u_nr = lambda v: _re_u.sub(r"\s+", "", str(v)).lower()
+                                                _u_by_roll, _u_by_sno = {}, {}
+                                                for _o in _u_ocr_rows:
+                                                    if not isinstance(_o, dict):
+                                                        continue
+                                                    if _u_nr(_o.get("roll", "")):
+                                                        _u_by_roll.setdefault(_u_nr(_o.get("roll", "")), _o)
+                                                    if _u_nr(_o.get("s_no", "")):
+                                                        _u_by_sno.setdefault(_u_nr(_o.get("s_no", "")), _o)
+                                                _u_fill_marks, _u_hit = [], 0
+                                                for _i in range(_u_total_n):
+                                                    _o = _u_by_roll.get(_u_nr(_u_rolls[_i])) if _u_nr(_u_rolls[_i]) else None
+                                                    if _o is None:
+                                                        _o = _u_by_sno.get(str(_i + 1))
+                                                    _mv = ""
+                                                    if _o is not None:
+                                                        _u_hit += 1
+                                                        _cv = _u_norm(_o.get("marks", ""))
+                                                        if _u_valid(_cv):
+                                                            _mv = _cv
+                                                    _u_fill_marks.append(_mv)
+                                                _u_filled_n = sum(1 for _v in _u_fill_marks if _v != "")
+                                                _u_msg_o = f"✅ Image se {_u_hit}/{_u_total_n} students के {_u_filled_n} numbers भरे — जाँचकर 💾 Save करें"
+                                                st.session_state["p7_uef_fill"] = {"nonce": _u_nonce_o, "sig": _u_data_sig, "marks": _u_fill_marks, "msg": _u_msg_o}
+                                                st.session_state["p7_uef_status"] = ""
+                                                st.rerun()
+                                # 💾 "Save to Database" -> Marks Database (Paper + Semester ke hisab se; sirf chuna hua CCE-1/2/3 badalta hai)
+                                if isinstance(_u_ret, dict) and _u_ret.get("action") == "save" and _u_can_edit:
+                                    _u_nonce = str(_u_ret.get("nonce"))
+                                    if st.session_state.get("p7_uef_last_nonce") != _u_nonce:
+                                        st.session_state["p7_uef_last_nonce"] = _u_nonce
+                                        _u_mk = _u_ret.get("marks") or []
+                                        if not _u_paper_key:
+                                            st.session_state["p7_uef_status"] = "⚠️ Paper चुनें"
+                                            st.warning("⚠️ Paper चुनें/लिखें, फिर Save करें।")
+                                        elif _u_ret.get("sig") != _u_data_sig or len(_u_mk) != _u_total_n:
+                                            st.session_state["p7_uef_status"] = "⚠️ List बदल गई थी, दोबारा Save करें"
+                                            st.warning("⚠️ फ़ॉयल की list और अभी चुने Filters की list अलग हैं। कृपया पेज को ताज़ा करके दोबारा Save करें।")
+                                        else:
+                                            try:
+                                                _u_fresh = cce_marks_index(cce_marks_load())
+                                                _u_upd, _u_bad, _u_nomatch, _u_stu = [], [], 0, 0
+                                                for _i, _val in enumerate(_u_mk):
+                                                    _val = _u_norm(_val)
+                                                    if not _u_valid(_val):
+                                                        _u_bad.append(str(_i + 1))
+                                                        continue
+                                                    if not _u_apps[_i]:
+                                                        _u_nomatch += 1
+                                                        continue
+                                                    _trip = list(_u_fresh.get(_cce_key(_u_apps[_i], _u_scope_key, _u_paper_key), ["", "", ""]))
+                                                    _trip = (_trip + ["", "", ""])[:3]
+                                                    _trip[_u_cidx] = _val
+                                                    _u_stu += 1
+                                                    _u_upd.append({
+                                                        "app": _u_apps[_i], "scope": _u_scope_key, "paper": _u_paper_key,
+                                                        "name": _u_clean(records_list[_i].get("Student Name", "")),
+                                                        "roll": _u_clean(records_list[_i].get("_orig_roll", "")),
+                                                        "vals": _trip, "total": _u_total(_trip),
+                                                    })
+                                                cce_marks_save(_u_upd)
+                                                _u_msg = f"🎉 '{_u_scope_key}' · {_u_paper_label} · {_u_cce} के {_u_stu} छात्रों के marks Marks Database में सेव हो गए।"
+                                                if _u_nomatch:
+                                                    _u_msg += f" ({_u_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
+                                                if _u_bad:
+                                                    _u_msg += " ⚠️ नंबर/AB के अलावा कुछ और लिखा होने से ये Code No. सेव नहीं हुए: " + ", ".join(_u_bad)
+                                                st.session_state["p7_uef_status"] = f"✅ {_u_stu} saved"
+                                                st.session_state["p7_uef_flash"] = _u_msg
+                                                st.rerun()
+                                            except Exception as _u_err:
+                                                st.session_state["p7_uef_status"] = "❌ Save नहीं हुआ"
+                                                st.error(f"Marks सेव करने में तकनीकी समस्या: {_u_err}")
 
                         # --- फ़ॉर्मेट 2: DETAILED MARKS VIEW (Display Fixed विथ Iframe) ---
                         elif foil_format_type == "CCE Mark Entry (Detailed Marks View)":
