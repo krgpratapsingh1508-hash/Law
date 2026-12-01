@@ -2506,7 +2506,7 @@ else:
             "↳ S7.5 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
             "↳ S7.6 : F5 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
             "↳ S7.7 : F6 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
-            "↳ S7.8 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)",
+            "↳ S7.8 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)",
         }
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
@@ -5201,7 +5201,7 @@ body.signmode #marksSet { display:none; }
                             st.components.v1.html(_f6_html, height=650, scrolling=True)
 
                         # --- फ़ॉर्मेट 7: CCE LIST — har Paper (Paper-1..Paper-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
-                        elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)":
+                        elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)":
                             import html as _html_f7
                             import re as _re_f7
                             import hashlib as _hashlib_f7
@@ -5267,11 +5267,11 @@ body.signmode #marksSet { display:none; }
                             )
                             _f7_has_alt = any(not _f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
                             _f7_roll_hdr = "Roll No. / Unique ID" if _f7_has_alt else "Roll No."
-                            _f7_mw = round(84.0 / (_f7_n * 4), 3)
+                            _f7_mw = round(88.5 / (_f7_n * 4), 3)
                             _f7_colgroup = (
                                 "<colgroup><col style='width:3.5%'><col style='width:8%'>"
                                 + "".join(f"<col style='width:{_f7_mw}%'>" for _ in range(_f7_n * 4))
-                                + "<col style='width:4.5%'></colgroup>"
+                                + "</colgroup>"
                             )
                             _f7_th1 = "".join(
                                 f"<th colspan='4'>Paper-{_k}"
@@ -5290,11 +5290,12 @@ body.signmode #marksSet { display:none; }
                                   <table>
                                     {_f7_colgroup}
                                     <thead>
-                                      <tr><th rowspan="2">S. No.</th><th rowspan="2">{_f7_roll_hdr}</th>{_f7_th1}<th rowspan="2">Master Total</th></tr>
+                                      <tr><th rowspan="2">S. No.</th><th rowspan="2">{_f7_roll_hdr}</th>{_f7_th1}</tr>
                                       <tr>{_f7_th2}</tr>
                                     </thead>
                                     <tbody>{rows_html}</tbody>
                                   </table>
+                                  <div class="note">नोट: Total = CCE-1, CCE-2, CCE-3 में से सबसे अधिक (Highest) {int(F7_TOPN)} अंकों का योग।</div>
                                 </div>"""
 
                             _f7_pages, _f7_blank_pages = "", ""
@@ -5330,10 +5331,10 @@ body.signmode #marksSet { display:none; }
                                         _mt = str(int(_sm)) if _sm == int(_sm) else str(_sm)
                                     _rows += (
                                         f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_tds}"
-                                        f"<td class='b mt'>{_mt}</td></tr>"
+                                        "</tr>"
                                     )
                                     _brows += (
-                                        f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_btds}<td class='b'></td></tr>"
+                                        f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_btds}</tr>"
                                     )
                                 _f7_pages += _f7_page(_rows)
                                 _f7_blank_pages += _f7_page(_brows)
@@ -5363,7 +5364,8 @@ body.blankmode #blankSet { display:block; }
 body.blankmode #marksSet { display:none; }
 #blankSet td { height:22px; }
 @page { size:A4 landscape; margin:8mm; }
-@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } }"""
+.note { display:none; }
+@media print { .bar { display:none; } body { margin:0; } .page { overflow:visible; margin:0; } table { min-width:0; } .note { display:block; text-align:left; font-size:11px; font-weight:bold; margin-top:3px; font-family:__FF__; } }"""
                             _f7_css = (
                                 _f7_css.replace("__FS9__", str(_p7fs(9))).replace("__FS7__", str(_p7fs(7)))
                                 .replace("__FF__", str(p7_ff))
