@@ -2073,7 +2073,7 @@ else:
         # 🗂️ P7 ke 8 sub-panels (S7.1 se S7.8) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
             "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
-            "↳ S7.2 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
+            "↳ S7.2 : F2 - University Entry Foil": "University Official Blank Foil Sheets (Side-by-Side)",
             "↳ S7.3 : F2 - CCE Mark Entry": "CCE Mark Entry (Detailed Marks View)",
             "↳ S7.4 : F3 - CCE List (Multi Paper)": "CCE List (Internal Evaluation - Multi Paper)",
             "↳ S7.5 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
