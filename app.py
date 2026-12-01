@@ -2070,11 +2070,24 @@ else:
         )
         # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — ab ek hi navigation list me, P2 ke THEEK niche
         _P2_SUBS = ["↳ S2.1 : Document Submit Status", "↳ S2.2 : Admission & Payment Tracker"]
+        # 🗂️ P7 ke 7 sub-panels (S7.1 se S7.7) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
+        _P7_SUB_FORMATS = {
+            "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
+            "↳ S7.2 : F2 - CCE Mark Entry": "CCE Mark Entry (Detailed Marks View)",
+            "↳ S7.3 : F3 - CCE List (Multi Paper)": "CCE List (Internal Evaluation - Multi Paper)",
+            "↳ S7.4 : F4 - CCE List (Signature)": "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
+            "↳ S7.5 : F5 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
+            "↳ S7.6 : F6 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
+            "↳ S7.7 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)",
+        }
+        _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         _nav_options = []
         for _t in active_tabs_names:
             _nav_options.append(_t)
             if _t.split(" : ")[0] == "P2":
                 _nav_options.extend(_P2_SUBS)
+            elif _t.split(" : ")[0] == "P7":
+                _nav_options.extend(_P7_SUBS)
 
         st.sidebar.markdown(
             "<style>"
@@ -2088,8 +2101,14 @@ else:
             # S2.1 / S2.2 chuna -> panel P2 hi hai, sub-panel yaad rakho
             current_panel_id = "P2"
             st.session_state["p2_sub_panel_choice"] = selected_tab_ui
+        elif selected_tab_ui in _P7_SUBS:
+            # S7.1..S7.7 chuna -> panel P7 hi hai, sub-panel (Foil Format) yaad rakho
+            current_panel_id = "P7"
+            st.session_state["p7_sub_panel_choice"] = selected_tab_ui
         else:
             current_panel_id = selected_tab_ui.split(" : ")[0]
+            if current_panel_id == "P7":
+                st.session_state["p7_sub_panel_choice"] = None   # sirf P7 -> Data Entry Desk
 
         # ----------------------------------------------------------------------
         # P2: PANEL ADMISSION MODULE (Displays Only Content Explicitly Approved for P2)
@@ -2940,22 +2959,29 @@ else:
             
             p7_authorized_db = live_db.copy()
 
+            # 🗂️ Sidebar me chuna gaya sub-panel (None = sirf P7 => Data Entry Desk; S7.1..S7.7 => us Foil Format ka generator)
+            _p7_sub = st.session_state.get("p7_sub_panel_choice")
+            if st.session_state.get("p7_last_sub_seen") != _p7_sub:
+                st.session_state["p7_last_sub_seen"] = _p7_sub
+                st.session_state.cce_foil_generated = False   # sub-panel badalne par naya format "Generate" dabane par hi banega
+
             if p7_authorized_db.empty: 
                 st.warning("⚠️ इस पैनल के लिए कोई अधिकृत स्वीकृत (Approved) डेटा उपलब्ध नहीं है।")
             else:
                 # ------------------------------------------------------------------
                 # भाग 1: 22-कॉलम छात्र सूची और लाइव असेसमेंट एंट्री ग्रिड
                 # ------------------------------------------------------------------
-                st.markdown('<div class="print-hide">', unsafe_allow_html=True)
-                st.subheader("📝 1. CCE Data Entry Desk & 22-Columns Student List")
+                if _p7_sub is None:
+                    st.markdown('<div class="print-hide">', unsafe_allow_html=True)
+                    st.subheader("📝 1. CCE Data Entry Desk & 22-Columns Student List")
                 
-                st.markdown(
-                    '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
-                    '📌 <b>डेटा एंट्री निर्देश:</b> नीचे दी गयी तालिका में छात्र के नाम के आगे सीधे <b>CCE Marks Obtained</b> और <b>CCE Attendance Status</b> भरें। बदलाव करने के बाद <b>Save Grid Changes</b> बटन को ज़रूर दबाएं।'
-                    '</div>', 
-                    unsafe_allow_html=True
-                )
-                st.markdown('</div>', unsafe_allow_html=True)
+                    st.markdown(
+                        '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
+                        '📌 <b>डेटा एंट्री निर्देश:</b> नीचे दी गयी तालिका में छात्र के नाम के आगे सीधे <b>CCE Marks Obtained</b> और <b>CCE Attendance Status</b> भरें। बदलाव करने के बाद <b>Save Grid Changes</b> बटन को ज़रूर दबाएं।'
+                        '</div>', 
+                        unsafe_allow_html=True
+                    )
+                    st.markdown('</div>', unsafe_allow_html=True)
                 
                 # आपके द्वारा मांगे गए सटीक 22 कॉलम का फ़्रेमवर्क
                 cce_requested_cols = [
@@ -3014,86 +3040,65 @@ else:
                     render_df = render_df.drop(columns=["S. No."])
                 render_df.insert(0, "S. No.", range(1, len(render_df) + 1))
                 
-                # CCE लाइव डेटा एडिटर ग्रिड
-                st.markdown('<div class="print-hide">', unsafe_allow_html=True)
-                if role in ["full_admin", "p7_role"]:
-                    disabled_cols = [c for c in render_df.columns if c not in ["CCE Marks Obtained", "CCE Attendance Status"]]
-                    st.info("🔓 **डेटा एंट्री मोड एक्टिव:** आप CCE Marks और Attendance Status बदल सकते हैं।")
-                else:
-                    disabled_cols = [c for c in render_df.columns]
-                    st.warning("🔒 **रीड-ओनली मोड:** आपके पास बदलाव का अधिकार नहीं है।")
+                if _p7_sub is None:
+                    # CCE लाइव डेटा एडिटर ग्रिड
+                    st.markdown('<div class="print-hide">', unsafe_allow_html=True)
+                    if role in ["full_admin", "p7_role"]:
+                        disabled_cols = [c for c in render_df.columns if c not in ["CCE Marks Obtained", "CCE Attendance Status"]]
+                        st.info("🔓 **डेटा एंट्री मोड एक्टिव:** आप CCE Marks और Attendance Status बदल सकते हैं।")
+                    else:
+                        disabled_cols = [c for c in render_df.columns]
+                        st.warning("🔒 **रीड-ओनली मोड:** आपके पास बदलाव का अधिकार नहीं है।")
                     
-                edited_cce = st.data_editor(
-                    render_df, 
-                    use_container_width=True, 
-                    disabled=disabled_cols, 
-                    column_config={
-                        "CCE Marks Obtained": st.column_config.TextColumn("CCE Marks (Max 20)"),
-                        "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance Status", options=["Present", "Absent", "Detained"], required=True)
-                    }, 
-                    key="cce_live_entry_grid_p7_desk_final", 
-                    hide_index=True
-                )
+                    edited_cce = st.data_editor(
+                        render_df, 
+                        use_container_width=True, 
+                        disabled=disabled_cols, 
+                        column_config={
+                            "CCE Marks Obtained": st.column_config.TextColumn("CCE Marks (Max 20)"),
+                            "CCE Attendance Status": st.column_config.SelectboxColumn("Attendance Status", options=["Present", "Absent", "Detained"], required=True)
+                        }, 
+                        key="cce_live_entry_grid_p7_desk_final", 
+                        hide_index=True
+                    )
                 
-                if role in ["full_admin", "p7_role"]:
-                    if st.button("💾 Save Grid Changes to Master Database", type="primary", use_container_width=True, key="p7_save_grid_btn"):
-                        try:
-                            clean_edited = edited_cce.drop(columns=["S. No."], errors="ignore")
-                            cce_sync_counter = 0
-                            for _, r_edit in clean_edited.iterrows():
-                                app_num = str(r_edit["Admission Application Number"]).strip()
-                                idx_matches = pd.Index([])
-                                if "Application Number" in live_db.columns:
-                                    idx_matches = live_db[live_db["Application Number"].astype(str).str.strip() == app_num].index
-                                if idx_matches.empty and "Admission Application Number" in live_db.columns:
-                                    idx_matches = live_db[live_db["Admission Application Number"].astype(str).str.strip() == app_num].index
+                    if role in ["full_admin", "p7_role"]:
+                        if st.button("💾 Save Grid Changes to Master Database", type="primary", use_container_width=True, key="p7_save_grid_btn"):
+                            try:
+                                clean_edited = edited_cce.drop(columns=["S. No."], errors="ignore")
+                                cce_sync_counter = 0
+                                for _, r_edit in clean_edited.iterrows():
+                                    app_num = str(r_edit["Admission Application Number"]).strip()
+                                    idx_matches = pd.Index([])
+                                    if "Application Number" in live_db.columns:
+                                        idx_matches = live_db[live_db["Application Number"].astype(str).str.strip() == app_num].index
+                                    if idx_matches.empty and "Admission Application Number" in live_db.columns:
+                                        idx_matches = live_db[live_db["Admission Application Number"].astype(str).str.strip() == app_num].index
                                 
-                                if not idx_matches.empty:
-                                    for match_idx in idx_matches:
-                                        live_db.at[match_idx, "CCE Marks Obtained"] = str(r_edit["CCE Marks Obtained"]).strip()
-                                        live_db.at[match_idx, "CCE Attendance Status"] = str(r_edit["CCE Attendance Status"]).strip()
-                                        cce_sync_counter += 1
-                            save_live_data(live_db)
-                            st.success(f"🎉 सफलता! कुल {cce_sync_counter} छात्रों के CCE मार्क्स सुरक्षित सेव हो गए हैं!")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"डेटाबेस सिंक चक्र में तकनीकी समस्या: {e}")
-                st.markdown('</div>', unsafe_allow_html=True)
+                                    if not idx_matches.empty:
+                                        for match_idx in idx_matches:
+                                            live_db.at[match_idx, "CCE Marks Obtained"] = str(r_edit["CCE Marks Obtained"]).strip()
+                                            live_db.at[match_idx, "CCE Attendance Status"] = str(r_edit["CCE Attendance Status"]).strip()
+                                            cce_sync_counter += 1
+                                save_live_data(live_db)
+                                st.success(f"🎉 सफलता! कुल {cce_sync_counter} छात्रों के CCE मार्क्स सुरक्षित सेव हो गए हैं!")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"डेटाबेस सिंक चक्र में तकनीकी समस्या: {e}")
+                    st.markdown('</div>', unsafe_allow_html=True)
 
                 # ----------------------------------------------------------------------
                 # भाग 2: ब्लैंक फ़ॉयल जनरेटर (P7 लिस्ट से सिंक और डायनेमिक फ़िल्टर)
                 # ----------------------------------------------------------------------
                 st.markdown("---")
                 st.markdown('<div class="print-hide">', unsafe_allow_html=True)
-                st.subheader("📄 2. Generate University Official Blank Foil Sheets")
+                if _p7_sub is None:
+                    st.info("📄 **Foil Sheets (F1 se F7):** sidebar me P7 ke theek niche **S7.1 se S7.7** me se jo format chahiye wo chunein — har sub-panel me ek Foil Format ka generator hai.")
+                    st.stop()   # P15 elif hai aur uske baad koi code nahi, isliye yahin rukna surakshit hai
+                st.subheader(f"📄 {_p7_sub.replace('↳ ', '')}")
                 
-                foil_format_type = st.selectbox(
-                    "📄 Select Foil Format Type:",
-                    options=[
-                        "University Official Blank Foil Sheets (Side-by-Side)",
-                        "CCE Mark Entry (Detailed Marks View)",
-                        "CCE List (Internal Evaluation - Multi Paper)",
-                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)",
-                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
-                        "CCE List - Paper-wise (P-1 to P-6)",
-                        "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)"
-                    ],
-                    format_func=lambda _o: {
-                        "University Official Blank Foil Sheets (Side-by-Side)": "F1 - University Blank Foil",
-                        "CCE Mark Entry (Detailed Marks View)": "F2 - CCE Mark Entry",
-                        "CCE List (Internal Evaluation - Multi Paper)": "F3 - CCE List (Multi Paper)",
-                        "CCE List - Signature Format (CCE-1 to CCE-4 + Total)": "F4 - CCE List (Signature)",
-                        "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)": "F5 - CCE Foil (Code No.)",
-                        "CCE List - Paper-wise (P-1 to P-6)": "F6 - CCE List (P-1 to P-6)",
-                        "CCE List - Paper-wise Detail (CCE-1/2/3 + Total + Master Total)": "F7 - CCE List (CCE-1/2/3 Detail)",
-                    }.get(_o, _o),
-                    key="p7_foil_format_type_selector"
-                )
-                st.markdown(
-                    "<style>div[data-baseweb='popover'] li, div[data-baseweb='select'] div[value] "
-                    "{ white-space: normal !important; word-break: break-word !important; }</style>",
-                    unsafe_allow_html=True
-                )
+                # Format ab sidebar ke sub-panel (S7.1..S7.7) se tay hota hai
+                foil_format_type = _P7_SUB_FORMATS[_p7_sub]
                 p7_is_sig_format = (foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)")
 
                 # 🔠 Font Resize — sabhi 5 print formats ke table/data text par lagu hota hai
