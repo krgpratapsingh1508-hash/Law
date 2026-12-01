@@ -416,7 +416,29 @@ def _p7_gemini_rows(data_url, prompt):
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
     _last = "Gemini से जवाब नहीं मिला।"
-    for _model in GEMINI_OCR_MODELS:
+    _tried = []
+    _models = list(GEMINI_OCR_MODELS)
+    # 🔎 Google se is key ke liye abhi chalne wale models ki live list (naam badal jaye to bhi chalega)
+    try:
+        _lr = _rq.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                      headers={"x-goog-api-key": _key}, timeout=30)
+        if _lr.status_code == 200:
+            _found = []
+            for _mm in _lr.json().get("models", []):
+                _nm = str(_mm.get("name", "")).replace("models/", "")
+                _low = _nm.lower()
+                if ("generateContent" in (_mm.get("supportedGenerationMethods") or [])) and "flash" in _low \
+                        and not any(_x in _low for _x in ("image", "tts", "live", "audio", "embed", "robotics", "computer")):
+                    _found.append(_nm)
+            # lite wale baad me, baaki naya (bada naam) pehle
+            _found.sort(key=lambda _n: ("lite" in _n.lower(), _n), reverse=False)
+            _nolite = sorted([_n for _n in _found if "lite" not in _n.lower()], reverse=True)
+            _lite = sorted([_n for _n in _found if "lite" in _n.lower()], reverse=True)
+            _models = [_n for _n in (_nolite + _lite)] + [_m0 for _m0 in _models if _m0 not in _found]
+    except Exception:
+        pass
+    for _model in _models:
+        _tried.append(_model)
         try:
             _r = _rq.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
@@ -437,7 +459,7 @@ def _p7_gemini_rows(data_url, prompt):
             except Exception as _e:
                 return None, f"Gemini का जवाब समझ नहीं आया: {_e}"
         if _r.status_code == 404:
-            _last = f"Model '{_model}' नहीं मिला।"
+            _last = "Gemini का कोई model नहीं मिला (आज़माए: " + ", ".join(_tried[:6]) + ") — GEMINI_API_KEY जाँचें या GEMINI_OCR_MODELS में सही नाम लिखें।"
             continue          # agla model try karo
         if _r.status_code == 429:
             _last = "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
