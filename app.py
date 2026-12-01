@@ -4861,9 +4861,8 @@ else:
 
                                 _f5_head = (
                                     '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
-                                    f'<div class="meta"><b>Examination:</b> {_f5_exam_h}</div>'
+                                    f'<div class="meta" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f5_exam_h}</span><span><b>Session:</b> {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
-                                    f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 )
 
                                 # 📄 Marks pages (Code No. foil)
@@ -5116,9 +5115,8 @@ body.signmode #marksSet { display:none; }
 
                             _f6_head = (
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
-                                f'<div class="exam"><b>Examination:</b> {_f6_exam}</div>'
+                                f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f6_exam}</span><span><b>Session:</b> {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
-                                f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 '<div class="foil">FOIL</div>'
                             )
                             _f6_th = "".join(f"<th>P-{_k}</th>" for _k in range(1, _f6_n + 1))
@@ -5263,9 +5261,8 @@ body.signmode #marksSet { display:none; }
 
                             _f7_head = (
                                 '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
-                                f'<div class="exam"><b>Examination:</b> {_f7_exam}</div>'
+                                f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f7_exam}</span><span><b>Session:</b> {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
-                                f'<div style="text-align:center;font-weight:700;font-size:13px;margin:2px 0 4px 0;">Session: {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</div>'
                                 '<div class="foil">FOIL</div>'
                             )
                             _f7_has_alt = any(not _f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
