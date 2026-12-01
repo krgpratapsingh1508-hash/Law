@@ -375,6 +375,72 @@ def _p7_get_foil_component_f7():
     return None
 
 
+# ==========================================================
+# 🆓 FREE Image padhna: Google Gemini API (free tier) — GEMINI_API_KEY ho to pehle yahi use hota hai,
+#    nahi ho to purana Claude (ANTHROPIC_API_KEY) chalta hai.
+# ==========================================================
+GEMINI_OCR_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"]   # ✏️ pehla chalega; na mile (404) to agla try hoga
+
+
+def _p7_gemini_key():
+    _k = None
+    try:
+        _k = st.secrets.get("GEMINI_API_KEY") or st.secrets.get("GOOGLE_API_KEY")
+    except Exception:
+        _k = None
+    return _k or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+
+
+def _p7_gemini_rows(data_url, prompt):
+    """Image + prompt Gemini ko bhejta hai (free tier). Return: (rows, error). rows = JSON ke "rows" ki list."""
+    import re as _re, json as _json
+    try:
+        import requests as _rq
+    except Exception:
+        return None, "'requests' package नहीं मिला — requirements.txt में requests जोड़ें।"
+    _key = _p7_gemini_key()
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
+    _body = {
+        "contents": [{"parts": [
+            {"inline_data": {"mime_type": _m.group(1), "data": _m.group(2)}},
+            {"text": prompt},
+        ]}],
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+    }
+    _last = "Gemini से जवाब नहीं मिला।"
+    for _model in GEMINI_OCR_MODELS:
+        try:
+            _r = _rq.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
+                headers={"x-goog-api-key": _key, "Content-Type": "application/json"},
+                json=_body, timeout=120,
+            )
+        except Exception as _e:
+            _last = f"Gemini से connect नहीं हो पाया: {_e}"
+            continue
+        if _r.status_code == 200:
+            try:
+                _parts = _r.json()["candidates"][0]["content"]["parts"]
+                _txt = "".join(_pt.get("text", "") for _pt in _parts)
+                _a, _b2 = _txt.find("{"), _txt.rfind("}")
+                if _a < 0 or _b2 <= _a:
+                    return None, "Image से कोई table नहीं पढ़ी जा सकी।"
+                return list(_json.loads(_txt[_a:_b2 + 1]).get("rows", [])), None
+            except Exception as _e:
+                return None, f"Gemini का जवाब समझ नहीं आया: {_e}"
+        if _r.status_code == 404:
+            _last = f"Model '{_model}' नहीं मिला।"
+            continue          # agla model try karo
+        if _r.status_code == 429:
+            return None, "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
+        if _r.status_code in (400, 401, 403):
+            return None, f"Gemini key/request में समस्या ({_r.status_code}): {_r.text[:200]}"
+        _last = f"Gemini error {_r.status_code}: {_r.text[:200]}"
+    return None, _last
+
+
 F7_OCR_MODEL = "claude-sonnet-5-5"   # ✏️ image padhne wala model
 
 
@@ -382,21 +448,6 @@ def _p7_f7_ocr_image(data_url, n_papers):
     """F7 ki image (marks sheet ki photo/screenshot) se CCE-1/2/3 ke numbers padhta hai (Claude vision).
     Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "papers": [[c1,c2,c3], ...]}, ...]"""
     import re as _re, json as _json
-    _key = None
-    try:
-        _key = st.secrets.get("ANTHROPIC_API_KEY")
-    except Exception:
-        _key = None
-    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
-    if not _key:
-        return None, "ANTHROPIC_API_KEY नहीं मिली — Streamlit Secrets में ANTHROPIC_API_KEY जोड़ें।"
-    try:
-        import anthropic
-    except Exception:
-        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
-    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
-    if not _m:
-        return None, "Image पढ़ने लायक format में नहीं मिली।"
     _prompt = (
         "This image is a marks sheet / CCE list for college students. The table normally has columns: S. No., Roll No., "
         f"then for each Paper (Paper-1, Paper-2 ...) four columns CCE-1, CCE-2, CCE-3, Total, and finally a Master Total. "
@@ -407,6 +458,23 @@ def _p7_f7_ocr_image(data_url, n_papers):
         "Return ONLY valid JSON, no markdown, in exactly this shape:\n"
         '{"rows":[{"s_no":"1","roll":"25360001","papers":[["15","12","13"],["11","14","AB"]]}]}'
     )
+    if _p7_gemini_key():
+        return _p7_gemini_rows(data_url, _prompt)   # 🆓 free Gemini
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "Image पढ़ने के लिए Streamlit Secrets में GEMINI_API_KEY (free) जोड़ें — aistudio.google.com से मिलती है।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
     try:
         _client = anthropic.Anthropic(api_key=_key)
         _resp = _client.messages.create(
@@ -658,21 +726,6 @@ def _p7_uef_ocr_image(data_url):
     """S7.2 ki image (foil ki photo/screenshot) se sirf 'Marks Obtained (In Fig)' ke numbers padhta hai (Claude vision).
     Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "marks": "15"}, ...]"""
     import re as _re, json as _json
-    _key = None
-    try:
-        _key = st.secrets.get("ANTHROPIC_API_KEY")
-    except Exception:
-        _key = None
-    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
-    if not _key:
-        return None, "ANTHROPIC_API_KEY नहीं मिली — Streamlit Secrets में ANTHROPIC_API_KEY जोड़ें।"
-    try:
-        import anthropic
-    except Exception:
-        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
-    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
-    if not _m:
-        return None, "Image पढ़ने लायक format में नहीं मिली।"
     _prompt = (
         "This image is a university marks foil (CCE) for college students. The table has columns: Code No. (serial number), "
         "Roll No. (or the student's name/ID), and 'Marks Obtained' split into 'In Fig' (figures) and 'In Words'. "
@@ -684,6 +737,23 @@ def _p7_uef_ocr_image(data_url):
         "Return ONLY valid JSON, no markdown, in exactly this shape:\n"
         '{"rows":[{"s_no":"1","roll":"25360001","marks":"15"},{"s_no":"2","roll":"25360002","marks":"AB"}]}'
     )
+    if _p7_gemini_key():
+        return _p7_gemini_rows(data_url, _prompt)   # 🆓 free Gemini
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "Image पढ़ने के लिए Streamlit Secrets में GEMINI_API_KEY (free) जोड़ें — aistudio.google.com से मिलती है।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
     try:
         _client = anthropic.Anthropic(api_key=_key)
         _resp = _client.messages.create(
