@@ -379,7 +379,7 @@ def _p7_get_foil_component_f7():
 # 🆓 FREE Image padhna: Google Gemini API (free tier) — GEMINI_API_KEY ho to pehle yahi use hota hai,
 #    nahi ho to purana Claude (ANTHROPIC_API_KEY) chalta hai.
 # ==========================================================
-GEMINI_OCR_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"]   # ✏️ pehla chalega; na mile (404) to agla try hoga
+GEMINI_OCR_MODELS = ["gemini-4-hydrogen", "gemini-flash-latest", "gemini-2.5-flash"]   # ✏️ pehla chalega; na mile (404) ya limit ho to agla try hoga
 
 
 def _p7_gemini_key():
@@ -434,7 +434,8 @@ def _p7_gemini_rows(data_url, prompt):
             _last = f"Model '{_model}' नहीं मिला।"
             continue          # agla model try karo
         if _r.status_code == 429:
-            return None, "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
+            _last = "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
+            continue          # ho sakta hai is model ki free limit na ho, agla try karo
         if _r.status_code in (400, 401, 403):
             return None, f"Gemini key/request में समस्या ({_r.status_code}): {_r.text[:200]}"
         _last = f"Gemini error {_r.status_code}: {_r.text[:200]}"
