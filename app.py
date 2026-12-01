@@ -4690,7 +4690,8 @@ else:
                                 _f5_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                                 _f5_exam = f"{_f5_filter_txt} {_f5_scope}".strip()
                                 # Subject line = jo upar text box me likha gaya
-                                _f5_subject = str(st.session_state.get("p7_shared_subject", "") or "").strip() or p7_f5_class_line
+                                _f5_subj_typed = str(st.session_state.get("p7_shared_subject", "") or "").strip()
+                                _f5_subject = (f"{_f5_subj_typed} ({p7_f5_class_line})" if (_f5_subj_typed and p7_f5_class_line) else (_f5_subj_typed or p7_f5_class_line))
                                 _f5_exam_h = _html_f5.escape(_f5_exam)
                                 _f5_subj_h = _html_f5.escape(_f5_subject)
                                 _f5_fill = _html_f5.escape(F5_PREFILL)
