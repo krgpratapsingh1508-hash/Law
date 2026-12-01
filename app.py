@@ -1714,13 +1714,13 @@ def cce_marks_save(updates, roster=None):
 # 💾 CCE MARK BACKUP EXCEL
 #   File  : cce_mark_backups/CCE Mark Backup - <Session>.xlsx   (jaise "CCE Mark Backup - 2026-27.xlsx")
 #   Sheet : har Examination ki ek alag sheet, sheet ka naam = Examination ka naam (jaise "B.A. LL.B. (Law) I Semester")
-#   Layout: bilkul F7 foil jaisa -> S.No | Roll No/Unique ID | Paper-1..N (CCE-1, CCE-2, CCE-3, Total), Paper ke neeche Subject ka naam
+#   Layout: S. No. | Admission Application No. | Student Name | Father Name | Mother Name | Unique ID | Roll No. | Paper-1..N (CCE-1, CCE-2, CCE-3, Total)  — koi column freeze nahi
 # Marks save hote hi ye file apne aap ban/update ho jaati hai.
 # ==========================================================
 CCE_BACKUP_DIR = "cce_mark_backups"
 CCE_BACKUP_COLLEGE = "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
 CCE_ROSTER_FILE = "cce_backup_roster.csv"
-CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Roll No.", "Order"]
+CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Student Name", "Father Name", "Mother Name", "Unique ID", "Roll No.", "Order"]
 
 def _cce_nat_key(s):
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", str(s))]
@@ -1735,12 +1735,18 @@ def cce_exam_name(subject, option):
     return f"{_sub} {_sc}".strip()
 
 def cce_roster_from_records(records_list):
-    """Foil ki student list -> [(Application Number, Roll No./Unique ID)] (foil wale hi order me)."""
+    """Foil ki student list -> dict list (foil wale hi order me): Application No., Name, Father, Mother, Unique ID, Roll No."""
     _c = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
     out = []
     for _r in records_list:
-        _roll = _c(_r.get("_orig_roll", _r.get("Roll No.", ""))) or _c(_r.get("Unique Id", _r.get("Unique ID", "")))
-        out.append((_c(_r.get("Admission Application Number", "")), _roll))
+        out.append({
+            "app": _c(_r.get("Admission Application Number", "")),
+            "name": _c(_r.get("Student Name", "")),
+            "father": _c(_r.get("Father Name", "")),
+            "mother": _c(_r.get("Mother Name", "")),
+            "uid": _c(_r.get("Unique Id", _r.get("Unique ID", ""))),
+            "roll": _c(_r.get("_orig_roll", _r.get("Roll No.", ""))),
+        })
     return out
 
 def _cce_roster_load():
@@ -1758,7 +1764,8 @@ def _cce_roster_load():
 def cce_roster_merge(session, exam, scope, rows):
     d = _cce_roster_load()
     d = d[~((d["Session"] == session) & (d["Examination"] == exam))]
-    new = pd.DataFrame([[session, exam, scope, a, r, str(i)] for i, (a, r) in enumerate(rows)], columns=CCE_ROSTER_COLS)
+    new = pd.DataFrame([[session, exam, scope, x["app"], x["name"], x["father"], x["mother"], x["uid"], x["roll"], str(i)]
+                        for i, x in enumerate(rows)], columns=CCE_ROSTER_COLS)
     out = pd.concat([d, new], ignore_index=True)
     tmp = CCE_ROSTER_FILE + ".tmp"
     out.astype(str).to_csv(tmp, index=False)
@@ -1815,7 +1822,9 @@ def cce_backup_bytes(session, df=None):
         papers = [f"Paper {k}" for k in range(1, npap + 1)]
         pk = {_cce_norm_paper(p) for p in papers}
         papers += sorted({str(x) for x in ds["Paper/Subject"] if _cce_norm_paper(x) not in pk}, key=_cce_nat_key)
-        ncol = 2 + 4 * len(papers)
+        ID_HDRS = ["S. No.", "Admission Application No.", "Student Name", "Father Name", "Mother Name", "Unique ID", "Roll No."]
+        NID = len(ID_HDRS)
+        ncol = NID + 4 * len(papers)
         last = get_column_letter(ncol)
         ws.merge_cells(f"A1:{last}1"); ws["A1"] = CCE_BACKUP_COLLEGE
         ws["A1"].font = Font(bold=True, size=13); ws["A1"].alignment = ctr
@@ -1826,11 +1835,11 @@ def cce_backup_bytes(session, df=None):
         ws["A3"].font = Font(bold=True, size=12); ws["A3"].alignment = ctr
         ws.merge_cells(f"A4:{last}4"); ws["A4"] = "FOIL"
         ws["A4"].font = Font(bold=True, size=12); ws["A4"].alignment = ctr
-        for i, h in enumerate(["S. No.", "Roll No. / Unique ID"], start=1):
+        for i, h in enumerate(ID_HDRS, start=1):
             ws.merge_cells(start_row=5, start_column=i, end_row=6, end_column=i)
             c = ws.cell(5, i, h); c.font = bold; c.alignment = ctr; c.border = box; ws.cell(6, i).border = box
         for k, p in enumerate(papers):
-            c0 = 3 + 4 * k
+            c0 = NID + 1 + 4 * k
             ws.merge_cells(start_row=5, start_column=c0, end_row=5, end_column=c0 + 3)
             subj = ""
             try:
@@ -1847,33 +1856,58 @@ def cce_backup_bytes(session, df=None):
         marks = {}
         for r in ds.to_dict(orient="records"):
             a = str(r["Application Number"]).strip()
-            m = marks.setdefault(a, {"roll": "", "m": {}})
-            m["roll"] = m["roll"] or str(r["Roll No."]).strip()
+            m = marks.setdefault(a, {"roll": "", "name": "", "m": {}})
+            m["roll"] = m["roll"] or str(r["Roll No."]).strip(); m["name"] = m["name"] or str(r["Student Name"]).strip()
             m["m"][_cce_norm_paper(r["Paper/Subject"])] = [str(r["CCE-I"]).strip(), str(r["CCE-II"]).strip(), str(r["CCE-III"]).strip(), str(r["CCE Total"]).strip()]
         lst, seen = [], set()
         if len(rs):
             rs["_o"] = rs["Order"].map(lambda x: int(x) if str(x).isdigit() else 0)
             for _, r in rs.sort_values("_o").iterrows():
                 a = str(r["Application Number"]).strip()
-                lst.append((a, str(r["Roll No."]).strip() or marks.get(a, {}).get("roll", "")))
+                lst.append({"app": a, "name": str(r["Student Name"]).strip() or marks.get(a, {}).get("name", ""),
+                            "father": str(r["Father Name"]).strip(), "mother": str(r["Mother Name"]).strip(),
+                            "uid": str(r["Unique ID"]).strip(), "roll": str(r["Roll No."]).strip() or marks.get(a, {}).get("roll", "")})
                 if a: seen.add(a)
-        extra = [(a, m["roll"]) for a, m in marks.items() if a not in seen]
-        extra.sort(key=lambda x: _cce_nat_key(x[1] or "~"))
+        extra = [{"app": a, "name": m["name"], "father": "", "mother": "", "uid": "", "roll": m["roll"]}
+                 for a, m in marks.items() if a not in seen]
+        extra.sort(key=lambda x: _cce_nat_key(x["roll"] or "~"))
         lst += extra
-        for i, (app, roll) in enumerate(lst, start=1):
+        # Master Database se khali Name/Father/Mother/Unique ID/Roll bharo (Application No. se match)
+        try:
+            _mdb = load_live_data()
+            _mp = {}
+            for _mr in _mdb.to_dict(orient="records"):
+                _ak = str(_mr.get("Admission Application Number", "")).strip()
+                if _ak and _ak.lower() != "nan":
+                    _mp[_ak] = _mr
+            for s in lst:
+                _mr = _mp.get(s["app"])
+                if not _mr:
+                    continue
+                for _k, _col in (("name", "Student Name"), ("father", "Father Name"), ("mother", "Mother Name"), ("uid", "Unique ID"), ("roll", "Roll No.")):
+                    if not str(s.get(_k, "")).strip():
+                        _v = str(_mr.get(_col, "")).strip()
+                        s[_k] = "" if _v.lower() in ("nan", "none") else _v
+        except Exception:
+            pass
+        for i, s in enumerate(lst, start=1):
             rr = 6 + i
-            ws.cell(rr, 1, i).font = bold
-            ws.cell(rr, 2, roll)
+            app = s["app"]
+            for ci, v in enumerate([i, app, s["name"], s["father"], s["mother"], s["uid"], s["roll"]], start=1):
+                ws.cell(rr, ci, v)
+            ws.cell(rr, 1).font = bold
             mm = marks.get(app, {}).get("m", {}) if app else {}
             for k, p in enumerate(papers):
                 for j, v in enumerate(mm.get(_cce_norm_paper(p), ["", "", "", ""])):
-                    ws.cell(rr, 3 + 4 * k + j, _cv(v)).font = small
+                    ws.cell(rr, NID + 1 + 4 * k + j, _cv(v)).font = small
             for ci in range(1, ncol + 1):
-                c = ws.cell(rr, ci); c.border = box; c.alignment = Alignment(horizontal="center", vertical="center")
-        ws.column_dimensions["A"].width = 6; ws.column_dimensions["B"].width = 18
-        for ci in range(3, ncol + 1):
+                c = ws.cell(rr, ci); c.border = box
+                c.alignment = Alignment(horizontal="left" if ci in (3, 4, 5) else "center", vertical="center")
+        for ci, w in enumerate([6, 22, 24, 22, 22, 16, 14], start=1):
+            ws.column_dimensions[get_column_letter(ci)].width = w
+        for ci in range(NID + 1, ncol + 1):
             ws.column_dimensions[get_column_letter(ci)].width = 6.5
-        ws.freeze_panes = "C7"
+        ws.freeze_panes = None   # koi row/column freeze nahi
         ws.page_setup.orientation = "landscape"; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
     bio = io.BytesIO(); wb.save(bio)
