@@ -1725,13 +1725,24 @@ CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Stu
 def _cce_nat_key(s):
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", str(s))]
 
-def cce_exam_name(subject, option):
-    """Foil ke 'Examination:' jaisa naam, jaise 'B.A. LL.B. (Law) I Semester'."""
-    _rm = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII"}
+def cce_exam_name(subject, option, records=None):
+    """Foil ke 'Examination:' jaisa naam, jaise 'B.A. LL.B. 1st Semester'.
+    Subject filter 'All Subjects' ho to students ki list se Subject/Branch pehchan kar lagata hai."""
     _o = str(option or "").strip()
     _m = re.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*(sem|year)", _o)
-    _sc = f"{_rm.get(int(_m.group(1)), _m.group(1))} {'Semester' if _m.group(2).lower() == 'sem' else 'Year'}" if _m else _o
+    if _m:
+        _n = int(_m.group(1))
+        _suf = "th" if 10 <= _n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(_n % 10, "th")
+        _sc = f"{_n}{_suf} {'Semester' if _m.group(2).lower() == 'sem' else 'Year'}"
+    else:
+        _sc = _o
     _sub = "" if str(subject).strip() in ("", "All Subjects") else str(subject).strip()
+    if not _sub and records:
+        for _col in ("Subject", "Branch"):
+            _vals = {str(_r.get(_col, "")).strip() for _r in records}
+            _vals = {v for v in _vals if v and v.lower() not in ("nan", "none")}
+            if len(_vals) == 1:
+                _sub = _vals.pop(); break
     return f"{_sub} {_sc}".strip()
 
 def cce_roster_from_records(records_list):
@@ -4665,12 +4676,12 @@ else:
                                                     _u_stu += 1
                                                     _u_upd.append({
                                                         "app": _u_apps[_i], "scope": _u_scope_key, "paper": _u_paper_key,
-                                                        "exam": cce_exam_name(selected_subject, chosen_option),
+                                                        "exam": cce_exam_name(selected_subject, chosen_option, records_list),
                                                         "name": _u_clean(records_list[_i].get("Student Name", "")),
                                                         "roll": _u_clean(records_list[_i].get("_orig_roll", "")),
                                                         "vals": _trip, "total": _u_total(_trip),
                                                     })
-                                                cce_marks_save(_u_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _u_scope_key, "rows": cce_roster_from_records(records_list)})
+                                                cce_marks_save(_u_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option, records_list), "scope": _u_scope_key, "rows": cce_roster_from_records(records_list)})
                                                 _u_msg = f"🎉 '{_u_scope_key}' · {_u_paper_label} · {_u_cce} के {_u_stu} छात्रों के marks Marks Database में सेव हो गए।"
                                                 if _u_nomatch:
                                                     _u_msg += f" ({_u_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
@@ -5297,13 +5308,13 @@ body.signmode #marksSet { display:none; }
                                                             continue
                                                         _upd.append({
                                                             "app": _f5_apps[_i], "scope": _f5_scope_key, "paper": _f5_paper,
-                                                            "exam": cce_exam_name(selected_subject, chosen_option),
+                                                            "exam": cce_exam_name(selected_subject, chosen_option, records_list),
                                                             "name": _f5_nan(records_list[_i].get("Student Name", "")),
                                                             "roll": _f5_nan(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _vals, "total": _f5_calc_total(_vals),
                                                         })
                                                         _saved_n += 1
-                                                    cce_marks_save(_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _f5_scope_key, "rows": cce_roster_from_records(records_list)})
+                                                    cce_marks_save(_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option, records_list), "scope": _f5_scope_key, "rows": cce_roster_from_records(records_list)})
                                                     _msg = f"🎉 '{_f5_paper}' ({_f5_scope_key}) के {_saved_n} छात्रों के CCE-I/II/III marks इस Subject के नाम से Marks Database में सेव हो गए (दूसरे Subjects के marks सुरक्षित हैं)।"
                                                     if _nomatch:
                                                         _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
@@ -5707,12 +5718,12 @@ body.blankmode #marksSet { display:none; }
                                                         _v3 = _row[_k * 3:_k * 3 + 3]
                                                         _upd7.append({
                                                             "app": _f7_apps[_i], "scope": _f7_scope_key, "paper": _pn,
-                                                            "exam": cce_exam_name(selected_subject, chosen_option),
+                                                            "exam": cce_exam_name(selected_subject, chosen_option, records_list),
                                                             "name": _f7_clean(records_list[_i].get("Student Name", "")),
                                                             "roll": _f7_clean(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _v3, "total": _f7_total(_v3),
                                                         })
-                                                cce_marks_save(_upd7, roster={"exam": cce_exam_name(selected_subject, chosen_option), "scope": _f7_scope_key, "rows": cce_roster_from_records(records_list)})
+                                                cce_marks_save(_upd7, roster={"exam": cce_exam_name(selected_subject, chosen_option, records_list), "scope": _f7_scope_key, "rows": cce_roster_from_records(records_list)})
                                                 _msg7 = f"🎉 '{_f7_scope_key}' के {_stu7} छात्रों के Paper-1 से Paper-{_f7_n} तक के CCE-1/2/3 marks Marks Database में सेव हो गए।"
                                                 if _nomatch7:
                                                     _msg7 += f" ({_nomatch7} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
