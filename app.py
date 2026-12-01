@@ -5263,7 +5263,12 @@ body.signmode #marksSet { display:none; }
                                 + "".join(f"<col style='width:{_f7_mw}%'>" for _ in range(_f7_n * 4))
                                 + "<col style='width:4.5%'></colgroup>"
                             )
-                            _f7_th1 = "".join(f"<th colspan='4'>Paper-{_k}</th>" for _k in range(1, _f7_n + 1))
+                            _f7_th1 = "".join(
+                                f"<th colspan='4'>Paper-{_k}"
+                                + (f"<br><span style='font-size:0.8em;font-weight:600;'>{_html_f7.escape(_p7_subj_get(_f7_scope_key, f'Paper {_k}'))}</span>"
+                                   if _p7_subj_get(_f7_scope_key, f"Paper {_k}") else "")
+                                + "</th>"
+                                for _k in range(1, _f7_n + 1))
                             _f7_th2 = "".join("<th class='sm'>CCE-1</th><th class='sm'>CCE-2</th><th class='sm'>CCE-3</th><th class='sm'>Total</th>" for _ in range(_f7_n))
                             _f7_total_rows = len(records_list)
                             _f7_apps = [_f7_clean(_r.get("Admission Application Number", "")) for _r in records_list]
