@@ -1691,6 +1691,45 @@ def cce_marks_save(updates):
     out.fillna("").astype(str).to_csv(tmp, index=False)
     os.replace(tmp, CCE_MARKS_FILE)      # beech me band hone par bhi puri file kharab nahi hogi
 
+def cce_marks_restore(df_up):
+    """Backup Excel/CSV (Subject-wise format) se CCE marks wapas laata hai.
+    Same (student + semester + subject) ki row upload wali se update hoti hai, baaki saved rows nahi chhuti.
+    Returns (naye_jude, update_hue, chhode_gaye)."""
+    need = ["Application Number", "Semester/Year", "Paper/Subject"]
+    df_up = df_up.copy()
+    df_up.columns = [str(c).strip() for c in df_up.columns]
+    miss = [c for c in need if c not in df_up.columns]
+    if miss:
+        raise ValueError("इस फ़ाइल में ये columns नहीं मिले: " + ", ".join(miss) +
+                         " — सिर्फ़ 'Subject-wise Marks' वाली Backup Excel upload करें (Student-wise वाली नहीं)।")
+    for c in CCE_MARKS_COLS:
+        if c not in df_up.columns:
+            df_up[c] = ""
+    df_up = df_up[CCE_MARKS_COLS].fillna("").astype(str)
+    for c in CCE_MARKS_COLS:
+        df_up[c] = df_up[c].str.strip().str.replace(r"^(-?\d+)\.0+$", r"\1", regex=True).replace({"nan": "", "None": ""})
+    rows = {}
+    for _r in cce_marks_load().to_dict(orient="records"):
+        rows[_cce_key(_r["Application Number"], _r["Semester/Year"], _r["Paper/Subject"])] = _r
+    added = updated = skipped = 0
+    for _r in df_up.to_dict(orient="records"):
+        if not _r["Application Number"] or not _r["Semester/Year"] or not _r["Paper/Subject"] \
+                or all(_r[c] == "" for c in ("CCE-I", "CCE-II", "CCE-III")):
+            skipped += 1
+            continue
+        _r["Paper/Subject"] = " ".join(str(_r["Paper/Subject"]).split())
+        k = _cce_key(_r["Application Number"], _r["Semester/Year"], _r["Paper/Subject"])
+        if k in rows:
+            updated += 1
+        else:
+            added += 1
+        rows[k] = _r
+    out = pd.DataFrame(list(rows.values()), columns=CCE_MARKS_COLS) if rows else pd.DataFrame(columns=CCE_MARKS_COLS)
+    tmp = CCE_MARKS_FILE + ".tmp"
+    out.fillna("").astype(str).to_csv(tmp, index=False)
+    os.replace(tmp, CCE_MARKS_FILE)
+    return added, updated, skipped
+
 @st.cache_data(show_spinner=False)
 def get_image_base64(path):
     if os.path.exists(path):
@@ -3672,6 +3711,33 @@ else:
                 if st.session_state.get("p7_session_pick") not in _p7_sess_opts:
                     st.session_state["p7_session_pick"] = _p7_sess_def if _p7_sess_def in _p7_sess_opts else _p7_sess_opts[-1]
                 st.selectbox("🗓️ Session चुनें:", options=_p7_sess_opts, key="p7_session_pick")
+
+                # 🛡️ CCE Marks Backup / Restore (S7.1 se S7.8 sab me) — marks alag file (cce_marks_database.csv) me save hote hain
+                with st.expander("🛡️ CCE Marks Backup / Restore (डेटा हट जाए तो वापस लाएँ)", expanded=False):
+                    _bk_df = cce_marks_load()
+                    st.caption(f"अभी Save हुए CCE marks: **{len(_bk_df)} rows** (हर row = एक छात्र का एक Subject)।")
+                    if _bk_df.empty:
+                        st.info("अभी कोई CCE marks Save नहीं हैं — नीचे Backup Excel upload करके वापस ला सकते हैं।")
+                    else:
+                        try:
+                            st.download_button("📥 पूरा CCE Marks Backup (Excel)",
+                                               data=dataframe_to_excel_bytes(_bk_df, "CCE Marks"),
+                                               file_name=f"cce_marks_backup_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                               key="p7_cce_backup_dl", use_container_width=True)
+                        except Exception as _bk_e:
+                            st.error(f"Backup Excel बनाने में समस्या: {_bk_e}")
+                    _bk_up = st.file_uploader("📤 Backup Excel / CSV upload करें (Subject-wise)", type=["xlsx", "xls", "csv"], key="p7_cce_restore_file")
+                    if _bk_up is not None and st.button("♻️ CCE Marks वापस लाओ (Restore)", key="p7_cce_restore_btn", use_container_width=True):
+                        try:
+                            if str(_bk_up.name).lower().endswith(".csv"):
+                                _bk_in = pd.read_csv(_bk_up, dtype=str)
+                            else:
+                                _bk_in = pd.read_excel(_bk_up, dtype=str)
+                            _bk_a, _bk_u, _bk_s = cce_marks_restore(_bk_in)
+                            st.success(f"✅ Restore हो गया — नए: {_bk_a}, Update: {_bk_u}, छोड़े गए (खाली/अधूरी rows): {_bk_s}")
+                        except Exception as _bk_err:
+                            st.error(f"❌ Restore नहीं हुआ: {_bk_err}")
                     
                 # 🆕 Format 4: Paper Line — chune hue Column ke hisab se scroll list (Major - I, II, III / Minor - I, II ...)
                 if p7_is_sig_format:
