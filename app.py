@@ -43,7 +43,7 @@ _P7_PDF_SNIPPET = r"""
         });
       });
     } catch (e) {}
-    return out + '\n.p7pdfbar, .bar { display: none !important; }\n';
+    return out + '\n.p7pdfbar, .bar { display: none !important; }\nhtml, body, #sw { height: auto !important; max-height: none !important; overflow: visible !important; }\n';
   }
   window.p7MakePdf = function () {
     setBtn('⏳ PDF ban rahi hai...');
@@ -55,6 +55,11 @@ _P7_PDF_SNIPPET = r"""
         return e.offsetParent !== null && !(e.parentElement && e.parentElement.closest(PAGE_SEL));
       });
       var old = pages.map(function (e) { return e.style.pageBreakAfter; });
+      // scroll-box (jaise #sw: height 634px + max-height) hatao taaki SAARE pages capture hon, sirf screen par dikhne wala hissa nahi
+      var tsv = { h: target.style.height, mh: target.style.maxHeight, ov: target.style.overflow, oy: target.style.overflowY };
+      target.style.height = 'auto'; target.style.maxHeight = 'none'; target.style.overflow = 'visible'; target.style.overflowY = 'visible';
+      var fullH = Math.max(target.scrollHeight, target.offsetHeight, 1), fullW = Math.max(target.scrollWidth, 900);
+      var sc = Math.max(0.7, Math.min(2, Math.sqrt(16000000 / (fullW * fullH))));
       pages.forEach(function (e, i) { e.style.pageBreakAfter = (i < pages.length - 1) ? 'always' : 'auto'; });
       var landscape = /size:\s*A4\s+landscape/i.test(document.documentElement.innerHTML);
       var ex = document.querySelector('.exam');
@@ -62,12 +67,13 @@ _P7_PDF_SNIPPET = r"""
       var opt = {
         margin: 6, filename: nm + '.pdf',
         image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: Math.max(target.scrollWidth, 900) },
+        html2canvas: { scale: sc, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: fullW, windowHeight: fullH },
         jsPDF: { unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
       };
       function done() {
         pages.forEach(function (e, i) { e.style.pageBreakAfter = old[i]; });
+        target.style.height = tsv.h; target.style.maxHeight = tsv.mh; target.style.overflow = tsv.ov; target.style.overflowY = tsv.oy;
         var x = document.getElementById('p7pdfstyle'); if (x) { x.parentNode.removeChild(x); }
         setBtn('📄 PDF');
       }
