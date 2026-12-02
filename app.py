@@ -1987,6 +1987,111 @@ def cce_backup_bytes(session, df=None):
     bio = io.BytesIO(); wb.save(bio)
     return bio.getvalue()
 
+def _cce_rs_val(v):
+    if v is None:
+        return ""
+    if isinstance(v, float):
+        return str(int(v)) if v == int(v) else str(round(v, 2))
+    return " ".join(str(v).split())
+
+def cce_restore_parse(file_bytes, default_session=""):
+    """CCE Mark Backup Excel (har sheet = ek Examination) padhkar list banata hai:
+    [{sheet, exam, session, scope, roster[], updates[], students, warn}] — abhi kuch save nahi karta."""
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(file_bytes), data_only=True)
+    ID_MAP = {"admission application no.": "app", "student name": "name", "father name": "father",
+              "mother name": "mother", "unique id": "uid", "roll no.": "roll"}
+    out = []
+    for ws in wb.worksheets:
+        ex, sess = "", ""
+        for r in range(1, 5):
+            for c in range(1, ws.max_column + 1):
+                v = ws.cell(r, c).value
+                if isinstance(v, str):
+                    vs = v.strip()
+                    if vs.lower().startswith("examination:") and not ex:
+                        ex = " ".join(vs.split(":", 1)[1].split())
+                    elif vs.lower().startswith("session:") and not sess:
+                        sess = vs.split(":", 1)[1].strip()
+        if sess == "-":
+            sess = ""
+        info = {"sheet": ws.title, "exam": ex or ws.title, "session": sess or default_session,
+                "scope": "", "roster": [], "updates": [], "students": 0, "warn": ""}
+        out.append(info)
+        _ms = list(re.finditer(r"(?i)(\d+)\s*(?:st|nd|rd|th)?\s*(sem(?:ester)?|year)", info["exam"]))
+        if not _ms:
+            info["warn"] = "Examination naam me Semester/Year nahi mila"
+            continue
+        _n = int(_ms[-1].group(1))
+        _suf = "th" if 10 <= _n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(_n % 10, "th")
+        info["scope"] = f"{_n}{_suf} " + ("Sem." if _ms[-1].group(2).lower().startswith("sem") else "Year")
+        hdr = None
+        for r in range(1, 15):
+            v = ws.cell(r, 1).value
+            if isinstance(v, str) and v.strip().lower().replace(" ", "") == "s.no.":
+                hdr = r
+                break
+        if hdr is None:
+            info["warn"] = "Header row (S. No.) nahi mili"
+            continue
+        idc, pcols = {}, []
+        for c in range(1, ws.max_column + 1):
+            h = ws.cell(hdr, c).value
+            if h is None or str(h).strip() == "":
+                continue
+            tt = str(h).strip()
+            key = ID_MAP.get(" ".join(tt.lower().split()))
+            if key:
+                idc[key] = c
+            elif tt.lower().replace(" ", "") != "s.no.":
+                lab = tt.split("\n")[0].strip()
+                mp = re.match(r"(?i)^paper\s*-?\s*(\d+)$", lab)
+                pcols.append((c, f"Paper {int(mp.group(1))}" if mp else lab))
+        if "app" not in idc:
+            info["warn"] = "Admission Application No. column nahi mila"
+            continue
+        g = lambda r, k: _cce_rs_val(ws.cell(r, idc[k]).value) if k in idc else ""
+        for r in range(hdr + 2, ws.max_row + 1):
+            app, name = g(r, "app"), g(r, "name")
+            if not app and not name:
+                continue
+            st_row = {"app": app, "name": name, "father": g(r, "father"), "mother": g(r, "mother"),
+                      "uid": g(r, "uid"), "roll": g(r, "roll")}
+            info["roster"].append(st_row)
+            if not app:
+                continue
+            info["students"] += 1
+            for c0, paper in pcols:
+                vals = [_cce_rs_val(ws.cell(r, c0 + j).value) for j in range(4)]
+                if all(v == "" for v in vals[:3]):
+                    continue
+                info["updates"].append({"app": app, "scope": info["scope"], "paper": paper, "exam": info["exam"],
+                                        "name": name, "roll": st_row["roll"], "vals": vals[:3], "total": vals[3],
+                                        "session": info["session"]})
+    return out
+
+def cce_restore_apply(parsed, overwrite=False):
+    """parse ki hui list ko Marks Database me bharta hai (Application No. + Semester + Paper se match).
+    overwrite=False => jahan marks pehle se saved hain wahan nahi badalta, sirf khali jagah bharta hai."""
+    existing = cce_marks_index(cce_marks_load())
+    n_marks = n_skip = n_sheets = 0
+    for p in parsed:
+        if not p["scope"] or not (p["updates"] or p["roster"]):
+            continue
+        ups = []
+        for u in p["updates"]:
+            if not overwrite:
+                old = existing.get(_cce_key(u["app"], u["scope"], u["paper"]))
+                if old and any(x for x in old):
+                    n_skip += 1
+                    continue
+            ups.append(u)
+        cce_marks_save(ups, roster=({"exam": p["exam"], "scope": p["scope"], "rows": p["roster"], "session": p["session"]}
+                                    if p["roster"] else None))
+        n_marks += len(ups)
+        n_sheets += 1
+    return n_sheets, n_marks, n_skip
+
 def cce_backup_write(session, df=None):
     """Backup workbook ko disk par (cce_mark_backups/) safe tareeke se likhta hai."""
     os.makedirs(CCE_BACKUP_DIR, exist_ok=True)
@@ -3853,6 +3958,27 @@ else:
                                                    key="p7_cce_backup_dl", use_container_width=True)
                             except Exception as _bk_e:
                                 st.error(f"Backup Excel बनाने में समस्या: {_bk_e}")
+
+                    with st.expander("♻️ CCE Mark Restore (Backup Excel upload karke marks wapas bharein)", expanded=False):
+                        if role not in ["full_admin", "p7_role"]:
+                            st.info("Restore sirf Admin / P7 role ke liye hai।")
+                        else:
+                            st.caption("ऊपर से download की हुई 'CCE Mark Backup' Excel यहाँ upload करें — हर sheet के marks Application No. + Semester + Paper से अपने-आप सही जगह भर जाएँगे (foil खोलते ही दिखेंगे)।")
+                            _rs_file = st.file_uploader("📤 CCE Mark Backup (.xlsx) upload karein", type=["xlsx"], key="p7_cce_restore_file")
+                            _rs_over = st.checkbox("Pehle se saved marks ko bhi upload wale marks se badal do (nahi chunenge to sirf khali jagah bharegi)", value=False, key="p7_cce_restore_over")
+                            if _rs_file is not None:
+                                try:
+                                    _rs_parsed = cce_restore_parse(_rs_file.getvalue(), str(st.session_state.get("p7_session_pick", "") or "").strip())
+                                    st.dataframe(pd.DataFrame([{
+                                        "Sheet": _p["sheet"], "Examination": _p["exam"], "Session": _p["session"] or "-",
+                                        "Scope": _p["scope"] or "-", "Students": _p["students"],
+                                        "Marks entries": len(_p["updates"]), "Note": _p["warn"]} for _p in _rs_parsed]),
+                                        use_container_width=True, hide_index=True)
+                                    if st.button("♻️ Restore karo (marks bhar do)", type="primary", key="p7_cce_restore_btn"):
+                                        _rs_sh, _rs_mk, _rs_sk = cce_restore_apply(_rs_parsed, _rs_over)
+                                        st.success(f"🎉 {_rs_sh} sheet se {_rs_mk} marks entries restore ho gayi।" + (f" ({_rs_sk} entries chhodi gayi kyunki unke marks pehle se saved the.)" if _rs_sk else ""))
+                                except Exception as _rs_e:
+                                    st.error(f"Restore file padhne me samasya: {_rs_e}")
 
                     with st.expander("📊 Saved CCE Marks Database (Subject-wise)", expanded=False):
                         _db_all = cce_marks_load()
