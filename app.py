@@ -12,6 +12,99 @@ import requests  # 🟢 P10 naam-transliteration (Google Input Tools) ke liye
 import streamlit.components.v1 as components
 
 # ==========================================================
+# 📄 P7 (S7.1 se S7.8) — PDF Download system
+# Har foil ke toolbar me "📄 PDF" button judta hai. Screen par jo foil dikh raha hai (Marks List / Sign. List / Blank List)
+# wahi, Print wale layout me, A4 PDF ban kar download hota hai. (html2pdf.js library browser me cdnjs se aati hai)
+# ==========================================================
+_P7_PDF_SNIPPET = r"""
+<script>
+(function () {
+  if (window.__p7pdf) { return; }
+  window.__p7pdf = true;
+  var PAGE_SEL = '.page, .pg, .wrapper, .a4-page-wrapper';
+  function loadLib(cb) {
+    if (window.html2pdf) { cb(); return; }
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    s.onload = cb;
+    s.onerror = function () { alert('PDF library load nahi hui (internet check karein). Tab tak 🖨️ Print -> Save as PDF use karein.'); setBtn('📄 PDF'); };
+    document.head.appendChild(s);
+  }
+  function setBtn(txt) { var b = document.getElementById('p7PdfBtn'); if (b) { b.textContent = txt; b.disabled = (txt !== '📄 PDF'); } }
+  function printCss() {
+    var out = '';
+    try {
+      Array.prototype.forEach.call(document.styleSheets, function (sh) {
+        var rules; try { rules = sh.cssRules; } catch (e) { return; }
+        Array.prototype.forEach.call(rules || [], function (r) {
+          if (r.type === 4 && r.media && /print/i.test(r.media.mediaText)) {
+            Array.prototype.forEach.call(r.cssRules, function (x) { out += x.cssText + '\n'; });
+          }
+        });
+      });
+    } catch (e) {}
+    return out + '\n.p7pdfbar, .bar { display: none !important; }\n';
+  }
+  window.p7MakePdf = function () {
+    setBtn('⏳ PDF ban rahi hai...');
+    loadLib(function () {
+      try { if (typeof editing !== 'undefined' && editing && typeof setMode === 'function') { setMode(false); } } catch (e) {}
+      var target = document.getElementById('sw') || document.body;
+      var st = document.createElement('style'); st.id = 'p7pdfstyle'; st.textContent = printCss(); document.head.appendChild(st);
+      var pages = Array.prototype.slice.call(target.querySelectorAll(PAGE_SEL)).filter(function (e) {
+        return e.offsetParent !== null && !(e.parentElement && e.parentElement.closest(PAGE_SEL));
+      });
+      var old = pages.map(function (e) { return e.style.pageBreakAfter; });
+      pages.forEach(function (e, i) { e.style.pageBreakAfter = (i < pages.length - 1) ? 'always' : 'auto'; });
+      var landscape = /size:\s*A4\s+landscape/i.test(document.documentElement.innerHTML);
+      var ex = document.querySelector('.exam');
+      var nm = ((ex ? ex.textContent : '') || document.title || 'CCE Foil').replace(/^\s*Examination\s*:?\s*/i, '').replace(/[^A-Za-z0-9 ._()-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'CCE Foil';
+      var opt = {
+        margin: 6, filename: nm + '.pdf',
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: Math.max(target.scrollWidth, 900) },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: landscape ? 'landscape' : 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' }
+      };
+      function done() {
+        pages.forEach(function (e, i) { e.style.pageBreakAfter = old[i]; });
+        var x = document.getElementById('p7pdfstyle'); if (x) { x.parentNode.removeChild(x); }
+        setBtn('📄 PDF');
+      }
+      try {
+        window.html2pdf().set(opt).from(target).save().then(done, function () { done(); alert('PDF nahi ban payi. 🖨️ Print -> Save as PDF use karein.'); });
+      } catch (e) { done(); alert('PDF nahi ban payi. 🖨️ Print -> Save as PDF use karein.'); }
+    });
+  };
+  function addBtn() {
+    if (document.getElementById('p7PdfBtn')) { return; }
+    var b = document.createElement('button');
+    b.id = 'p7PdfBtn'; b.type = 'button'; b.textContent = '📄 PDF';
+    b.addEventListener('click', function () { window.p7MakePdf(); });
+    var bar = document.querySelector('.bar');
+    if (bar) { bar.appendChild(b); }
+    else {
+      var d = document.createElement('div');
+      d.className = 'p7pdfbar';
+      d.style.cssText = 'position:sticky;top:0;z-index:50;background:#fff;padding:4px 8px;text-align:right;width:100%;box-sizing:border-box;';
+      d.appendChild(b);
+      document.body.insertBefore(d, document.body.firstChild);
+    }
+  }
+  addBtn();
+})();
+</script>
+"""
+
+def _p7_pdf_inject(html_doc):
+    """Kisi bhi foil ke HTML me '📄 PDF' button + script jodta hai (</body> se pehle)."""
+    _s = str(html_doc)
+    if "p7PdfBtn" in _s:
+        return _s
+    _i = _s.lower().rfind("</body>")
+    return (_s[:_i] + _P7_PDF_SNIPPET + _s[_i:]) if _i >= 0 else (_s + _P7_PDF_SNIPPET)
+
+# ==========================================================
 # 🧩 P7 FORMAT 5: foil ke andar se Master Database me Save karne ke liye chhota two-way component
 # (alag file ki zaroorat nahi: index.html app chalte waqt khud ban jaati hai)
 # ==========================================================
@@ -379,11 +472,11 @@ def _p7_get_foil_component_f7():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_f7_v2")
+            _d = os.path.join(_root, "_p7_foil_component_f7_v3")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
-                _fh.write(_F7_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component_f7_v2", path=_d)
+                _fh.write(_p7_pdf_inject(_F7_SHELL_HTML))
+            return components.declare_component("p7_foil_marks_component_f7_v3", path=_d)
         except Exception:
             continue
     return None
@@ -804,11 +897,11 @@ def _p7_get_foil_component_uef():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_uef_v2")
+            _d = os.path.join(_root, "_p7_foil_component_uef_v3")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
-                _fh.write(_UEF_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component_uef_v2", path=_d)
+                _fh.write(_p7_pdf_inject(_UEF_SHELL_HTML))
+            return components.declare_component("p7_foil_marks_component_uef_v3", path=_d)
         except Exception:
             continue
     return None
@@ -875,11 +968,11 @@ def _p7_get_foil_component():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_v2")
+            _d = os.path.join(_root, "_p7_foil_component_v3")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
-                _fh.write(_F5_SHELL_HTML)
-            return components.declare_component("p7_foil_marks_component_v2", path=_d)
+                _fh.write(_p7_pdf_inject(_F5_SHELL_HTML))
+            return components.declare_component("p7_foil_marks_component_v3", path=_d)
         except Exception:
             continue
     return None
@@ -2116,6 +2209,41 @@ def cce_restore_apply(parsed, overwrite=False):
         n_marks += len(ups)
         n_sheets += 1
     return n_sheets, n_marks, n_skip
+
+def cce_backup_files():
+    """cce_mark_backups/ folder me padi backup Excel files ki list [(session, path)]."""
+    out = []
+    try:
+        for _fn in sorted(os.listdir(CCE_BACKUP_DIR)):
+            _m = re.match(r"^CCE Mark Backup - (.*)\.xlsx$", _fn)
+            if _m:
+                out.append((_m.group(1), os.path.join(CCE_BACKUP_DIR, _fn)))
+    except Exception:
+        pass
+    return out
+
+def cce_backup_delete(session, with_marks=False):
+    """Ek Session ki backup Excel file delete karta hai. with_marks=True ho to us Session ke saved marks
+    (Marks Database) aur student-list (roster) bhi hata deta hai. Return: (file_deleted, marks_rows_deleted)."""
+    _file_del, _rows_del = False, 0
+    _p = cce_backup_path(session)
+    if os.path.exists(_p):
+        os.remove(_p)
+        _file_del = True
+    if with_marks:
+        _sess = str(session or "").strip()
+        _df = cce_marks_load()
+        _keep = _df[_df["Session"].astype(str).str.strip() != _sess]
+        _rows_del = len(_df) - len(_keep)
+        _tmp = CCE_MARKS_FILE + ".tmp"
+        _keep.fillna("").astype(str).to_csv(_tmp, index=False)
+        os.replace(_tmp, CCE_MARKS_FILE)
+        _ro = _cce_roster_load()
+        _ro = _ro[_ro["Session"].astype(str).str.strip() != _sess]
+        _tmp2 = CCE_ROSTER_FILE + ".tmp"
+        _ro.astype(str).to_csv(_tmp2, index=False)
+        os.replace(_tmp2, CCE_ROSTER_FILE)
+    return _file_del, _rows_del
 
 def cce_backup_write(session, df=None):
     """Backup workbook ko disk par (cce_mark_backups/) safe tareeke se likhta hai."""
@@ -4005,6 +4133,35 @@ else:
                                 except Exception as _rs_e:
                                     st.error(f"Restore file padhne me samasya: {_rs_e}")
 
+                    with st.expander("🗑️ CCE Mark Backup Delete", expanded=False):
+                        if role not in ["full_admin", "p7_role"]:
+                            st.info("Delete sirf Admin / P7 role ke liye hai।")
+                        else:
+                            _dl_files = dict(cce_backup_files())
+                            _dl_all = sorted(set(list(_dl_files.keys()) + cce_backup_sessions(cce_marks_load())), reverse=True)
+                            if not _dl_all:
+                                st.info("Delete karne ke liye koi Backup / Session nahi mila।")
+                            else:
+                                _dl_pick = st.selectbox("🗓️ Session:", _dl_all, key="p7_cce_backup_del_session",
+                                                        format_func=lambda s: s or "(Session दर्ज नहीं — पुराने marks)")
+                                _dl_mode = st.radio("Kya delete karna hai?", [
+                                    "Sirf Backup Excel file (marks Database safe rahenge)",
+                                    "Backup file + is Session ke saare saved marks (Database se bhi hata do)"],
+                                    key="p7_cce_backup_del_mode")
+                                _dl_marks = _dl_mode.startswith("Backup file +")
+                                if _dl_marks:
+                                    st.warning("⚠️ Is Session ke saare saved CCE marks aur student list Database se hamesha ke liye hat jaayenge। Pehle ऊपर 'CCE Mark Backup' se Excel download kar lein।")
+                                    _dl_ok = st.text_input("Confirm ke liye DELETE likhein:", key="p7_cce_backup_del_confirm").strip() == "DELETE"
+                                else:
+                                    st.caption("Backup file ab bhi dobara ban jaayegi jab agli baar marks Save honge।")
+                                    _dl_ok = st.checkbox("Haan, is Session ki Backup file delete karo", key="p7_cce_backup_del_ok")
+                                if st.button("🗑️ Delete karo", type="primary", disabled=not _dl_ok, key="p7_cce_backup_del_btn"):
+                                    try:
+                                        _fd, _rd = cce_backup_delete(_dl_pick, _dl_marks)
+                                        st.success(("✅ Backup file delete ho gayi। " if _fd else "ℹ️ Backup file pehle se nahi thi। ") + (f"🗑️ {_rd} marks rows Database se hata di गईं।" if _dl_marks else ""))
+                                    except Exception as _dl_e:
+                                        st.error(f"Delete me samasya: {_dl_e}")
+
                     with st.expander("📊 Saved CCE Marks Database (Subject-wise)", expanded=False):
                         _db_all = cce_marks_load()
                         if _db_all.empty:
@@ -4579,7 +4736,7 @@ else:
                             safe_html_string = clean_foil_template.replace("\\", "\\\\").replace("`", "'").replace("\n", " ").replace("\r", "")
                             
                             # स्क्रीन प्रीव्यू के लिए स्वतंत्र आईफ्रेम (स्वच्छ सैंडबॉक्स व्यू)
-                            st.components.v1.html(clean_foil_template, height=800, scrolling=True)
+                            st.components.v1.html(_p7_pdf_inject(clean_foil_template), height=800, scrolling=True)
                             
                             st.markdown("<div style='margin-top: 15px;'></div>", unsafe_allow_html=True)
                             
@@ -4978,7 +5135,7 @@ else:
                             </body>
                             </html>
                             """
-                            st.components.v1.html(mark_entry_html, height=650, scrolling=True)
+                            st.components.v1.html(_p7_pdf_inject(mark_entry_html), height=650, scrolling=True)
 
                         # --- फ़ॉर्मेट 3: MULTI-PAPER ASSESSMENT LIST (Display Fixed विथ Iframe) ---
                         elif foil_format_type == "CCE List (Internal Evaluation - Multi Paper)":
@@ -5052,7 +5209,7 @@ else:
                             </body>
                             </html>
                             """
-                            st.components.v1.html(multi_paper_html, height=650, scrolling=True)
+                            st.components.v1.html(_p7_pdf_inject(multi_paper_html), height=650, scrolling=True)
 
                         # --- फ़ॉर्मेट 4: CCE LIST - SIGNATURE FORMAT (CCE-1..CCE-4 + TOTAL) ---
                         elif foil_format_type == "CCE List - Signature Format (CCE-1 to CCE-4 + Total)":
@@ -5275,7 +5432,7 @@ else:
                             </body>
                             </html>
                             """
-                            st.components.v1.html(sig_full_html, height=650, scrolling=True)                
+                            st.components.v1.html(_p7_pdf_inject(sig_full_html), height=650, scrolling=True)                
 
                         # --- फ़ॉर्मेट 5: CCE FOIL - CODE NO. FORMAT (CCE-I, CCE-II, CCE-III + Total + In Words) ---
                         elif foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)":
@@ -5681,7 +5838,7 @@ body.signmode #marksSet { display:none; }
                               {_f6_pages}
                             </body></html>
                             """
-                            st.components.v1.html(_f6_html, height=650, scrolling=True)
+                            st.components.v1.html(_p7_pdf_inject(_f6_html), height=650, scrolling=True)
 
                         # --- फ़ॉर्मेट 7: CCE LIST — har Paper (Paper-1..Paper-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
                         elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)":
