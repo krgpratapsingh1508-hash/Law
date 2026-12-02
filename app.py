@@ -1836,13 +1836,32 @@ def cce_backup_bytes(session, df=None):
     df = cce_marks_load() if df is None else df
     sess = str(session or "").strip()
     d = df[df["Session"].astype(str).str.strip() == sess].copy()
-    d["_ex"] = [(" ".join(str(e).split()) or str(s).strip()) for e, s in zip(d["Examination"], d["Semester/Year"])]
     ro = _cce_roster_load()
     ro = ro[ro["Session"].astype(str).str.strip() == sess].copy()
-    _all = list(zip(d["_ex"], d["Semester/Year"], d["Application Number"])) + list(zip(ro["Examination"], ro["Scope"], ro["Application Number"]))
-    _fx = _cce_fix_exams(_all)
-    d["_ex"] = _fx[:len(d)]
-    ro["Examination"] = _fx[len(d):]
+    # 🆕 Examination naam foil jaisa hi: agar marks-row me naam khali ho ya sirf "1st Sem." jaisa Scope ho,
+    # to usi student (Application No. + Scope) ka foil wala Examination naam roster se uthao; na mile to
+    # foil jaisa "1st Semester" banao (foil me 'Sem.' => 'Semester' hi dikhta hai).
+    _rx_app, _rx_scope = {}, {}
+    for _rr in ro.to_dict(orient="records"):
+        _en = " ".join(str(_rr.get("Examination", "")).split())
+        _sc = str(_rr.get("Scope", "")).strip().upper()
+        if not _en or _en.upper() == _sc:
+            continue
+        _rx_app[(str(_rr.get("Application Number", "")).strip(), _sc)] = _en
+        _rx_scope.setdefault(_sc, set()).add(_en)
+    def _ex_resolve(e, s, a):
+        e = " ".join(str(e).split()); s = str(s).strip(); su = s.upper()
+        if e and e.upper() != su:
+            return e
+        hit = _rx_app.get((str(a).strip(), su))
+        if hit:
+            return hit
+        if len(_rx_scope.get(su, ())) == 1:
+            return next(iter(_rx_scope[su]))
+        return cce_exam_name("", s or e) or e or s
+    d["_ex"] = [_ex_resolve(e, s, a) for e, s, a in zip(d["Examination"], d["Semester/Year"], d["Application Number"])]
+    # Examination ka naam bilkul wahi jo entry ke waqt foil me dikha tha (koi badlav nahi)
+    ro["Examination"] = [_ex_resolve(e, s, a) for e, s, a in zip(ro["Examination"], ro["Scope"], ro["Application Number"])]
     exams = sorted(set(d["_ex"].tolist()) | set(ro["Examination"].tolist()), key=_cce_nat_key) or ["No Data"]
     wb = Workbook(); wb.remove(wb.active)
     thin = Side(style="thin", color="000000"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -5343,13 +5362,13 @@ body.signmode #marksSet { display:none; }
                                                             continue
                                                         _upd.append({
                                                             "app": _f5_apps[_i], "scope": _f5_scope_key, "paper": _f5_paper,
-                                                            "exam": cce_exam_name(selected_subject, chosen_option, records_list),
+                                                            "exam": _f5_exam,
                                                             "name": _f5_nan(records_list[_i].get("Student Name", "")),
                                                             "roll": _f5_nan(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _vals, "total": _f5_calc_total(_vals),
                                                         })
                                                         _saved_n += 1
-                                                    cce_marks_save(_upd, roster={"exam": cce_exam_name(selected_subject, chosen_option, records_list), "scope": _f5_scope_key, "rows": cce_roster_from_records(records_list)})
+                                                    cce_marks_save(_upd, roster={"exam": _f5_exam, "scope": _f5_scope_key, "rows": cce_roster_from_records(records_list)})
                                                     _msg = f"🎉 '{_f5_paper}' ({_f5_scope_key}) के {_saved_n} छात्रों के CCE-I/II/III marks इस Subject के नाम से Marks Database में सेव हो गए (दूसरे Subjects के marks सुरक्षित हैं)।"
                                                     if _nomatch:
                                                         _msg += f" ({_nomatch} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
@@ -5753,12 +5772,12 @@ body.blankmode #marksSet { display:none; }
                                                         _v3 = _row[_k * 3:_k * 3 + 3]
                                                         _upd7.append({
                                                             "app": _f7_apps[_i], "scope": _f7_scope_key, "paper": _pn,
-                                                            "exam": cce_exam_name(selected_subject, chosen_option, records_list),
+                                                            "exam": f"{_f7_filter_txt} {_f7_scope}".strip(),
                                                             "name": _f7_clean(records_list[_i].get("Student Name", "")),
                                                             "roll": _f7_clean(records_list[_i].get("_orig_roll", "")),
                                                             "vals": _v3, "total": _f7_total(_v3),
                                                         })
-                                                cce_marks_save(_upd7, roster={"exam": cce_exam_name(selected_subject, chosen_option, records_list), "scope": _f7_scope_key, "rows": cce_roster_from_records(records_list)})
+                                                cce_marks_save(_upd7, roster={"exam": f"{_f7_filter_txt} {_f7_scope}".strip(), "scope": _f7_scope_key, "rows": cce_roster_from_records(records_list)})
                                                 _msg7 = f"🎉 '{_f7_scope_key}' के {_stu7} छात्रों के Paper-1 से Paper-{_f7_n} तक के CCE-1/2/3 marks Marks Database में सेव हो गए।"
                                                 if _nomatch7:
                                                     _msg7 += f" ({_nomatch7} रिकॉर्ड्स का Application Number खाली था, वे छोड़ दिए गए।)"
