@@ -1871,7 +1871,16 @@ def cce_backup_bytes(session, df=None):
         except Exception:
             return v
     for ex in exams:
-        nm = re.sub(r'[\\/*?:\[\]]', "-", ex)[:31] or "Sheet"
+        nm = re.sub(r'[\\/*?:\[\]]', "-", ex).strip() or "Sheet"
+        # Excel sheet naam max 31 akshar: lamba ho to pehle "Semester"->"Sem." phir Subject ka hissa chhota (Semester/Year wala ant bacha rehta hai)
+        if len(nm) > 31:
+            nm = re.sub(r"(?i)\bSemester\b", "Sem.", nm)
+        if len(nm) > 31:
+            _mm = re.search(r"(?i)\s*(\d+\s*(?:st|nd|rd|th)\s*(?:sem\.?|semester|year))\s*$", nm)
+            if _mm:
+                _tail = " " + _mm.group(1).strip()
+                nm = nm[:max(1, 31 - len(_tail))].rstrip() + _tail
+            nm = nm[:31]
         base, n = nm, 2
         while nm.lower() in used:
             nm = f"{base[:28]}-{n}"; n += 1
