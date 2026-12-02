@@ -1857,8 +1857,11 @@ def cce_backup_bytes(session, df=None):
             return next(iter(_rx_scope[su]))
         return cce_exam_name("", s or e) or e or s
     d["_ex"] = [_ex_resolve(e, s, a) for e, s, a in zip(d["Examination"], d["Semester/Year"], d["Application Number"])]
+    # Naam me Subject na ho (sirf "1st Semester") to Master Database se uska Subject/Degree jodo (jab us semester ke sab students ka ek hi ho)
+    d["_ex"] = _cce_fix_exams(list(zip(d["_ex"], d["Semester/Year"], d["Application Number"]))) if len(d) else []
     # Examination ka naam bilkul wahi jo entry ke waqt foil me dikha tha (koi badlav nahi)
     ro["Examination"] = [_ex_resolve(e, s, a) for e, s, a in zip(ro["Examination"], ro["Scope"], ro["Application Number"])]
+    ro["Examination"] = _cce_fix_exams(list(zip(ro["Examination"], ro["Scope"], ro["Application Number"]))) if len(ro) else []
     exams = sorted(set(d["_ex"].tolist()) | set(ro["Examination"].tolist()), key=_cce_nat_key) or ["No Data"]
     wb = Workbook(); wb.remove(wb.active)
     thin = Side(style="thin", color="000000"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
