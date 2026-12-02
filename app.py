@@ -42,6 +42,8 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
   var signBtn = document.getElementById('signBtn'), saveBtn = document.getElementById('saveBtn');
   var statusLbl = document.getElementById('statusLbl');
 
+  function normMark(t) { t = (t || '').trim(); if (/^a(b)?$/i.test(t)) { return 'AB'; } if (/^[0-9]+([.][0-9]+)?$/.test(t)) { var r = Math.floor(parseFloat(t) + 0.5); return (r < 10 ? '0' : '') + r; } return t; }
+  function normCell(td) { var o = td.textContent || ''; var n = normMark(o); if (n !== o) { td.textContent = n; } return n; }
   function post(type, data) {
     var m = {isStreamlitMessage: true, type: type};
     for (var k in data) { m[k] = data[k]; }
@@ -111,6 +113,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
   function setMode(on) {
     editing = on;
     cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    if (!on) { cells.forEach(function(td) { normCell(td); }); cells.forEach(function(td) { calcRow(td.parentElement); }); }
     document.body.classList.toggle('entry', on);
     btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
     lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
@@ -125,7 +128,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     if (editing) { setMode(false); }
     var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
     var marks = rows.map(function(tr) {
-      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return (c.textContent || '').trim(); });
+      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return normCell(c); });
     });
     statusLbl.textContent = '⏳ Saving...';
     post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
@@ -145,6 +148,7 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
         }
       });
       td.addEventListener('input', function() { calcRow(td.parentElement); });
+      td.addEventListener('blur', function() { normCell(td); calcRow(td.parentElement); });
     });
     document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);   // Database se aaye marks ka Total/green/In Words
     editing = false;
@@ -204,6 +208,8 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
   var lastFillNonce = null;
 
+  function normMark(t) { t = (t || '').trim(); if (/^a(b)?$/i.test(t)) { return 'AB'; } if (/^[0-9]+([.][0-9]+)?$/.test(t)) { var r = Math.floor(parseFloat(t) + 0.5); return (r < 10 ? '0' : '') + r; } return t; }
+  function normCell(td) { var o = td.textContent || ''; var n = normMark(o); if (n !== o) { td.textContent = n; } return n; }
   function post(type, data) {
     var m = {isStreamlitMessage: true, type: type};
     for (var k in data) { m[k] = data[k]; }
@@ -293,6 +299,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   function setMode(on) {
     editing = on;
     cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    if (!on) { cells.forEach(function(td) { normCell(td); }); cells.forEach(function(td) { calcRow(td.parentElement); }); }
     document.body.classList.toggle('entry', on);
     btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
     lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
@@ -307,7 +314,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     if (editing) { setMode(false); }
     var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
     var marks = rows.map(function(tr) {
-      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return (c.textContent || '').trim(); });
+      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return normCell(c); });
     });
     statusLbl.textContent = '⏳ Saving...';
     post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
@@ -328,6 +335,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
         }
       });
       td.addEventListener('input', function() { calcRow(td.parentElement); });
+      td.addEventListener('blur', function() { normCell(td); calcRow(td.parentElement); });
     });
     document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);
     editing = false;
@@ -604,6 +612,8 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
   var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
   var lastFillNonce = null;
 
+  function normMark(t) { t = (t || '').trim(); if (/^a(b)?$/i.test(t)) { return 'AB'; } if (/^[0-9]+([.][0-9]+)?$/.test(t)) { var r = Math.floor(parseFloat(t) + 0.5); return (r < 10 ? '0' : '') + r; } return t; }
+  function normCell(td) { var o = td.textContent || ''; var n = normMark(o); if (n !== o) { td.textContent = n; } return n; }
   function post(type, data) {
     var m = {isStreamlitMessage: true, type: type};
     for (var k in data) { m[k] = data[k]; }
@@ -696,7 +706,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     cells.forEach(function(td) {
       var i = parseInt(td.getAttribute('data-i'), 10);
       var v = (fl.marks[i] === null || fl.marks[i] === undefined) ? '' : String(fl.marks[i]).trim();
-      if (v !== '') { td.textContent = v; n++; }
+      if (v !== '') { td.textContent = normMark(v); n++; }
     });
     recalc();
     setMode(true);   // check/sudhaar karke Save kar sakein
@@ -714,6 +724,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
   function setMode(on) {
     editing = on;
     cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    if (!on) { cells.forEach(function(td) { normCell(td); }); recalc(); }
     document.body.classList.toggle('entry', on);
     btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
     lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
@@ -729,7 +740,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     var n = (A && A.total) ? A.total : cells.length;
     var marks = [];
     for (var k = 0; k < n; k++) { marks.push(''); }
-    cells.forEach(function(td) { marks[parseInt(td.getAttribute('data-i'), 10)] = (td.textContent || '').trim(); });
+    cells.forEach(function(td) { marks[parseInt(td.getAttribute('data-i'), 10)] = normCell(td); });
     statusLbl.textContent = '⏳ Saving...';
     post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
   });
@@ -748,6 +759,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
         }
       });
       td.addEventListener('input', recalc);
+      td.addEventListener('blur', function() { normCell(td); recalc(); });
     });
     editing = false;
     document.body.classList.remove('entry');
@@ -1616,6 +1628,18 @@ CCE_MARKS_FILE = "cce_marks_database.csv"
 CCE_MARKS_COLS = ["Application Number", "Student Name", "Roll No.", "Semester/Year",
                   "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Updated At", "Session", "Examination"]
 
+def _cce_mark_fmt(v):
+    """CCE marks (In Figure): 'A'/'ab' => 'AB'; decimal => round half-up (7.5=>08, 9.5=>10, 10.5=>11); ek digit => do digit (9=>09)."""
+    v = " ".join(str(v).split())
+    if v.lower() in ("nan", "none"):
+        return ""
+    if re.fullmatch(r"(?i)a(b)?", v):
+        return "AB"
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", v):
+        from decimal import Decimal, ROUND_HALF_UP
+        return f"{int(Decimal(v).quantize(Decimal(1), rounding=ROUND_HALF_UP)):02d}"
+    return v
+
 def _cce_norm_paper(p):
     return " ".join(str(p).split()).upper()
 
@@ -2063,6 +2087,7 @@ def cce_restore_parse(file_bytes, default_session=""):
             info["students"] += 1
             for c0, paper in pcols:
                 vals = [_cce_rs_val(ws.cell(r, c0 + j).value) for j in range(4)]
+                vals[:3] = [_cce_mark_fmt(x) for x in vals[:3]]
                 if all(v == "" for v in vals[:3]):
                     continue
                 info["updates"].append({"app": app, "scope": info["scope"], "paper": paper, "exam": info["exam"],
@@ -4597,7 +4622,7 @@ else:
                             UEF_ROWS = 35      # ✏️ ek block me rows (F1 jaisa)
                             UEF_TOPN = 2       # ✏️ 3 CCE me se sabse zyada kitne jodkar Total banta hai (F5/F6/F7 jaisa)
                             _u_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
-                            _u_norm = lambda v: "AB" if _u_clean(v).upper() == "AB" else _u_clean(v)
+                            _u_norm = lambda v: _cce_mark_fmt(v)
 
                             def _u_valid(v):
                                 if v in ("", "AB"):
@@ -5208,9 +5233,12 @@ else:
                                   lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
                                 }}
                                 signBtn.addEventListener('click', function() {{ setSign(!signing); }});
+                                  function normMark(t) {{ t = (t || '').trim(); if (/^a(b)?$/i.test(t)) {{ return 'AB'; }} if (/^[0-9]+([.][0-9]+)?$/.test(t)) {{ var r = Math.floor(parseFloat(t) + 0.5); return (r < 10 ? '0' : '') + r; }} return t; }}
+                                  function normCell(td) {{ var o = td.textContent || ''; var n = normMark(o); if (n !== o) {{ td.textContent = n; }} return n; }}
                                 function setMode(on) {{
                                   editing = on;
                                   cells.forEach(function(td) {{ td.contentEditable = on ? 'true' : 'false'; }});
+                                  if (!on) {{ cells.forEach(function(td) {{ normCell(td); }}); cells.forEach(function(td) {{ calcTotal(td.parentElement); }}); }}
                                   document.body.classList.toggle('entry', on);
                                   btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
                                   lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
@@ -5226,6 +5254,7 @@ else:
                                     }}
                                   }});
                                   td.addEventListener('input', function() {{ calcTotal(td.parentElement); }});
+                                  td.addEventListener('blur', function() {{ normCell(td); calcTotal(td.parentElement); }});
                                 }});
                                 // TOTAL = CCE-1..CCE-4 me se sabse zyada 3 marks ka jod (khud nikalta hai)
                                 function calcTotal(tr) {{
@@ -5298,8 +5327,7 @@ else:
                                 _f5_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
 
                                 def _f5_norm(v):
-                                    v = _f5_clean(v)
-                                    return "AB" if v.upper() == "AB" else v
+                                    return _cce_mark_fmt(v)
 
                                 def _f5_valid(v):
                                     if v in ("", "AB"):
@@ -5339,7 +5367,7 @@ else:
                                 for _r in records_list:
                                     _app = _f5_clean(_r.get("Admission Application Number", ""))
                                     _f5_vals.append(
-                                        list(_f5_store_idx.get(_cce_key(_app, _f5_scope_key, _f5_paper), ["", "", ""])) if (_app and _f5_paper) else ["", "", ""]
+                                        [_f5_norm(_x) for _x in _f5_store_idx.get(_cce_key(_app, _f5_scope_key, _f5_paper), ["", "", ""])] if (_app and _f5_paper) else ["", "", ""]
                                     )
                                     _f5_apps.append(_app)
                                 _f5_can_edit = role in ["full_admin", "p7_role"]
@@ -5677,7 +5705,7 @@ body.signmode #marksSet { display:none; }
                             _f7_filter_txt = "" if selected_subject == "All Subjects" else str(selected_subject).strip()
                             _f7_exam = _html_f7.escape(f"{_f7_filter_txt} {_f7_scope}".strip())
                             _f7_clean = lambda v: "" if str(v).strip().lower() in ("nan", "none") else str(v).strip()
-                            _f7_norm = lambda v: "AB" if _f7_clean(v).upper() == "AB" else _f7_clean(v)
+                            _f7_norm = lambda v: _cce_mark_fmt(v)
 
                             def _f7_valid(v):
                                 if v in ("", "AB"):
