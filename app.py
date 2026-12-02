@@ -1736,13 +1736,10 @@ def cce_exam_name(subject, option, records=None):
         _sc = f"{_n}{_suf} {'Semester' if _m.group(2).lower() == 'sem' else 'Year'}"
     else:
         _sc = _o
+    if _o in ("All Years", "All Year"):
+        _sc = ""
+    # Examination = P7 ke "Select Subject Filter" + "Select Semester / Year Scope" me jo chuna wahi (koi andaza nahi)
     _sub = "" if str(subject).strip() in ("", "All Subjects") else str(subject).strip()
-    if not _sub and records:
-        for _col in ("Subject", "Branch"):
-            _vals = {str(_r.get(_col, "")).strip() for _r in records}
-            _vals = {v for v in _vals if v and v.lower() not in ("nan", "none")}
-            if len(_vals) == 1:
-                _sub = _vals.pop(); break
     return f"{_sub} {_sc}".strip()
 
 def cce_roster_from_records(records_list):
