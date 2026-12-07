@@ -2458,14 +2458,14 @@ table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100
 th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
 td{height:35px;line-height:20px}
 td.n{text-align:right;color:#31333f}
-thead th{position:sticky;background:#f7f8fb;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#6b7080;cursor:pointer;user-select:none}
+thead th{position:sticky;background:#E8F0EC;z-index:2}
+thead tr.h th{top:0;height:36px;font-weight:400;color:#12352E;font-weight:600;cursor:pointer;user-select:none}
 thead tr.h th:hover{background:#eef0f6}
 thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
 thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
-thead tr.f input:focus{border-color:#ff4b4b;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#ff4b4b}
-tbody tr:hover td{background:#f7f9fc}
+thead tr.f input:focus{border-color:#1B4D42;background:#fff}
+.ar{font-style:normal;font-size:10px;color:#1B4D42}
+tbody tr:hover td{background:#F2F6F3}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -2642,6 +2642,8 @@ def save_p1_dropdown_schemas():
 b_color = st.session_state.pre_login_config.get("notice_board_border_color", "#FF5733")
 bg_color = st.session_state.pre_login_config.get("notice_board_bg_color", "#f9f9f9")
 
+st.markdown("""<style>@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Public+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@600;700&display=swap');</style>""", unsafe_allow_html=True)
+
 st.markdown(f"""
     <style>
     /* 📋 स्क्रीन पर इस कंटेनर को पूरी तरह गायब रखें (ताकि नीचे कोई लिस्ट न दिखे) */
@@ -2706,324 +2708,193 @@ st.markdown(f"""
     .notice-title {{ font-weight: bold; color: #333; margin-bottom: 8px; font-size: 18px; }}
 
     /* ============================================================
-       🎨 UNIFIED INSTITUTIONAL THEME — Navy + Gold
-       Yeh poore app (P1 se P15 tak, login screen samet) par apne aap
-       lagu hota hai kyunki yeh sabhi Streamlit ke standard widgets
-       (headers, buttons, tables, alerts, inputs) ko target karta hai.
-       ============================================================ */
-    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
-
-    :root {{
-        --pg-navy: #0F2A4A;
-        --pg-navy-light: #1D4A7A;
-        --pg-gold: #C9973F;
-        --pg-gold-dark: #A97A25;
-        --pg-bg: #F5F7FA;
-        --pg-surface: #FFFFFF;
-        --pg-border: #DCE3EC;
-        --pg-text: #1B2430;
-    }}
-
-    [data-testid="stAppViewContainer"], .main, body {{
-        background: var(--pg-bg) !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
-        color: var(--pg-text) !important;
-    }}
-    [data-testid="stHeader"] {{ background: transparent !important; }}
-    .block-container {{ padding-top: 2rem !important; }}
-
-    /* --- हेडलाइन्स (h1-h4) — Poppins + Navy, हर सेक्शन-हेड के नीचे गोल्ड अंडरलाइन --- */
-    h1, h2, h3, h4 {{
-        font-family: 'Poppins', 'Inter', sans-serif !important;
-        color: var(--pg-navy) !important;
-        font-weight: 600 !important;
-    }}
-    .stMarkdown h1, .stMarkdown h2, div[data-testid="stHeadingWithActionElements"] h1,
-    div[data-testid="stHeadingWithActionElements"] h2 {{
-        display: inline-block;
-        padding-bottom: 6px;
-        border-bottom: 3px solid var(--pg-gold);
-        margin-bottom: 16px !important;
-    }}
-
-    /* --- बटन्स (सभी पैनल्स के Save/Verify/Delete/Update आदि बटन) --- */
-    .stButton > button, .stDownloadButton > button {{
-        border-radius: 8px !important;
-        font-weight: 600 !important;
-        padding: 0.55rem 1.2rem !important;
-        transition: transform 0.12s ease, box-shadow 0.12s ease !important;
-    }}
-    .stButton > button[kind="primary"] {{
-        background: linear-gradient(135deg, var(--pg-navy) 0%, var(--pg-navy-light) 100%) !important;
-        border: none !important; color: #fff !important;
-    }}
-    .stButton > button[kind="primary"]:hover {{
-        box-shadow: 0 4px 14px rgba(15,42,74,0.30) !important; transform: translateY(-1px);
-    }}
-    .stButton > button[kind="secondary"] {{
-        background: var(--pg-surface) !important; color: var(--pg-navy) !important;
-        border: 1.5px solid var(--pg-navy) !important;
-    }}
-    .stButton > button[kind="secondary"]:hover {{ background: #EEF2F8 !important; }}
-    /* Download/Share बटन्स — Gold accent ताकि 'share' actions बाकी बटन्स से अलग दिखें */
-    .stDownloadButton > button {{
-        background: linear-gradient(135deg, var(--pg-gold-dark) 0%, var(--pg-gold) 100%) !important;
-        color: #fff !important; border: none !important;
-    }}
-    .stDownloadButton > button:hover {{
-        box-shadow: 0 4px 14px rgba(201,151,63,0.38) !important; transform: translateY(-1px);
-    }}
-
-    /* --- लिस्ट/शीट (st.dataframe और st.data_editor) --- */
-    div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] {{
-        border: 1px solid var(--pg-border) !important;
-        border-radius: 10px !important;
-        overflow: hidden !important;
-        box-shadow: 0 1px 4px rgba(15,42,74,0.07) !important;
-    }}
-    div[data-testid="stDataFrame"] [role="columnheader"],
-    div[data-testid="stDataEditor"] [role="columnheader"] {{
-        background: var(--pg-navy) !important; color: #fff !important; font-weight: 600 !important;
-    }}
-
-    /* --- अलर्ट बॉक्स (success/info/warning/error) --- */
-    div[data-testid="stAlert"] {{ border-radius: 8px !important; border-left-width: 5px !important; }}
-
-    /* --- इनपुट फ़ील्ड्स --- */
-    .stTextInput input, .stNumberInput input, .stTextArea textarea,
-    .stSelectbox div[data-baseweb="select"] > div {{
-        border-radius: 6px !important; border-color: var(--pg-border) !important;
-    }}
-    .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{
-        border-color: var(--pg-gold) !important; box-shadow: 0 0 0 1px var(--pg-gold) !important;
-    }}
-
-    /* --- टैब्स और एक्सपैंडर्स --- */
-    button[data-baseweb="tab"] {{ font-weight: 600 !important; }}
-    button[data-baseweb="tab"][aria-selected="true"] {{
-        color: var(--pg-navy) !important; border-bottom-color: var(--pg-gold) !important;
-    }}
-    details {{ border-radius: 8px !important; border-color: var(--pg-border) !important; }}
-
-    .notice-board {{ border-radius: 10px !important; }}
-    hr {{ border-top: 1px solid var(--pg-border) !important; }}
-
-    /* ============================================================
-       🧭 SIDEBAR NAVIGATION — "Navigate Active Modules" ko
-       Dark-Navy panel ke andar Gold-highlight wale pill buttons
-       jaisa banaya gaya hai, taaki active module turant dikhe.
-       ============================================================ */
-    [data-testid="stSidebar"] {{
-        background: linear-gradient(180deg, #0F2A4A 0%, #0A1E33 100%) !important;
-        border-right: 1px solid #0A1E33 !important;
-    }}
-    [data-testid="stSidebar"] * {{ color: #F2F5FA !important; }}
-    [data-testid="stSidebar"] hr {{ border-top: 1px solid rgba(255,255,255,0.15) !important; }}
-    [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
-        font-family: 'Poppins','Inter',sans-serif !important;
-        font-size: 16px !important; font-weight: 700 !important;
-        color: #E9C989 !important; letter-spacing: 0.2px;
-        padding-bottom: 10px !important; margin-bottom: 4px !important;
-        border-bottom: 2px solid rgba(233,201,137,0.35);
-    }}
-
-    /* हर मॉड्यूल एक साफ़, अलग-अलग "pill" कार्ड जैसा दिखे */
-    [data-testid="stSidebar"] div[role="radiogroup"] {{
-        display: flex !important; flex-direction: column !important; gap: 7px !important;
-        margin-top: 6px !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] label {{
-        background: rgba(255,255,255,0.06) !important;
-        border: 1px solid rgba(255,255,255,0.14) !important;
-        border-radius: 9px !important;
-        padding: 11px 14px !important;
-        margin: 0 !important;
-        width: 100% !important;
-        transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease !important;
-        cursor: pointer !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{
-        background: rgba(201,151,63,0.18) !important;
-        border-color: #C9973F !important;
-        transform: translateX(2px);
-    }}
-    /* चुना हुआ (Active) मॉड्यूल — गोल्ड हाईलाइट */
-    [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{
-        background: linear-gradient(135deg, #C9973F 0%, #A97A25 100%) !important;
-        border-color: #E9C989 !important;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.25) !important;
-    }}
-    [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{
-        color: #0F2A4A !important; font-weight: 700 !important;
-    }}
-    /* डिफ़ॉल्ट गोल बुलेट हटाकर साफ़ pill जैसा लुक */
-    [data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {{
-        display: none !important;
-    }}
-
-    /* ============================================================
-       ⚖️ LEGAL / LAW DEPARTMENT THEME v2 — Maroon + Warm White + thin Gold
-       Clean, light, professional. Sirf screen par lagu (print par asar nahi).
+       ⚖️ CHAMBERS THEME — Law library green + brass + stone
+       Law-report jaisa "double rule" har heading ke neeche.
+       Sirf screen par lagu; print layout par koi asar nahi.
        ============================================================ */
     @media screen {{
         :root {{
-            --pg-navy: #7B1E2B;
-            --pg-navy-light: #9A2D3C;
-            --pg-gold: #C8A24A;
-            --pg-gold-dark: #9C7A25;
-            --pg-bg: #FAF8F5;
-            --pg-surface: #FFFFFF;
-            --pg-border: #E6DFD6;
-            --pg-text: #231A1C;
-            --law-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+            --ink: #10201C;
+            --g900: #0B241F;
+            --g800: #12352E;
+            --g700: #1B4D42;
+            --g600: #2A6657;
+            --brass: #B08D3C;
+            --brass-dk: #8A6B22;
+            --brass-lt: #DCC585;
+            --paper: #F2F4F1;
+            --surface: #FFFFFF;
+            --rule: #D3DBD6;
+            --muted: #5B6B64;
+            --seal: #8E2A2A;
+            --serif: 'Newsreader', 'Noto Serif Devanagari', Georgia, 'Times New Roman', serif;
+            --sans: 'Public Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
+            --pg-navy: var(--g700); --pg-navy-light: var(--g600); --pg-gold: var(--brass);
+            --pg-gold-dark: var(--brass-dk); --pg-bg: var(--paper); --pg-surface: var(--surface);
+            --pg-border: var(--rule); --pg-text: var(--ink);
         }}
-        [data-testid="stAppViewContainer"], .main, body {{ background: var(--pg-bg) !important; }}
-        h1, h2, h3, h4 {{ font-family: var(--law-serif) !important; color: #4F111B !important; }}
-        .stMarkdown h1, .stMarkdown h2, div[data-testid="stHeadingWithActionElements"] h1,
-        div[data-testid="stHeadingWithActionElements"] h2 {{ border-bottom: 2px solid var(--pg-gold) !important; }}
-        .notice-board {{
-            background: #FFFFFF !important; border: 1px solid var(--pg-border) !important;
-            border-left: 5px solid #7B1E2B !important; box-shadow: 0 1px 6px rgba(79,17,27,0.08) !important;
+        [data-testid="stAppViewContainer"], .main, body {{
+            background: var(--paper) !important; color: var(--ink) !important;
+            font-family: var(--sans) !important; font-size: 15px;
         }}
-        .notice-title {{ font-family: var(--law-serif) !important; color: #7B1E2B !important; }}
+        [data-testid="stHeader"] {{ background: transparent !important; }}
+        footer {{ visibility: hidden; }}
+        .block-container {{ padding-top: 1.6rem !important; max-width: 1240px; }}
+        p, li, label, span, input, textarea {{ font-family: var(--sans); }}
+        :focus-visible {{ outline: 2px solid var(--brass) !important; outline-offset: 2px; }}
 
-        /* --- Header banner (login + panel ke andar) --- */
+        /* --- Headings: serif + law-report double rule --- */
+        h1, h2, h3, h4 {{ font-family: var(--serif) !important; color: var(--g900) !important; font-weight: 600 !important; letter-spacing: -0.005em; }}
+        h1 {{ font-size: 2rem !important; }} h2 {{ font-size: 1.55rem !important; }} h3 {{ font-size: 1.25rem !important; }}
+        .stMarkdown h1, .stMarkdown h2, .stMarkdown h3,
+        div[data-testid="stHeadingWithActionElements"] h1, div[data-testid="stHeadingWithActionElements"] h2,
+        div[data-testid="stHeadingWithActionElements"] h3 {{
+            display: block; padding-bottom: 8px; border-bottom: 4px double var(--brass) !important; margin-bottom: 16px !important;
+        }}
+        hr {{ border: 0 !important; border-top: 1px solid var(--rule) !important; margin: 1.4rem 0 !important; }}
+        a {{ color: var(--g600); }}
+
+        /* --- Notice board: court-notice jaisa --- */
+        .notice-board {{
+            background: var(--surface) !important; border: 1px solid var(--rule) !important;
+            border-top: 4px double var(--brass) !important; border-left: 1px solid var(--rule) !important;
+            border-radius: 3px !important; box-shadow: none !important; padding: 16px 22px 10px !important;
+        }}
+        .notice-title {{ font-family: var(--serif) !important; font-size: 20px !important; color: var(--g800) !important; margin-bottom: 10px !important; }}
+        .notice-board p {{ margin: 0 0 8px 0; line-height: 1.6; }}
+        .notice-board a {{ color: var(--g600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }}
+
+        /* --- Login hero: chamber door --- */
+        .law-hero {{
+            position: relative; overflow: hidden; text-align: center; margin-bottom: 18px;
+            padding: 34px 20px 26px; border-radius: 3px; background: var(--g800);
+            background-image: linear-gradient(180deg, var(--g800) 0%, var(--g900) 100%);
+            border: 0; box-shadow: 0 10px 30px rgba(11,36,31,0.22);
+        }}
+        .law-hero::before {{ content: ""; position: absolute; inset: 9px; border: 1px solid var(--brass-lt); border-radius: 1px; pointer-events: none; }}
+        .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(220,197,133,0.35); border-radius: 1px; pointer-events: none; }}
+        .law-hero-logo {{ display: flex; justify-content: center; position: relative; z-index: 2; }}
+        .law-hero .law-logo-wrap {{ margin: 0 auto; }}
+        .law-hero .law-logo {{
+            width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
+            border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g900);
+            box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease;
+        }}
+        .law-hero .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
+        .law-hero .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+        .law-hero-mantra {{ position: relative; z-index: 1; margin-top: 20px; color: var(--brass-lt); font-family: var(--serif); font-weight: 600; letter-spacing: 0.02em; line-height: 1.3; }}
+        .law-hero-title {{ position: relative; z-index: 1; margin: 8px auto 0; max-width: 88%; color: #FFFFFF; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
+        .law-hero-divider {{ position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 14px; margin: 18px auto 10px; max-width: 360px; }}
+        .law-hero-divider span {{ flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--brass-lt)); }}
+        .law-hero-divider span:last-child {{ background: linear-gradient(270deg, transparent, var(--brass-lt)); }}
+        .law-hero-divider i {{ font-style: normal; font-size: 20px; color: var(--brass-lt); line-height: 1; }}
+        .law-hero-tag {{ position: relative; z-index: 1; color: rgba(255,255,255,0.72); font-size: 13px; letter-spacing: 0.14em; }}
+
+        /* --- Panel banner (login ke baad, har panel ke upar) --- */
         .law-banner {{
-            display: flex; align-items: center; gap: 20px; margin-bottom: 18px;
-            background: #FFFFFF; border: 1px solid var(--pg-border);
-            border-left: 8px solid #7B1E2B; border-radius: 10px; padding: 16px 22px;
-            box-shadow: 0 2px 10px rgba(79,17,27,0.08); position: relative; overflow: hidden;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-bottom: 16px; position: relative;
+            background: var(--surface); border: 1px solid var(--rule); border-top: 4px double var(--g700);
+            border-left: 1px solid var(--rule); border-radius: 3px; padding: 14px 22px; box-shadow: none; overflow: visible;
         }}
-        .law-banner::after {{
-            content: "⚖"; position: absolute; right: 20px; top: 50%; transform: translateY(-50%);
-            font-size: 78px; color: rgba(123,30,43,0.07); pointer-events: none;
-        }}
-        .law-banner {{ flex-wrap: wrap; }}
+        .law-banner::after {{ content: none; }}
         .law-logo-wrap {{ flex-shrink: 0; margin: 0; padding: 0; border: none !important; background: transparent !important; position: relative; z-index: 2; }}
         .law-logo-wrap summary {{ list-style: none; cursor: zoom-in; outline: none; padding: 0; display: block; }}
         .law-logo-wrap summary::-webkit-details-marker {{ display: none; }}
         .law-logo-wrap[open] summary {{ cursor: zoom-out; }}
         .law-banner .law-logo {{
             width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
-            border-radius: 14px; border: 3px solid #C8A24A; background: #3D0B14;
-            box-shadow: 0 2px 8px rgba(79,17,27,0.25); transition: width .25s ease, height .25s ease;
+            border-radius: 4px; border: 2px solid var(--brass); background: var(--g900); transition: width .25s ease, height .25s ease;
         }}
         .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
         .law-banner .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
-        .law-banner .law-logo-fb {{ font-size: 40px; }}
-        /* --- Sidebar logo: square + tap par bada --- */
-        .sb-logo-row {{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; }}
-        .sb-logo-wrap {{ flex-shrink:0; margin:0; padding:0; border:none !important; background:transparent !important; }}
-        .sb-logo-wrap summary {{ list-style:none; cursor:zoom-in; outline:none; padding:0; display:block; }}
-        .sb-logo-wrap summary::-webkit-details-marker {{ display:none; }}
-        .sb-logo-wrap[open] summary {{ cursor:zoom-out; }}
-        .sb-logo-sq {{ width:56px; height:56px; border-radius:10px; overflow:hidden; background:#3D0B14;
-            border:2px solid #E8CF8B; box-shadow:0 2px 6px rgba(0,0,0,0.3);
-            display:flex; align-items:center; justify-content:center; font-size:24px;
-            transition:width .25s ease, height .25s ease; }}
-        .sb-logo-sq img {{ width:100%; height:100%; object-fit:contain; display:block; }}
-        .sb-logo-wrap[open] .sb-logo-sq {{ width:210px; height:210px; max-width:80vw; max-height:80vw; }}
+        .law-banner .law-logo-fb {{ font-size: 36px; }}
+        .law-banner .law-mantra {{ margin: 0; color: var(--brass-dk) !important; font-family: var(--serif) !important; font-weight: 600 !important; border: 0 !important; }}
+        .law-banner .law-title {{ margin: 2px 0 0; color: var(--g900) !important; font-family: var(--serif) !important; font-weight: 600 !important; line-height: 1.2; }}
+        .law-banner .law-tag {{ margin-top: 4px; color: var(--muted); font-size: 12px; letter-spacing: 0.1em; }}
 
-        /* --- Login page HERO header (logo + mantra + title + divider, ek hi saaf card) --- */
-        .law-hero {{
-            position: relative; overflow: hidden; text-align: center; margin-bottom: 16px;
-            padding: 26px 16px 20px 16px; border-radius: 16px;
-            background: radial-gradient(circle at 50% 0%, #9A2D3C 0%, #7B1E2B 38%, #4F111B 100%);
-            border-bottom: 4px solid #C8A24A; box-shadow: 0 8px 24px rgba(79,17,27,0.28);
-        }}
-        .law-hero::before {{
-            content: ""; position: absolute; inset: 7px; border: 1px solid rgba(232,207,139,0.45);
-            border-radius: 11px; pointer-events: none;
-        }}
-        .law-hero-logo {{ display: flex; justify-content: center; position: relative; z-index: 2; }}
-        .law-hero .law-logo-wrap {{ margin: 0 auto; }}
-        .law-hero .law-logo {{
-            width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
-            border-radius: 18px; border: 3px solid #E8CF8B; background: #3D0B14;
-            box-shadow: 0 6px 18px rgba(0,0,0,0.45), 0 0 0 5px rgba(232,207,139,0.18);
-            transition: width .25s ease, height .25s ease;
-        }}
-        .law-hero .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
-        .law-hero .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
-        .law-hero .law-logo-fb {{ font-size: 44px; }}
-        .law-hero-mantra {{
-            position: relative; z-index: 1; margin-top: 16px; color: #F0D78C; font-family: var(--law-serif);
-            font-weight: 700; letter-spacing: 0.5px; line-height: 1.3; text-shadow: 0 1px 3px rgba(0,0,0,0.4);
-        }}
-        .law-hero-title {{
-            position: relative; z-index: 1; margin: 8px auto 0 auto; max-width: 92%; color: #FFFFFF;
-            font-family: var(--law-serif); font-weight: 700; line-height: 1.25; text-shadow: 0 2px 4px rgba(0,0,0,0.35);
-        }}
-        .law-hero-divider {{
-            position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
-            gap: 12px; margin: 14px auto 8px auto; max-width: 340px;
-        }}
-        .law-hero-divider span {{ flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #E8CF8B, transparent); }}
-        .law-hero-divider i {{
-            font-style: normal; font-size: 18px; color: #4F111B; background: #E8CF8B;
-            width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 0 0 4px rgba(232,207,139,0.25);
-        }}
-        .law-hero-tag {{
-            position: relative; z-index: 1; color: rgba(255,255,255,0.78); font-size: 11px;
-            letter-spacing: 3px; text-transform: uppercase;
-        }}
-        .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
-        .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
-        .law-banner .law-tag {{ margin-top: 6px; color: #8A7F78; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }}
+        /* --- Sidebar logo --- */
+        .sb-logo-row {{ display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }}
+        .sb-logo-wrap {{ flex-shrink: 0; margin: 0; padding: 0; border: none !important; background: transparent !important; }}
+        .sb-logo-wrap summary {{ list-style: none; cursor: zoom-in; outline: none; padding: 0; display: block; }}
+        .sb-logo-wrap summary::-webkit-details-marker {{ display: none; }}
+        .sb-logo-wrap[open] summary {{ cursor: zoom-out; }}
+        .sb-logo-sq {{ width: 54px; height: 54px; border-radius: 4px; overflow: hidden; background: var(--g900); border: 2px solid var(--brass-lt);
+            display: flex; align-items: center; justify-content: center; font-size: 24px; transition: width .25s ease, height .25s ease; }}
+        .sb-logo-sq img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+        .sb-logo-wrap[open] .sb-logo-sq {{ width: 210px; height: 210px; max-width: 80vw; max-height: 80vw; }}
 
         /* --- Login card --- */
-        .law-login-head {{ text-align: center; padding: 6px 10px 12px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--pg-border); }}
-        .law-login-head .seal {{
-            width: 56px; height: 56px; margin: 0 auto 8px auto; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-size: 26px;
-            background: #FBF3F4; color: #7B1E2B; border: 2px solid #C8A24A;
-        }}
-        .law-login-head .t {{ font-family: var(--law-serif); font-size: 21px; font-weight: 700; color: #4F111B; }}
-        .law-login-head .s {{ font-size: 11px; color: #9C7A25; letter-spacing: 3px; text-transform: uppercase; margin-top: 3px; }}
+        .law-login-head {{ text-align: center; padding: 4px 10px 14px; margin-bottom: 10px; border-bottom: 4px double var(--brass); }}
+        .law-login-head .seal {{ width: 54px; height: 54px; margin: 0 auto 8px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 24px; background: var(--g800); color: var(--brass-lt); border: 2px solid var(--brass); }}
+        .law-login-head .t {{ font-family: var(--serif); font-size: 23px; font-weight: 600; color: var(--g900); }}
+        .law-login-head .s {{ font-size: 13px; color: var(--muted); letter-spacing: 0.08em; margin-top: 3px; }}
         div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
-            background: #FFFFFF; border: 1px solid var(--pg-border); border-top: 4px solid #7B1E2B;
-            border-radius: 10px; padding: 18px 22px 22px 22px; box-shadow: 0 6px 20px rgba(79,17,27,0.10);
+            background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--g700);
+            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(11,36,31,0.10);
         }}
 
         /* --- Buttons --- */
-        .stButton > button {{ border-radius: 6px !important; }}
-        .stButton > button[kind="primary"] {{
-            background: #7B1E2B !important; border: 1px solid #7B1E2B !important; color: #FFFFFF !important;
+        .stButton > button, .stDownloadButton > button {{
+            border-radius: 3px !important; font-weight: 600 !important; font-family: var(--sans) !important;
+            padding: 0.55rem 1.2rem !important; transition: background .15s ease, box-shadow .15s ease !important; transform: none !important;
         }}
-        .stButton > button[kind="primary"]:hover {{ background: #9A2D3C !important; box-shadow: 0 4px 12px rgba(123,30,43,0.35) !important; }}
-        .stButton > button[kind="secondary"] {{ border: 1.5px solid #7B1E2B !important; color: #7B1E2B !important; background: #FFFFFF !important; }}
-        .stButton > button[kind="secondary"]:hover {{ background: #FBF3F4 !important; }}
-        .stDownloadButton > button {{ background: #C8A24A !important; color: #3A2A06 !important; border-radius: 6px !important; }}
+        .stButton > button[kind="primary"] {{ background: var(--g700) !important; background-image: none !important; border: 1px solid var(--g700) !important; color: #fff !important; }}
+        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(11,36,31,0.28) !important; }}
+        .stButton > button[kind="secondary"] {{ background: var(--surface) !important; color: var(--g700) !important; border: 1.5px solid var(--g700) !important; }}
+        .stButton > button[kind="secondary"]:hover {{ background: #E8F0EC !important; }}
+        .stDownloadButton > button {{ background: var(--brass) !important; background-image: none !important; color: #1E1704 !important; border: 1px solid var(--brass-dk) !important; }}
+        .stDownloadButton > button:hover {{ background: var(--brass-lt) !important; box-shadow: none !important; }}
 
-        /* --- Inputs, alerts, tables, tabs --- */
-        .stTextInput input, .stNumberInput input, .stTextArea textarea,
-        .stSelectbox div[data-baseweb="select"] > div {{ background: #FFFFFF !important; border-color: var(--pg-border) !important; }}
-        .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{ border-color: #7B1E2B !important; box-shadow: 0 0 0 1px #7B1E2B !important; }}
-        div[data-testid="stAlert"] {{ border-left: 5px solid #7B1E2B !important; }}
-        div[data-testid="stDataFrame"] [role="columnheader"],
-        div[data-testid="stDataEditor"] [role="columnheader"] {{ background: #7B1E2B !important; color: #FFFFFF !important; }}
-        button[data-baseweb="tab"][aria-selected="true"] {{ color: #7B1E2B !important; border-bottom: 3px solid #C8A24A !important; }}
-
-        /* --- Sidebar (panel navigation) --- */
-        [data-testid="stSidebar"] {{
-            background: linear-gradient(180deg, #4F111B 0%, #2B0910 100%) !important;
-            border-right: 1px solid #2B0910 !important;
+        /* --- Inputs --- */
+        .stTextInput input, .stNumberInput input, .stTextArea textarea, .stDateInput input,
+        .stSelectbox div[data-baseweb="select"] > div, .stMultiSelect div[data-baseweb="select"] > div {{
+            background: var(--surface) !important; border-color: var(--rule) !important; border-radius: 3px !important;
         }}
+        .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{
+            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(27,77,66,0.18) !important;
+        }}
+        label[data-testid="stWidgetLabel"] p {{ font-weight: 600; color: var(--g800); }}
+
+        /* --- Tables, alerts, tabs, expanders --- */
+        div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] {{
+            border: 1px solid var(--rule) !important; border-radius: 3px !important; overflow: hidden !important; box-shadow: none !important;
+        }}
+        div[data-testid="stDataFrame"] [role="columnheader"], div[data-testid="stDataEditor"] [role="columnheader"] {{ background: var(--g800) !important; color: #fff !important; font-weight: 600 !important; }}
+        div[data-testid="stAlert"] {{ border-radius: 3px !important; border-left-width: 5px !important; }}
+        button[data-baseweb="tab"] {{ font-weight: 600 !important; font-family: var(--sans) !important; }}
+        button[data-baseweb="tab"][aria-selected="true"] {{ color: var(--g700) !important; }}
+        div[data-baseweb="tab-highlight"] {{ background-color: var(--brass) !important; height: 3px !important; }}
+        details {{ border-radius: 3px !important; border: 1px solid var(--rule) !important; background: var(--surface); }}
+        details > summary {{ font-weight: 600; }}
+
+        /* --- Sidebar: law-library spine --- */
+        [data-testid="stSidebar"] {{ background: var(--g900) !important; background-image: none !important; border-right: 3px double var(--brass) !important; }}
+        [data-testid="stSidebar"] * {{ color: #E9EFEC !important; }}
+        [data-testid="stSidebar"] hr {{ border-top: 1px solid rgba(255,255,255,0.14) !important; }}
         [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
-            font-family: var(--law-serif) !important; color: #E8CF8B !important;
-            border-bottom: 1px solid rgba(232,207,139,0.4) !important;
+            font-family: var(--serif) !important; font-size: 18px !important; font-weight: 600 !important; color: var(--brass-lt) !important;
+            padding-bottom: 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid rgba(220,197,133,0.35) !important;
         }}
+        [data-testid="stSidebar"] div[role="radiogroup"] {{ display: flex !important; flex-direction: column !important; gap: 2px !important; margin-top: 8px !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label {{
-            border-radius: 6px !important; background: rgba(255,255,255,0.06) !important;
-            border: 1px solid rgba(255,255,255,0.14) !important; border-left: 4px solid rgba(232,207,139,0.5) !important;
+            background: transparent !important; border: 0 !important; border-left: 3px solid transparent !important; border-radius: 0 !important;
+            padding: 11px 14px !important; margin: 0 !important; width: 100% !important; cursor: pointer !important; transition: background .15s ease !important; transform: none !important;
         }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{ background: rgba(200,162,74,0.22) !important; border-color: #C8A24A !important; }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{
-            background: #FFFFFF !important; border: 1px solid #FFFFFF !important; border-left: 4px solid #C8A24A !important;
-        }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #4F111B !important; font-weight: 700 !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{ background: rgba(255,255,255,0.07) !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{ background: rgba(220,197,133,0.14) !important; border-left-color: var(--brass-lt) !important; box-shadow: none !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #FFFFFF !important; font-weight: 700 !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {{ display: none !important; }}
+        [data-testid="stSidebar"] .stButton > button[kind="primary"] {{ background: var(--brass) !important; border-color: var(--brass-dk) !important; }}
+        [data-testid="stSidebar"] .stButton > button[kind="primary"] * {{ color: #1E1704 !important; }}
     }}
+    @media screen and (max-width: 640px) {{
+        .block-container {{ padding-left: 0.9rem !important; padding-right: 0.9rem !important; }}
+        .law-banner {{ padding: 12px 14px; gap: 12px; }}
+        .law-hero {{ padding: 26px 12px 20px; }}
+        h1 {{ font-size: 1.6rem !important; }} h2 {{ font-size: 1.3rem !important; }}
+    }}
+    @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
     </style>
 """, unsafe_allow_html=True)
 
