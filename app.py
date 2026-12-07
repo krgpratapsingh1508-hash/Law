@@ -5561,7 +5561,7 @@ else:
                                             _rec5 = records_list[_code - 1]
                                             _uid_raw = _rec5.get("Unique Id", _rec5.get("Unique ID", ""))
                                             _roll5 = _f5_nan(_rec5.get("_orig_roll", ""))
-                                            _uid_td = f"<td>{_roll5 or _f5_nan(_uid_raw)}</td>"
+                                            _uid_td = f"<td>{_roll5 if _f5_first_hdr == 'Roll No.' else _f5_nan(_uid_raw)}</td>"
                                             _rv = _f5_nan(_rec5.get("Student Name", "")).upper()
                                             _rcls = " class='l nm'"
                                         _rows_html += (
