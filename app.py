@@ -2903,6 +2903,18 @@ st.markdown(f"""
         .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 78vw); height: min(var(--lb), 78vw); }}
         .law-banner .law-logo img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
         .law-banner .law-logo-fb {{ font-size: 40px; }}
+        /* --- Sidebar logo: square + tap par bada --- */
+        .sb-logo-row {{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; }}
+        .sb-logo-wrap {{ flex-shrink:0; margin:0; padding:0; border:none !important; background:transparent !important; }}
+        .sb-logo-wrap summary {{ list-style:none; cursor:zoom-in; outline:none; padding:0; display:block; }}
+        .sb-logo-wrap summary::-webkit-details-marker {{ display:none; }}
+        .sb-logo-wrap[open] summary {{ cursor:zoom-out; }}
+        .sb-logo-sq {{ width:56px; height:56px; border-radius:10px; overflow:hidden; background:#FFFFFF;
+            border:2px solid #E8CF8B; box-shadow:0 2px 6px rgba(0,0,0,0.3);
+            display:flex; align-items:center; justify-content:center; font-size:24px;
+            transition:width .25s ease, height .25s ease; }}
+        .sb-logo-sq img {{ width:100%; height:100%; object-fit:cover; display:block; }}
+        .sb-logo-wrap[open] .sb-logo-sq {{ width:210px; height:210px; max-width:80vw; max-height:80vw; }}
         .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
         .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
         .law-banner .law-tag {{ margin-top: 6px; color: #8A7F78; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }}
@@ -3180,11 +3192,11 @@ else:
         st.warning("⚠️ वर्तमान में आपकी भूमिका के लिए कोई भी पैनल एक्टिव नहीं किया गया है।")
     else:
         _sb_logo_b64 = first_existing_logo_b64("logo pratap.png", logo_file_path)
-        _sb_logo_inner = (f"<img src='{_sb_logo_b64}' style='width:100%; height:100%; object-fit:cover; display:block;'>" if _sb_logo_b64 else "🏛️")
+        _sb_logo_inner = (f"<img src='{_sb_logo_b64}' alt='logo'>" if _sb_logo_b64 else "🏛️")
         st.sidebar.markdown(
             f"""
-            <div style="display:flex; align-items:center; gap:10px; padding:2px 2px 14px 2px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.15);">
-                <div style="width:44px; height:44px; border-radius:50%; overflow:hidden; background:linear-gradient(135deg,#C9973F,#A97A25); display:flex; align-items:center; justify-content:center; font-size:19px; border:2px solid #E8CF8B; box-shadow:0 2px 6px rgba(0,0,0,0.3); flex-shrink:0;">{_sb_logo_inner}</div>
+            <div class="sb-logo-row" style="padding:2px 2px 14px 2px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.15);">
+                <details class="sb-logo-wrap"><summary title="Tap: bada / chhota"><div class="sb-logo-sq">{_sb_logo_inner}</div></summary></details>
                 <div style="line-height:1.25;">
                     <div style="font-size:13px; color:#E9C989; font-weight:700;">{username.upper()}</div>
                     <div style="font-size:11px; color:rgba(242,245,250,0.65);">{role.upper()} · {len(active_tabs_names)} Module{'s' if len(active_tabs_names) != 1 else ''} Active</div>
