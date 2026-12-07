@@ -1369,12 +1369,13 @@ DEFAULT_NOTICE = (
 
 DEFAULT_CREDENTIALS = {
     "admin": {"password": "admin15master", "role": "full_admin", "label": "👑 Super Admin (All 5 Panels Control)"},
+    "p1_lists": {"password": "lst1123", "role": "p1_role", "label": "📋 P1: List Manager"},
     "p2_admission": {"password": "adm2123", "role": "p2_role", "label": "🎓 P2: Admission Control Manager"},
     "p7_cce": {"password": "cce7123", "role": "p7_role", "label": "🖨️ P7: CCE panel & Foil Sheet Generator"},
 }
 
 DEFAULT_PANELS = {
-    "P2": "Admission panel", "P7": "CCE panel", "P15": "Panel admin"
+    "P1": "List Manager", "P2": "Admission panel", "P7": "CCE panel", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -2303,14 +2304,8 @@ if "dynamic_lists" not in st.session_state:
     st.session_state.dynamic_lists = load_dynamic_lists()
 
 if "p1_dropdown_schemas" not in st.session_state:
-    st.session_state.p1_dropdown_schemas = {
-        "file_types": [
-            "admission file", "admission fee file", "unique id file", 
-            "roll no file", "enrollment file", "promotion file", "result file"
-        ],
-        "academic_years": [str(year) for year in range(2014, 2027)],
-        "academic_sessions": [f"{year}-{str(year+1)[2:]}" for year in range(2014, 2027)]
-    }
+    # P1 List Manager aur P15 customizer dono ab ek hi dictionary (dynamic_lists) use karte hain
+    st.session_state.p1_dropdown_schemas = st.session_state.dynamic_lists
 
 if "credentials" not in st.session_state or len(st.session_state.credentials) < 14:
     st.session_state.credentials = load_credentials()
@@ -2458,14 +2453,14 @@ table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100
 th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
 td{height:35px;line-height:20px}
 td.n{text-align:right;color:#31333f}
-thead th{position:sticky;background:#FBF3F4;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#4F111B;font-weight:600;cursor:pointer;user-select:none}
+thead th{position:sticky;background:#E8F0EC;z-index:2}
+thead tr.h th{top:0;height:36px;font-weight:400;color:#12352E;font-weight:600;cursor:pointer;user-select:none}
 thead tr.h th:hover{background:#eef0f6}
 thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
 thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
-thead tr.f input:focus{border-color:#7B1E2B;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#7B1E2B}
-tbody tr:hover td{background:#FBF3F4}
+thead tr.f input:focus{border-color:#1B4D42;background:#fff}
+.ar{font-style:normal;font-size:10px;color:#1B4D42}
+tbody tr:hover td{background:#F2F6F3}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -2637,6 +2632,456 @@ def save_p1_dropdown_schemas():
         json.dump(st.session_state.p1_dropdown_schemas, f, ensure_ascii=False, indent=4)
 
 # ==========================================================
+# 📋 P1: LIST MANAGER — saari dropdown lists ek jagah dikhengi + modern update functions
+# Lists: File Types / Academic Years / Academic Sessions (+ aap apni nayi custom lists bhi bana sakte hain)
+# Data st.session_state.dynamic_lists me rehta hai aur har change par JSON file me auto-save hota hai.
+# ==========================================================
+P1_LIST_META = {
+    "file_types":        ("📁", "File Types",        "Upload file ke segments / types"),
+    "academic_years":    ("📆", "Academic Years",    "Admission years ki list"),
+    "academic_sessions": ("⏳", "Academic Sessions", "Session jaise 2025-26"),
+}
+
+_P1_CSS = """
+<style>
+.p1-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+  background:linear-gradient(135deg,#1B2A49 0%,#2B3F6B 100%);color:#fff;border-radius:18px;
+  padding:22px 26px;margin:4px 0 18px 0;box-shadow:0 8px 24px rgba(27,42,73,.25);}
+.p1-eyebrow{font-size:11px;letter-spacing:.18em;color:#E9C989;font-weight:700;}
+.p1-title{font-family:'Newsreader',serif;font-size:30px;font-weight:700;line-height:1.15;margin:2px 0;}
+.p1-sub{font-size:13px;color:rgba(255,255,255,.75);}
+.p1-pill{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:999px;
+  padding:7px 14px;font-size:12px;white-space:nowrap;}
+.p1-card{border:1px solid rgba(128,128,128,.28);border-radius:16px;padding:14px 16px;height:100%;
+  background:rgba(128,128,128,.06);transition:transform .15s,box-shadow .15s;}
+.p1-card:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.12);}
+.p1-card-top{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;opacity:.85;}
+.p1-card-num{font-family:'Newsreader',serif;font-size:36px;font-weight:700;line-height:1.1;margin:4px 0 2px 0;color:#C9A24B;}
+.p1-card-foot{font-size:11.5px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.p1-chip{display:inline-block;margin:3px 5px 3px 0;padding:4px 11px;border-radius:999px;font-size:12.5px;
+  background:rgba(201,162,75,.15);border:1px solid rgba(201,162,75,.45);}
+.p1-chip b{color:#C9A24B;margin-right:5px;}
+.p1-sec{font-weight:700;font-size:15px;margin:2px 0 6px 0;}
+.p1-muted{font-size:12px;opacity:.65;}
+</style>
+"""
+
+
+# ---------- pure helpers (UI se alag, test karne me aasaan) ----------
+def _p1_clean(items):
+    """Extra spaces hatao, khali/nan hatao, duplicates (A/a same) hatao, order same rakho."""
+    out, seen = [], set()
+    for it in items or []:
+        if it is None:
+            continue
+        s = re.sub(r"\s+", " ", str(it)).strip()
+        if not s or s.lower() in ("nan", "none"):
+            continue
+        k = s.casefold()
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(s)
+    return out
+
+
+def _p1_split(text):
+    """'a, b; c' ya alag-alag lines ko list me todo."""
+    return [p for p in re.split(r"[\n,;]+", text or "") if p.strip()]
+
+
+def _p1_nat_key(s):
+    return [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", str(s))]
+
+
+def _p1_sorted(items, mode):
+    if mode == "A → Z (natural)":
+        return sorted(items, key=_p1_nat_key)
+    if mode == "Z → A (natural)":
+        return sorted(items, key=_p1_nat_key, reverse=True)
+    if mode == "Reverse current order":
+        return list(reversed(items))
+    return list(items)
+
+
+def _p1_move(items, idx, how):
+    items = list(items)
+    if not (0 <= idx < len(items)):
+        return items, idx
+    new_idx = {"top": 0, "up": max(idx - 1, 0), "down": min(idx + 1, len(items) - 1), "bottom": len(items) - 1}[how]
+    items.insert(new_idx, items.pop(idx))
+    return items, new_idx
+
+
+def _p1_year_range(a, b):
+    lo, hi = (a, b) if a <= b else (b, a)
+    return [str(y) for y in range(lo, hi + 1)]
+
+
+def _p1_session_range(a, b):
+    lo, hi = (a, b) if a <= b else (b, a)
+    return [f"{y}-{(y + 1) % 100:02d}" for y in range(lo, hi + 1)]
+
+
+def _p1_slug(name):
+    s = re.sub(r"[^0-9a-zA-Zऀ-ॿ]+", "_", str(name).strip()).strip("_").lower()
+    return s
+
+
+def _p1_validate_import(obj):
+    if not isinstance(obj, dict) or not obj:
+        return None
+    out = {}
+    for k, v in obj.items():
+        if isinstance(k, str) and isinstance(v, list):
+            out[k] = _p1_clean(v)
+    return out or None
+
+
+# ---------- state + save ----------
+def _p1_title(key):
+    if key in P1_LIST_META:
+        return P1_LIST_META[key][0], P1_LIST_META[key][1], P1_LIST_META[key][2]
+    return "🗂️", key.replace("_", " ").title(), "Custom list"
+
+
+def _p1_bump():
+    st.session_state["p1_ver"] = st.session_state.get("p1_ver", 0) + 1
+    st.session_state["p1_global_rev"] = st.session_state.get("p1_global_rev", 0) + 1
+
+
+def _p1_persist():
+    st.session_state.p1_dropdown_schemas = st.session_state.dynamic_lists   # P15 customizer ke saath sync
+    save_dynamic_lists(st.session_state.dynamic_lists)
+    try:
+        save_p1_dropdown_schemas()
+    except Exception:
+        pass
+    st.session_state["p1_last_saved"] = time.strftime("%d %b, %I:%M:%S %p")
+
+
+def _p1_commit_all(new_lists, note):
+    ss = st.session_state
+    hist = ss.setdefault("p1_history", [])
+    hist.append({"snap": json.loads(json.dumps(ss.dynamic_lists)), "note": note, "t": time.strftime("%d %b %I:%M:%S %p")})
+    del hist[:-20]
+    ss.dynamic_lists = new_lists
+    _p1_persist()
+    _p1_bump()
+
+
+def _p1_commit(key, items, note):
+    new_lists = json.loads(json.dumps(st.session_state.dynamic_lists))
+    new_lists[key] = _p1_clean(items)
+    _p1_commit_all(new_lists, note)
+
+
+def _p1_flash(msg, icon="✅"):
+    st.session_state["p1_flash"] = (msg, icon)
+
+
+def _p1_chips(items, limit=60, start=1):
+    shown = items[:limit]
+    html_ = "".join(f"<span class='p1-chip'><b>{i}</b>{_html_escape_lib.escape(str(v))}</span>" for i, v in enumerate(shown, start))
+    if len(items) > limit:
+        html_ += f"<span class='p1-muted'> … +{len(items) - limit} aur</span>"
+    return html_ or "<span class='p1-muted'>(list khali hai)</span>"
+
+
+# ---------- ek list ka poora tab ----------
+def _p1_render_list_tab(key):
+    ss = st.session_state
+    icon, title, desc = _p1_title(key)
+    items = ss.dynamic_lists.get(key, [])
+    ver = ss.get("p1_ver", 0)
+
+    left, right = st.columns([3, 2], gap="large")
+
+    # ---------- LEFT: editable table ----------
+    with left:
+        st.markdown(f"<div class='p1-sec'>{icon} {title} <span class='p1-muted'>· {desc}</span></div>", unsafe_allow_html=True)
+        df = pd.DataFrame({"Value": items})
+        edited = st.data_editor(
+            df, num_rows="dynamic", use_container_width=True, hide_index=True,
+            key=f"p1_ed_{key}_{ver}",
+            height=min(440, 40 + 35 * max(len(items) + 1, 4)),
+            column_config={"Value": st.column_config.TextColumn("Value (cell par double-click karke edit karein)", required=False)},
+        )
+        raw = [v for v in edited["Value"].tolist() if v is not None and str(v).strip()]
+        cleaned = _p1_clean(raw)
+        added = [x for x in cleaned if x not in items]
+        removed = [x for x in items if x not in cleaned]
+        reordered_or_edited = cleaned != items
+
+        if not reordered_or_edited:
+            st.caption(f"✅ Saved · total {len(items)} items")
+        else:
+            msg = f"🟡 Unsaved changes — ➕ {len(added)} naye · ➖ {len(removed)} hate"
+            if len(raw) != len(cleaned):
+                msg += f" · ♻️ {len(raw) - len(cleaned)} duplicate/khali auto-hatenge"
+            st.warning(msg)
+
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button("💾 Save changes", type="primary", use_container_width=True,
+                         disabled=not reordered_or_edited, key=f"p1_save_{key}"):
+                _p1_commit(key, cleaned, f"{title}: table edit")
+                _p1_flash(f"{title} update ho gayi ({len(cleaned)} items).")
+                st.rerun()
+        with b2:
+            if st.button("↩️ Discard", use_container_width=True, disabled=not reordered_or_edited, key=f"p1_disc_{key}"):
+                _p1_bump()
+                st.rerun()
+        st.caption("Tip: table ke neeche khali row me type karke naya item jodein; row select karke Delete dabayein.")
+
+        st.markdown("<div class='p1-sec' style='margin-top:10px'>👀 Preview</div>", unsafe_allow_html=True)
+        st.markdown(_p1_chips(items), unsafe_allow_html=True)
+
+    # ---------- RIGHT: tools ----------
+    with right:
+        st.markdown("<div class='p1-sec'>🧰 Quick Tools</div>", unsafe_allow_html=True)
+
+        # ➕ Quick add
+        with st.form(f"p1_addform_{key}", clear_on_submit=True):
+            new_txt = st.text_input("➕ Naya item", placeholder="Ek ya comma / ; se kai items", key=f"p1_add_{key}")
+            if st.form_submit_button("Add", use_container_width=True):
+                incoming = _p1_clean(_p1_split(new_txt))
+                have = {x.casefold() for x in items}
+                fresh = [x for x in incoming if x.casefold() not in have]
+                if not incoming:
+                    _p1_flash("Kuch likha nahi gaya.", "⚠️")
+                elif not fresh:
+                    _p1_flash("Ye item(s) pehle se list me hain.", "⚠️")
+                else:
+                    _p1_commit(key, items + fresh, f"{title}: +{len(fresh)} add")
+                    skipped = len(incoming) - len(fresh)
+                    _p1_flash(f"{len(fresh)} item add hue" + (f" ({skipped} duplicate chhode)" if skipped else "") + ".")
+                st.rerun()
+
+        # 📥 Bulk paste
+        with st.expander("📥 Bulk add (paste karein)"):
+            bulk = st.text_area("Har line / comma par ek item", height=110, key=f"p1_bulk_{key}_{ver}")
+            if st.button("Add all", use_container_width=True, key=f"p1_bulkbtn_{key}"):
+                incoming = _p1_clean(_p1_split(bulk))
+                have = {x.casefold() for x in items}
+                fresh = [x for x in incoming if x.casefold() not in have]
+                if fresh:
+                    _p1_commit(key, items + fresh, f"{title}: bulk +{len(fresh)}")
+                    _p1_flash(f"{len(fresh)} items bulk add hue.")
+                else:
+                    _p1_flash("Naya kuch nahi mila (sab duplicate/khali).", "⚠️")
+                st.rerun()
+
+        # 🔢 Range generator (sirf Years / Sessions)
+        if key in ("academic_years", "academic_sessions"):
+            with st.expander("🔢 Range se banayein"):
+                cur = int(time.strftime("%Y"))
+                rc1, rc2 = st.columns(2)
+                y_from = rc1.number_input("Se", 1990, 2100, cur, key=f"p1_rf_{key}")
+                y_to = rc2.number_input("Tak", 1990, 2100, cur + 1, key=f"p1_rt_{key}")
+                gen = _p1_year_range(int(y_from), int(y_to)) if key == "academic_years" else _p1_session_range(int(y_from), int(y_to))
+                st.caption(f"{gen[0]} … {gen[-1]} ({len(gen)} items)")
+                if st.button("Range jodein", use_container_width=True, key=f"p1_rgbtn_{key}"):
+                    have = {x.casefold() for x in items}
+                    fresh = [x for x in gen if x.casefold() not in have]
+                    if fresh:
+                        _p1_commit(key, items + fresh, f"{title}: range +{len(fresh)}")
+                        _p1_flash(f"{len(fresh)} naye items jude.")
+                    else:
+                        _p1_flash("Range ke sab items pehle se hain.", "⚠️")
+                    st.rerun()
+
+        # ↕️ Move
+        if len(items) > 1:
+            with st.expander("↕️ Item ki position badlein"):
+                pick = st.selectbox("Item chunein", range(len(items)), format_func=lambda i: f"{i + 1}. {items[i]}", key=f"p1_mvsel_{key}_{ver}")
+                m1, m2, m3, m4 = st.columns(4)
+                for col, lbl, how in ((m1, "⏫", "top"), (m2, "🔼", "up"), (m3, "🔽", "down"), (m4, "⏬", "bottom")):
+                    if col.button(lbl, use_container_width=True, key=f"p1_mv_{how}_{key}"):
+                        new_items, _ = _p1_move(items, pick, how)
+                        _p1_commit(key, new_items, f"{title}: move '{items[pick]}'")
+                        st.rerun()
+
+        # 🔃 Sort / cleanup
+        with st.expander("🔃 Sort & Cleanup"):
+            mode = st.selectbox("Sort", ["A → Z (natural)", "Z → A (natural)", "Reverse current order"], key=f"p1_sortmode_{key}")
+            if st.button("Sort lagayein", use_container_width=True, key=f"p1_sortbtn_{key}"):
+                _p1_commit(key, _p1_sorted(items, mode), f"{title}: sort {mode}")
+                _p1_flash("List sort ho gayi.")
+                st.rerun()
+            if st.button("🧹 Spaces / duplicates saaf karein", use_container_width=True, key=f"p1_cleanbtn_{key}"):
+                cl = _p1_clean(items)
+                if cl != items:
+                    _p1_commit(key, cl, f"{title}: cleanup")
+                    _p1_flash("List saaf ho gayi.")
+                else:
+                    _p1_flash("Pehle se saaf hai.", "ℹ️")
+                st.rerun()
+
+        # 🗑️ Danger zone
+        with st.expander("🗑️ Danger zone"):
+            ok = st.checkbox("Haan, main confirm karta/karti hoon", key=f"p1_cfm_{key}_{ver}")
+            if st.button("Saare items hatayein", use_container_width=True, disabled=not ok or not items, key=f"p1_clr_{key}"):
+                _p1_commit(key, [], f"{title}: clear all")
+                _p1_flash(f"{title} khali kar di gayi. (History se Restore ho sakti hai)", "🗑️")
+                st.rerun()
+            if key not in DEFAULT_DYNAMIC_LISTS:
+                if st.button("❌ Ye poori list delete karein", use_container_width=True, disabled=not ok, key=f"p1_dellist_{key}"):
+                    nl = json.loads(json.dumps(ss.dynamic_lists))
+                    nl.pop(key, None)
+                    _p1_commit_all(nl, f"{title}: list delete")
+                    _p1_flash(f"List '{title}' delete ho gayi.", "🗑️")
+                    st.rerun()
+
+
+# ---------- History / Backup tab ----------
+def _p1_render_backup_tab():
+    ss = st.session_state
+    lists = ss.dynamic_lists
+    c1, c2 = st.columns(2, gap="large")
+
+    with c1:
+        st.markdown("<div class='p1-sec'>🕘 Change History (Undo)</div>", unsafe_allow_html=True)
+        hist = ss.get("p1_history", [])
+        if not hist:
+            st.info("Abhi koi change nahi hua. Jaise hi aap list badlenge, yahan har badlav se pehle ka version milega.")
+        for i in range(len(hist) - 1, -1, -1):
+            h = hist[i]
+            r1, r2 = st.columns([4, 1])
+            r1.markdown(f"**{h['note']}**  \n<span class='p1-muted'>{h['t']} se pehle ka version</span>", unsafe_allow_html=True)
+            if r2.button("↩️ Restore", key=f"p1_rest_{i}_{ss.get('p1_ver', 0)}", use_container_width=True):
+                _p1_commit_all(json.loads(json.dumps(h["snap"])), "Restore se pehle")
+                _p1_flash("Purana version wapas aa gaya.", "↩️")
+                st.rerun()
+
+        st.markdown("<div class='p1-sec' style='margin-top:14px'>♻️ Default par reset</div>", unsafe_allow_html=True)
+        ok = st.checkbox("Confirm: File Types / Years / Sessions default par laayein (custom lists safe rahengi)", key=f"p1_rstcfm_{ss.get('p1_ver', 0)}")
+        if st.button("Reset to defaults", disabled=not ok, use_container_width=True, key="p1_reset_btn"):
+            nl = json.loads(json.dumps(lists))
+            for k, v in DEFAULT_DYNAMIC_LISTS.items():
+                nl[k] = list(v)
+            _p1_commit_all(nl, "Reset to defaults")
+            _p1_flash("Default lists wapas set ho gayi.", "♻️")
+            st.rerun()
+
+    with c2:
+        st.markdown("<div class='p1-sec'>📤 Export</div>", unsafe_allow_html=True)
+        st.download_button("⬇️ JSON backup", data=json.dumps(lists, ensure_ascii=False, indent=2).encode("utf-8"),
+                           file_name="p1_lists_backup.json", mime="application/json", use_container_width=True, key="p1_dl_json")
+        long_rows = [{"List": k, "Position": i, "Value": v} for k, vals in lists.items() for i, v in enumerate(vals, 1)]
+        csv_bytes = pd.DataFrame(long_rows, columns=["List", "Position", "Value"]).to_csv(index=False).encode("utf-8-sig")
+        st.download_button("⬇️ CSV (Excel me khulega)", data=csv_bytes, file_name="p1_lists.csv", mime="text/csv",
+                           use_container_width=True, key="p1_dl_csv")
+
+        st.markdown("<div class='p1-sec' style='margin-top:14px'>📥 Import JSON</div>", unsafe_allow_html=True)
+        up = st.file_uploader("Backup JSON chunein", type=["json"], key=f"p1_import_{ss.get('p1_ver', 0)}")
+        how = st.radio("Kaise lagayein?", ["Merge (purane + naye)", "Replace (purane hatakar)"], horizontal=True, key="p1_import_mode")
+        if up is not None:
+            try:
+                parsed = _p1_validate_import(json.loads(up.getvalue().decode("utf-8-sig")))
+            except Exception:
+                parsed = None
+            if not parsed:
+                st.error("File sahi format me nahi hai. Format: {\"list_name\": [\"item\", ...]}")
+            else:
+                st.success("File valid hai: " + ", ".join(f"{k} ({len(v)})" for k, v in parsed.items()))
+                if st.button("✅ Import lagayein", type="primary", use_container_width=True, key="p1_import_btn"):
+                    nl = json.loads(json.dumps(lists))
+                    for k, v in parsed.items():
+                        nl[k] = _p1_clean((nl.get(k, []) + v) if how.startswith("Merge") else v)
+                    _p1_commit_all(nl, f"Import ({how.split()[0]})")
+                    _p1_flash("Import ho gaya.")
+                    st.rerun()
+
+
+# ---------- New list tab ----------
+def _p1_render_new_list_tab():
+    ss = st.session_state
+    st.markdown("<div class='p1-sec'>➕ Nayi custom list banayein</div>", unsafe_allow_html=True)
+    with st.form("p1_newlist_form", clear_on_submit=True):
+        name = st.text_input("List ka naam", placeholder="jaise: Scholarship Types")
+        seed = st.text_area("Shuruaati items (optional)", height=110, placeholder="Har line / comma par ek item")
+        if st.form_submit_button("Create list", type="primary", use_container_width=True):
+            slug = _p1_slug(name)
+            if not slug:
+                _p1_flash("List ka naam likhein.", "⚠️")
+            elif slug in ss.dynamic_lists:
+                _p1_flash("Is naam ki list pehle se hai.", "⚠️")
+            else:
+                nl = json.loads(json.dumps(ss.dynamic_lists))
+                nl[slug] = _p1_clean(_p1_split(seed))
+                _p1_commit_all(nl, f"Nayi list: {name.strip()}")
+                _p1_flash(f"List '{name.strip()}' ban gayi — ab uska naya tab dikhega.")
+            st.rerun()
+
+
+# ---------- MAIN PANEL ----------
+def render_p1_list_manager():
+    ss = st.session_state
+    # missing default keys ko wapas bharo
+    for k, v in DEFAULT_DYNAMIC_LISTS.items():
+        if not isinstance(ss.dynamic_lists.get(k), list):
+            ss.dynamic_lists[k] = list(v)
+    lists = ss.dynamic_lists
+
+    st.markdown(_P1_CSS, unsafe_allow_html=True)
+    st.markdown(
+        f"""<div class="p1-hero"><div>
+        <div class="p1-eyebrow">PANEL 1 · MASTER LISTS</div>
+        <div class="p1-title">{_html_escape_lib.escape(get_panel_title('P1'))}</div>
+        <div class="p1-sub">Saari dropdown lists ek jagah — dekhein, badlein, sort karein, backup lein. Har change turant save hota hai.</div>
+        </div><div class="p1-pill">💾 Last saved: {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'is session me abhi koi change nahi')))}</div></div>""",
+        unsafe_allow_html=True,
+    )
+
+    flash = ss.pop("p1_flash", None)
+    if flash:
+        st.toast(flash[0], icon=flash[1])
+
+    # Overview cards
+    keys = list(lists.keys())
+    for row_start in range(0, len(keys), 4):
+        row_keys = keys[row_start:row_start + 4]
+        cols = st.columns(4)
+        for col, k in zip(cols, row_keys):
+            icon, title, _ = _p1_title(k)
+            vals = lists[k]
+            foot = (f"{vals[0]} → {vals[-1]}" if len(vals) > 1 else (vals[0] if vals else "khali"))
+            col.markdown(
+                f"<div class='p1-card'><div class='p1-card-top'>{icon} {_html_escape_lib.escape(title)}</div>"
+                f"<div class='p1-card-num'>{len(vals)}</div>"
+                f"<div class='p1-card-foot'>{_html_escape_lib.escape(str(foot))}</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.write("")
+
+    # Global search
+    q = st.text_input("🔎 Saari lists me khojein", placeholder="jaise: 2024, result, 25-26 ...", key="p1_global_search")
+    if q.strip():
+        hits = 0
+        for k in keys:
+            m = [v for v in lists[k] if q.strip().casefold() in str(v).casefold()]
+            if m:
+                hits += len(m)
+                icon, title, _ = _p1_title(k)
+                st.markdown(f"**{icon} {title}** · {len(m)} mile", unsafe_allow_html=False)
+                st.markdown(_p1_chips(m, start=1), unsafe_allow_html=True)
+        if not hits:
+            st.info("Kisi list me ye nahi mila.")
+
+    st.write("")
+    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🕘 History & Backup"]
+    tabs = st.tabs(tab_labels)
+    for tab, k in zip(tabs[:len(keys)], keys):
+        with tab:
+            _p1_render_list_tab(k)
+    with tabs[len(keys)]:
+        _p1_render_new_list_tab()
+    with tabs[len(keys) + 1]:
+        _p1_render_backup_tab()
+
+
+# ==========================================================
 # 🎨 स्टेप 4: डायनेमिक सीएसएस (CSS) रेंडरिंग इंजन (परफेक्ट स्क्रीन हाइड फिक्स)
 # ==========================================================
 b_color = st.session_state.pre_login_config.get("notice_board_border_color", "#FF5733")
@@ -2714,18 +3159,18 @@ st.markdown(f"""
        ============================================================ */
     @media screen {{
         :root {{
-            --ink: #231A1C;
-            --g900: #3D0B14;
-            --g800: #4F111B;
-            --g700: #7B1E2B;
-            --g600: #9A2D3C;
-            --brass: #C8A24A;
-            --brass-dk: #9C7A25;
-            --brass-lt: #E8CF8B;
-            --paper: #FAF8F5;
+            --ink: #10201C;
+            --g900: #0B241F;
+            --g800: #12352E;
+            --g700: #1B4D42;
+            --g600: #2A6657;
+            --brass: #B08D3C;
+            --brass-dk: #8A6B22;
+            --brass-lt: #DCC585;
+            --paper: #F2F4F1;
             --surface: #FFFFFF;
-            --rule: #E6DFD6;
-            --muted: #7A6B6E;
+            --rule: #D3DBD6;
+            --muted: #5B6B64;
             --seal: #8E2A2A;
             --serif: 'Newsreader', 'Noto Serif Devanagari', Georgia, 'Times New Roman', serif;
             --sans: 'Public Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
@@ -2769,16 +3214,16 @@ st.markdown(f"""
             position: relative; overflow: hidden; text-align: center; margin-bottom: 18px;
             padding: 34px 20px 26px; border-radius: 3px; background: var(--g800);
             background-image: linear-gradient(180deg, var(--g800) 0%, var(--g900) 100%);
-            border: 0; box-shadow: 0 10px 30px rgba(79,17,27,0.22);
+            border: 0; box-shadow: 0 10px 30px rgba(11,36,31,0.22);
         }}
         .law-hero::before {{ content: ""; position: absolute; inset: 9px; border: 1px solid var(--brass-lt); border-radius: 1px; pointer-events: none; }}
-        .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(232,207,139,0.35); border-radius: 1px; pointer-events: none; }}
+        .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(220,197,133,0.35); border-radius: 1px; pointer-events: none; }}
         .law-hero-logo {{ display: flex; justify-content: center; position: relative; z-index: 2; }}
         .law-hero .law-logo-wrap {{ margin: 0 auto; }}
         .law-hero .law-logo {{
             width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
             border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g900);
-            box-shadow: 0 0 0 6px rgba(232,207,139,0.14); transition: width .25s ease, height .25s ease;
+            box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease;
         }}
         .law-hero .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
         .law-hero .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
@@ -2831,7 +3276,7 @@ st.markdown(f"""
         .law-login-head .s {{ font-size: 13px; color: var(--muted); letter-spacing: 0.08em; margin-top: 3px; }}
         div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
             background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--g700);
-            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(79,17,27,0.10);
+            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(11,36,31,0.10);
         }}
 
         /* --- Buttons --- */
@@ -2840,9 +3285,9 @@ st.markdown(f"""
             padding: 0.55rem 1.2rem !important; transition: background .15s ease, box-shadow .15s ease !important; transform: none !important;
         }}
         .stButton > button[kind="primary"] {{ background: var(--g700) !important; background-image: none !important; border: 1px solid var(--g700) !important; color: #fff !important; }}
-        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(79,17,27,0.28) !important; }}
+        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(11,36,31,0.28) !important; }}
         .stButton > button[kind="secondary"] {{ background: var(--surface) !important; color: var(--g700) !important; border: 1.5px solid var(--g700) !important; }}
-        .stButton > button[kind="secondary"]:hover {{ background: #FBF3F4 !important; }}
+        .stButton > button[kind="secondary"]:hover {{ background: #E8F0EC !important; }}
         .stDownloadButton > button {{ background: var(--brass) !important; background-image: none !important; color: #1E1704 !important; border: 1px solid var(--brass-dk) !important; }}
         .stDownloadButton > button:hover {{ background: var(--brass-lt) !important; box-shadow: none !important; }}
 
@@ -2852,7 +3297,7 @@ st.markdown(f"""
             background: var(--surface) !important; border-color: var(--rule) !important; border-radius: 3px !important;
         }}
         .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{
-            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(123,30,43,0.18) !important;
+            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(27,77,66,0.18) !important;
         }}
         label[data-testid="stWidgetLabel"] p {{ font-weight: 600; color: var(--g800); }}
 
@@ -2870,11 +3315,11 @@ st.markdown(f"""
 
         /* --- Sidebar: law-library spine --- */
         [data-testid="stSidebar"] {{ background: var(--g900) !important; background-image: none !important; border-right: 3px double var(--brass) !important; }}
-        [data-testid="stSidebar"] * {{ color: #F7EEEF !important; }}
+        [data-testid="stSidebar"] * {{ color: #E9EFEC !important; }}
         [data-testid="stSidebar"] hr {{ border-top: 1px solid rgba(255,255,255,0.14) !important; }}
         [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
             font-family: var(--serif) !important; font-size: 18px !important; font-weight: 600 !important; color: var(--brass-lt) !important;
-            padding-bottom: 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid rgba(232,207,139,0.35) !important;
+            padding-bottom: 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid rgba(220,197,133,0.35) !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] {{ display: flex !important; flex-direction: column !important; gap: 2px !important; margin-top: 8px !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label {{
@@ -2882,7 +3327,7 @@ st.markdown(f"""
             padding: 11px 14px !important; margin: 0 !important; width: 100% !important; cursor: pointer !important; transition: background .15s ease !important; transform: none !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{ background: rgba(255,255,255,0.07) !important; }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{ background: rgba(232,207,139,0.14) !important; border-left-color: var(--brass-lt) !important; box-shadow: none !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{ background: rgba(220,197,133,0.14) !important; border-left-color: var(--brass-lt) !important; box-shadow: none !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #FFFFFF !important; font-weight: 700 !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {{ display: none !important; }}
         [data-testid="stSidebar"] .stButton > button[kind="primary"] {{ background: var(--brass) !important; border-color: var(--brass-dk) !important; }}
@@ -2897,21 +3342,21 @@ st.markdown(f"""
     @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
     /* ===== INSTITUTE OF LAW — structure: pediment masthead, notice board, top bar ===== */
     @media screen {{
-        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(79,17,27,0.22); overflow: hidden; }}
+        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(11,36,31,0.22); overflow: hidden; }}
         .il-ped {{ display: block; width: min(560px, 90%); height: auto; margin: 26px auto 0; }}
-        .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(232,207,139,0.55); border-bottom: 1px solid rgba(232,207,139,0.55); background: rgba(255,255,255,0.03); }}
-        .il-columns {{ height: 34px; border-bottom: 3px solid rgba(232,207,139,0.5); background: repeating-linear-gradient(90deg, rgba(232,207,139,0.30) 0 10px, transparent 10px 34px); }}
+        .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(220,197,133,0.55); border-bottom: 1px solid rgba(220,197,133,0.55); background: rgba(255,255,255,0.03); }}
+        .il-columns {{ height: 34px; border-bottom: 3px solid rgba(220,197,133,0.5); background: repeating-linear-gradient(90deg, rgba(220,197,133,0.30) 0 10px, transparent 10px 34px); }}
         .il-mast-body {{ display: flex; align-items: center; justify-content: center; gap: 26px; padding: 30px 28px 28px; text-align: left; flex-wrap: wrap; }}
         .il-mast-body .law-logo-wrap {{ flex-shrink: 0; margin: 0; }}
-        .il-mast-body .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); box-shadow: 0 0 0 6px rgba(232,207,139,0.14); transition: width .25s ease, height .25s ease; }}
+        .il-mast-body .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease; }}
         .il-mast-body .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
         .il-mast-body .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
         .il-mast-body .law-logo-fb {{ font-size: 44px; }}
         .il-mast-text {{ max-width: 640px; }}
         .il-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; line-height: 1.3; }}
         .il-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.18; margin-top: 6px; }}
-        .il-pillars {{ display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(232,207,139,0.35); background: var(--g800); }}
-        .il-pillars > div {{ padding: 16px 12px 18px; border-right: 1px solid rgba(232,207,139,0.25); }}
+        .il-pillars {{ display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(220,197,133,0.35); background: var(--g800); }}
+        .il-pillars > div {{ padding: 16px 12px 18px; border-right: 1px solid rgba(220,197,133,0.25); }}
         .il-pillars > div:last-child {{ border-right: 0; }}
         .il-pillars b {{ display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; color: #fff; }}
         .il-pillars span {{ display: block; margin-top: 2px; font-size: 13px; color: var(--brass-lt); }}
@@ -2924,11 +3369,11 @@ st.markdown(f"""
         .notice-board p {{ position: relative; margin: 0 !important; padding: 12px 22px 12px 40px; border-bottom: 1px solid var(--rule); }}
         .notice-board p:last-child {{ border-bottom: 0; }}
         .notice-board p::before {{ content: ""; position: absolute; left: 22px; top: 20px; width: 7px; height: 7px; background: var(--brass); }}
-        .notice-board p:nth-child(even) {{ background: #FBF7F7; }}
+        .notice-board p:nth-child(even) {{ background: #F8FAF8; }}
 
         /* Post-login top bar */
         .il-topbar {{ display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 22px 18px; background: var(--g900); border-bottom: 4px solid var(--brass); border-radius: 3px; position: relative; }}
-        .il-topbar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(232,207,139,0.45) 0 6px, transparent 6px 18px); }}
+        .il-topbar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(220,197,133,0.45) 0 6px, transparent 6px 18px); }}
         .il-top-left {{ display: flex; align-items: center; gap: 16px; }}
         .il-topbar .law-logo-wrap {{ margin: 0; }}
         .il-topbar .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); transition: width .25s ease, height .25s ease; }}
@@ -2938,12 +3383,12 @@ st.markdown(f"""
         .il-top-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
         .il-top-right {{ font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em; color: var(--brass-lt); }}
         .il-session {{ display: flex; align-items: center; gap: 10px; height: 100%; min-height: 44px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--g600); border-radius: 3px; font-size: 14px; }}
-        .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #C8A24A; flex-shrink: 0; }}
+        .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #2E9E6B; flex-shrink: 0; }}
         .il-session b {{ color: var(--g800); }}
     }}
     @media screen and (max-width: 640px) {{
         .il-pillars {{ grid-template-columns: 1fr; }}
-        .il-pillars > div {{ border-right: 0; border-bottom: 1px solid rgba(232,207,139,0.25); padding: 12px; }}
+        .il-pillars > div {{ border-right: 0; border-bottom: 1px solid rgba(220,197,133,0.25); padding: 12px; }}
         .il-mast-body {{ flex-direction: column; text-align: center; padding: 22px 14px; }}
         .il-top-right {{ display: none; }}
         .il-topbar {{ padding: 12px 14px 18px; }}
@@ -2972,7 +3417,7 @@ if st.session_state.user_role is None:
         _hero_size = max(int(logo_w), 170)
         header_html = f"""
         <div class="il-masthead">
-            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#E8CF8B" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#E8CF8B" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#E8CF8B" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#E8CF8B">⚖</text></svg>
+            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
             <div class="il-frieze">INSTITUTE OF LAW</div>
             <div class="il-columns"></div>
             <div class="il-mast-body">
@@ -3167,6 +3612,7 @@ else:
     allowed_panels = []
     if role == "full_admin":
         allowed_panels = list(DEFAULT_PANELS.keys()) 
+    elif role == "p1_role": allowed_panels = ["P1"]
     elif role == "p2_role": allowed_panels = ["P2"]
     elif role == "p7_role": allowed_panels = ["P7"]
 
@@ -3239,7 +3685,10 @@ else:
         # ----------------------------------------------------------------------
         # P2: PANEL ADMISSION MODULE (Displays Only Content Explicitly Approved for P2)
         # ----------------------------------------------------------------------
-        if current_panel_id == "P2":
+        if current_panel_id == "P1":
+            render_p1_list_manager()
+
+        elif current_panel_id == "P2":
             st.header(f"🎓 {get_panel_title('P2')} (Admission Control & Payment Tracker)")
             
             # 🔍 Isolated Firewall Query Filter Rule
@@ -6501,18 +6950,22 @@ body.blankmode #marksSet { display:none; }
                 col_drop1, col_drop2, col_drop3 = st.columns(3)
                 with col_drop1:
                     st.markdown("##### 📁 1. File Segments / Types")
-                    edited_file_types = st.text_area("File Types (एक प्रति लाइन):", value="\n".join(st.session_state.p1_dropdown_schemas["file_types"]), height=140, key="p15_custom_file_types_text")
+                    edited_file_types = st.text_area("File Types (एक प्रति लाइन):", value="\n".join(st.session_state.p1_dropdown_schemas["file_types"]), height=140, key=f"p15_custom_file_types_text_{st.session_state.get('p1_global_rev', 0)}")
                 with col_drop2:
                     st.markdown("##### 📆 2. Academic Years")
-                    edited_years = st.text_area("Admission Years (एक प्रति लाइन):", value="\n".join(st.session_state.p1_dropdown_schemas["academic_years"]), height=140, key="p15_custom_years_text")
+                    edited_years = st.text_area("Admission Years (एक प्रति लाइन):", value="\n".join(st.session_state.p1_dropdown_schemas["academic_years"]), height=140, key=f"p15_custom_years_text_{st.session_state.get('p1_global_rev', 0)}")
                 with col_drop3:
                     st.markdown("##### ⏳ 3. Academic Sessions")
-                    edited_sessions = st.text_area("Admission Sessions (एक प्रति line):", value="\n".join(st.session_state.p1_dropdown_schemas["academic_sessions"]), height=140, key="p15_custom_sessions_text")
+                    edited_sessions = st.text_area("Admission Sessions (एक प्रति line):", value="\n".join(st.session_state.p1_dropdown_schemas["academic_sessions"]), height=140, key=f"p15_custom_sessions_text_{st.session_state.get('p1_global_rev', 0)}")
                 
                 if st.button("💾 Apply & Update Master Dropdown Framework", type="primary", use_container_width=True, key="p15_save_dropdowns_btn"):
                     st.session_state.p1_dropdown_schemas["file_types"] = [line.strip() for line in edited_file_types.split("\n") if line.strip()]
                     st.session_state.p1_dropdown_schemas["academic_years"] = [line.strip() for line in edited_years.split("\n") if line.strip()]
                     st.session_state.p1_dropdown_schemas["academic_sessions"] = [line.strip() for line in edited_sessions.split("\n") if line.strip()]
+                    st.session_state.dynamic_lists = st.session_state.p1_dropdown_schemas
+                    save_dynamic_lists(st.session_state.dynamic_lists)
+                    save_p1_dropdown_schemas()
+                    st.session_state["p1_global_rev"] = st.session_state.get("p1_global_rev", 0) + 1
                     st.success("🎉 ड्रॉपडाउन सूचियाँ सफलतापूर्वक अपडेट हो गईं!")
                     st.rerun()
 
