@@ -5780,18 +5780,20 @@ body.signmode #marksSet { display:none; }
                                 "<colgroup><col style='width:6%'><col style='width:12%'><col style='width:21%'><col style='width:21%'>"
                                 + "".join(f"<col style='width:{_f6_pw}%'>" for _ in range(_f6_n)) + "<col style='width:7%'></colgroup>"
                             )
-                            # Agar kisi bhi student ka Roll No. khali hai (Unique ID dikhegi) to heading badal jaati hai
-                            _f6_roll_hdr = "Roll No. / Unique ID" if any(
-                                not _f6_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list
-                            ) else "Roll No."
+                            # Ek bhi student ka Roll No. ho => header "Roll No." aur column me sirf Roll No.; koi roll na ho => header "Unique ID" aur sirf Unique ID
+                            _f6_has_roll = any(
+                                _f6_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list
+                            )
+                            _f6_roll_hdr = "Roll No." if _f6_has_roll else "Unique ID"
                             _f6_pages = ""
                             for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
                                 _rows = ""
                                 for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
                                     _rec = records_list[_i]
                                     # Roll No. khali ho to uski jagah Unique ID aayegi (Roll No. ki jagah Student Name nahi)
-                                    _roll = _f6_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
-                                    if not _roll:
+                                    if _f6_has_roll:
+                                        _roll = _f6_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
+                                    else:
                                         _roll = _f6_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
                                     _tds = ""
                                     for _cv in _f6_cells[_i]:
