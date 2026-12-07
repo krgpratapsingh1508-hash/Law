@@ -6568,10 +6568,17 @@ body.blankmode #marksSet { display:none; }
                         if uploaded_master_file is not None:
                             st.info(f"📁ं चयनित फ़ाइल: `{uploaded_master_file.name}` प्रोसेस होने के लिए तैयार है।")
                             
-                            confirm_overwrite_checkbox = st.checkbox(
-                                "मैं प्रमाणित करता हूँ कि मैं पुराना मास्टर डेटा डिलीट करके इस नई फ़ाइल को लाइव डेटाबेस बनाना चाहता हूँ।",
-                                key=f"p15_master_chk_run_{st.session_state.p15_uploader_reset_counter}"
+                            st.markdown("मैं प्रमाणित करता हूँ कि मैं पुराना मास्टर डेटा डिलीट करके इस नई फ़ाइल को लाइव डेटाबेस बनाना चाहता हूँ।")
+                            _confirm_done_text = st.text_input(
+                                "✅ पुष्टि के लिए नीचे **done** लिखें:",
+                                placeholder="done",
+                                key=f"p15_master_done_txt_run_{st.session_state.p15_uploader_reset_counter}"
                             )
+                            confirm_overwrite_checkbox = (_confirm_done_text or "").strip().lower() == "done"
+                            if _confirm_done_text and not confirm_overwrite_checkbox:
+                                st.warning("⚠️ पुष्टि के लिए सही शब्द **done** लिखें।")
+                            elif confirm_overwrite_checkbox:
+                                st.success("✅ पुष्टि मिल गई — अब नीचे का बटन दबा सकते हैं।")
                             
                             if st.button("💥 FORCE OVERWRITE COMPLETE MASTER DATABASE NOW", type="primary", use_container_width=True, disabled=not confirm_overwrite_checkbox):
                                 try:
