@@ -2837,120 +2837,102 @@ st.markdown(f"""
     }}
 
     /* ============================================================
-       ⚖️ LAW DEPARTMENT THEME — Navy + Antique Gold + Parchment, Serif headings
-       Sirf screen par lagu (print/foil par koi asar nahi).
+       ⚖️ LEGAL / LAW DEPARTMENT THEME v2 — Maroon + Warm White + thin Gold
+       Clean, light, professional. Sirf screen par lagu (print par asar nahi).
        ============================================================ */
     @media screen {{
         :root {{
-            --pg-navy: #0B1D3A;
-            --pg-navy-light: #17407A;
-            --pg-gold: #B8902F;
-            --pg-gold-dark: #8E6C1C;
-            --pg-bg: #F6F1E4;
-            --pg-surface: #FFFDF7;
-            --pg-border: #D8CCAA;
-            --pg-text: #1A2233;
-            --law-serif: 'Playfair Display', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+            --pg-navy: #7B1E2B;
+            --pg-navy-light: #9A2D3C;
+            --pg-gold: #C8A24A;
+            --pg-gold-dark: #9C7A25;
+            --pg-bg: #FAF8F5;
+            --pg-surface: #FFFFFF;
+            --pg-border: #E6DFD6;
+            --pg-text: #231A1C;
+            --law-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
         }}
-        [data-testid="stAppViewContainer"], .main, body {{
-            background:
-                linear-gradient(180deg, rgba(184,144,47,0.10) 0, rgba(184,144,47,0) 220px),
-                var(--pg-bg) !important;
-        }}
-        h1, h2, h3, h4 {{ font-family: var(--law-serif) !important; letter-spacing: 0.3px; }}
+        [data-testid="stAppViewContainer"], .main, body {{ background: var(--pg-bg) !important; }}
+        h1, h2, h3, h4 {{ font-family: var(--law-serif) !important; color: #4F111B !important; }}
         .stMarkdown h1, .stMarkdown h2, div[data-testid="stHeadingWithActionElements"] h1,
-        div[data-testid="stHeadingWithActionElements"] h2 {{
-            border-bottom: 4px double var(--pg-gold) !important;
-        }}
+        div[data-testid="stHeadingWithActionElements"] h2 {{ border-bottom: 2px solid var(--pg-gold) !important; }}
         .notice-board {{
-            background: var(--pg-surface) !important;
-            border: 1px solid var(--pg-border) !important;
-            border-left: 6px solid var(--pg-gold) !important;
-            box-shadow: 0 2px 8px rgba(11,29,58,0.08) !important;
+            background: #FFFFFF !important; border: 1px solid var(--pg-border) !important;
+            border-left: 5px solid #7B1E2B !important; box-shadow: 0 1px 6px rgba(79,17,27,0.08) !important;
         }}
-        .notice-title {{ font-family: var(--law-serif) !important; color: var(--pg-navy) !important; }}
+        .notice-title {{ font-family: var(--law-serif) !important; color: #7B1E2B !important; }}
 
         /* --- Header banner (login + panel ke andar) --- */
         .law-banner {{
             display: flex; align-items: center; gap: 20px; margin-bottom: 18px;
-            background: linear-gradient(135deg, #0B1D3A 0%, #14325F 100%);
-            border-top: 5px solid #B8902F; border-bottom: 4px double #B8902F;
-            border-radius: 10px; padding: 16px 22px;
-            box-shadow: 0 6px 18px rgba(11,29,58,0.25);
-            position: relative; overflow: hidden;
+            background: #FFFFFF; border: 1px solid var(--pg-border);
+            border-left: 8px solid #7B1E2B; border-radius: 10px; padding: 16px 22px;
+            box-shadow: 0 2px 10px rgba(79,17,27,0.08); position: relative; overflow: hidden;
         }}
         .law-banner::after {{
-            content: "⚖"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
-            font-size: 84px; color: rgba(230,200,117,0.13); pointer-events: none;
+            content: "⚖"; position: absolute; right: 20px; top: 50%; transform: translateY(-50%);
+            font-size: 78px; color: rgba(123,30,43,0.07); pointer-events: none;
         }}
         .law-banner .law-logo {{
             flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-            border-radius: 50%; border: 3px solid #E6C875; background: #FFFDF7;
-            box-shadow: 0 0 0 3px #0B1D3A, 0 4px 12px rgba(0,0,0,0.35);
+            border-radius: 10px; border: 2px solid #C8A24A; background: #FFFFFF;
+            box-shadow: 0 2px 8px rgba(79,17,27,0.15);
         }}
-        .law-banner .law-mantra {{ margin: 0; color: #E6C875; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.6px; }}
-        .law-banner .law-title {{ margin: 4px 0 0 0; color: #FBF7EA; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
-        .law-banner .law-tag {{ margin-top: 6px; color: rgba(251,247,234,0.72); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }}
+        .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
+        .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
+        .law-banner .law-tag {{ margin-top: 6px; color: #8A7F78; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }}
 
         /* --- Login card --- */
-        .law-login-head {{
-            text-align: center; padding: 14px 10px 10px 10px; margin-bottom: 6px;
-            border-bottom: 1px solid var(--pg-border);
-        }}
+        .law-login-head {{ text-align: center; padding: 6px 10px 12px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--pg-border); }}
         .law-login-head .seal {{
-            width: 62px; height: 62px; margin: 0 auto 8px auto; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center; font-size: 30px;
-            background: linear-gradient(135deg, #0B1D3A, #17407A); color: #E6C875;
-            border: 3px solid #B8902F; box-shadow: 0 0 0 3px #FFFDF7, 0 4px 12px rgba(11,29,58,0.3);
+            width: 56px; height: 56px; margin: 0 auto 8px auto; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 26px;
+            background: #FBF3F4; color: #7B1E2B; border: 2px solid #C8A24A;
         }}
-        .law-login-head .t {{ font-family: var(--law-serif); font-size: 22px; font-weight: 700; color: var(--pg-navy); }}
-        .law-login-head .s {{ font-size: 12px; color: var(--pg-gold-dark); letter-spacing: 2.5px; text-transform: uppercase; margin-top: 2px; }}
+        .law-login-head .t {{ font-family: var(--law-serif); font-size: 21px; font-weight: 700; color: #4F111B; }}
+        .law-login-head .s {{ font-size: 11px; color: #9C7A25; letter-spacing: 3px; text-transform: uppercase; margin-top: 3px; }}
         div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
-            background: var(--pg-surface); border: 1px solid var(--pg-border);
-            border-top: 5px solid var(--pg-gold); border-radius: 12px;
-            padding: 18px 22px 22px 22px; box-shadow: 0 8px 24px rgba(11,29,58,0.12);
+            background: #FFFFFF; border: 1px solid var(--pg-border); border-top: 4px solid #7B1E2B;
+            border-radius: 10px; padding: 18px 22px 22px 22px; box-shadow: 0 6px 20px rgba(79,17,27,0.10);
         }}
 
-        /* --- Buttons: navy + gold sheen --- */
-        .stButton > button {{ border-radius: 6px !important; letter-spacing: 0.3px; }}
+        /* --- Buttons --- */
+        .stButton > button {{ border-radius: 6px !important; }}
         .stButton > button[kind="primary"] {{
-            background: linear-gradient(135deg, #0B1D3A 0%, #17407A 100%) !important;
-            border: 1px solid #B8902F !important; color: #FBF7EA !important;
+            background: #7B1E2B !important; border: 1px solid #7B1E2B !important; color: #FFFFFF !important;
         }}
-        .stButton > button[kind="primary"]:hover {{ box-shadow: 0 4px 14px rgba(184,144,47,0.45) !important; }}
-        .stButton > button[kind="secondary"] {{ border: 1.5px solid #0B1D3A !important; background: #FFFDF7 !important; }}
-        .stDownloadButton > button {{ border-radius: 6px !important; }}
+        .stButton > button[kind="primary"]:hover {{ background: #9A2D3C !important; box-shadow: 0 4px 12px rgba(123,30,43,0.35) !important; }}
+        .stButton > button[kind="secondary"] {{ border: 1.5px solid #7B1E2B !important; color: #7B1E2B !important; background: #FFFFFF !important; }}
+        .stButton > button[kind="secondary"]:hover {{ background: #FBF3F4 !important; }}
+        .stDownloadButton > button {{ background: #C8A24A !important; color: #3A2A06 !important; border-radius: 6px !important; }}
 
-        /* --- Inputs, alerts, tables --- */
+        /* --- Inputs, alerts, tables, tabs --- */
         .stTextInput input, .stNumberInput input, .stTextArea textarea,
-        .stSelectbox div[data-baseweb="select"] > div {{ background: #FFFDF7 !important; border-color: var(--pg-border) !important; }}
-        div[data-testid="stAlert"] {{ background-color: #FFFDF7 !important; border: 1px solid var(--pg-border) !important; border-left: 5px solid var(--pg-gold) !important; }}
+        .stSelectbox div[data-baseweb="select"] > div {{ background: #FFFFFF !important; border-color: var(--pg-border) !important; }}
+        .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{ border-color: #7B1E2B !important; box-shadow: 0 0 0 1px #7B1E2B !important; }}
+        div[data-testid="stAlert"] {{ border-left: 5px solid #7B1E2B !important; }}
         div[data-testid="stDataFrame"] [role="columnheader"],
-        div[data-testid="stDataEditor"] [role="columnheader"] {{ background: #0B1D3A !important; color: #E6C875 !important; }}
-        button[data-baseweb="tab"][aria-selected="true"] {{ border-bottom: 3px solid var(--pg-gold) !important; }}
-        details {{ background: #FFFDF7 !important; border: 1px solid var(--pg-border) !important; }}
-        hr {{ border-top: 3px double var(--pg-border) !important; }}
+        div[data-testid="stDataEditor"] [role="columnheader"] {{ background: #7B1E2B !important; color: #FFFFFF !important; }}
+        button[data-baseweb="tab"][aria-selected="true"] {{ color: #7B1E2B !important; border-bottom: 3px solid #C8A24A !important; }}
 
         /* --- Sidebar (panel navigation) --- */
         [data-testid="stSidebar"] {{
-            background: linear-gradient(180deg, #0B1D3A 0%, #060F20 100%) !important;
-            border-right: 3px solid #B8902F !important;
+            background: linear-gradient(180deg, #4F111B 0%, #2B0910 100%) !important;
+            border-right: 1px solid #2B0910 !important;
         }}
         [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
-            font-family: var(--law-serif) !important; color: #E6C875 !important;
-            border-bottom: 2px solid rgba(230,200,117,0.4) !important;
+            font-family: var(--law-serif) !important; color: #E8CF8B !important;
+            border-bottom: 1px solid rgba(232,207,139,0.4) !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] label {{
-            border-radius: 6px !important; border-left: 4px solid rgba(230,200,117,0.35) !important;
+            border-radius: 6px !important; background: rgba(255,255,255,0.06) !important;
+            border: 1px solid rgba(255,255,255,0.14) !important; border-left: 4px solid rgba(232,207,139,0.5) !important;
         }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{
-            background: rgba(184,144,47,0.2) !important; border-color: #E6C875 !important;
-        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{ background: rgba(200,162,74,0.22) !important; border-color: #C8A24A !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{
-            background: linear-gradient(135deg, #E6C875 0%, #B8902F 100%) !important;
-            border-left: 4px solid #FBF7EA !important;
+            background: #FFFFFF !important; border: 1px solid #FFFFFF !important; border-left: 4px solid #C8A24A !important;
         }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #0B1D3A !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #4F111B !important; font-weight: 700 !important; }}
     }}
     </style>
 """, unsafe_allow_html=True)
