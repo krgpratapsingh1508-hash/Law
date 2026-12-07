@@ -2268,6 +2268,23 @@ def get_image_base64(path):
             return f"data:image/png;base64,{base64.b64encode(image_file.read()).decode()}"
     return ""
 
+def first_existing_logo_b64(*paths):
+    """Diye gaye paths me se pehli maujood image ka base64 lauta deta hai (nahi mile to khaali)."""
+    for _pth in paths:
+        if _pth:
+            _b = get_image_base64(_pth)
+            if _b:
+                return _b
+    return ""
+
+def law_round_logo_html(b64, size):
+    """Gol logo — tap karne par bada ho jata hai, dobara tap karne par wapas apne size me (pure CSS, <details> trick)."""
+    size = int(size)
+    big = max(size * 2, 220)
+    inner = f"<img src='{b64}' alt='logo'>" if b64 else "<span class='law-logo-fb'>⚖️</span>"
+    return (f"<details class='law-logo-wrap' style='--ls:{size}px;--lb:{big}px;'>"
+            f"<summary title='Tap: bada / chhota'><div class='law-logo'>{inner}</div></summary></details>")
+
 # ==========================================================
 # 🧠 स्टेप 3: सेशन स्टेट वेरिएबल्स इनिशियलाइज़ेशन
 # ==========================================================
@@ -2873,11 +2890,19 @@ st.markdown(f"""
             content: "⚖"; position: absolute; right: 20px; top: 50%; transform: translateY(-50%);
             font-size: 78px; color: rgba(123,30,43,0.07); pointer-events: none;
         }}
+        .law-banner {{ flex-wrap: wrap; }}
+        .law-logo-wrap {{ flex-shrink: 0; margin: 0; padding: 0; border: none !important; background: transparent !important; position: relative; z-index: 2; }}
+        .law-logo-wrap summary {{ list-style: none; cursor: zoom-in; outline: none; padding: 0; display: block; }}
+        .law-logo-wrap summary::-webkit-details-marker {{ display: none; }}
+        .law-logo-wrap[open] summary {{ cursor: zoom-out; }}
         .law-banner .law-logo {{
-            flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-            border-radius: 10px; border: 2px solid #C8A24A; background: #FFFFFF;
-            box-shadow: 0 2px 8px rgba(79,17,27,0.15);
+            width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
+            border-radius: 50%; border: 3px solid #C8A24A; background: #FFFFFF;
+            box-shadow: 0 2px 8px rgba(79,17,27,0.25); transition: width .25s ease, height .25s ease;
         }}
+        .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 78vw); height: min(var(--lb), 78vw); }}
+        .law-banner .law-logo img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+        .law-banner .law-logo-fb {{ font-size: 40px; }}
         .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
         .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
         .law-banner .law-tag {{ margin-top: 6px; color: #8A7F78; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }}
@@ -2957,9 +2982,7 @@ if st.session_state.user_role is None:
         # ⚖️ Law Department style banner (logo, mantra aur title config se hi aate hain)
         header_html = f"""
         <div class="law-banner">
-            <div class="law-logo" style="width: {logo_w}px; height: {logo_h}px;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<span style='font-size:48px;'>⚖️</span>"}
-            </div>
+            {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), logo_w)}
             <div style="position: relative; z-index: 1;">
                 <h3 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h3>
                 <h1 class="law-title" style="font-size: {title_font_px}px;">{sys_title}</h1>
@@ -3122,9 +3145,7 @@ else:
         # ⚖️ Panel ke andar bhi Law Department style compact banner
         panel_header_html = f"""
         <div class="print-hide law-banner" style="padding: 12px 18px; gap: 16px; margin-bottom: 14px;">
-            <div class="law-logo" style="width: {logo_w}px; height: {logo_h}px;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<span style='font-size:34px;'>⚖️</span>"}
-            </div>
+            {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), logo_w)}
             <div style="position: relative; z-index: 1;">
                 <h4 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h4>
                 <h2 class="law-title" style="font-size: {title_font_px}px; border: none !important;">{sys_title}</h2>
@@ -3158,10 +3179,12 @@ else:
     if not active_tabs_names:
         st.warning("⚠️ वर्तमान में आपकी भूमिका के लिए कोई भी पैनल एक्टिव नहीं किया गया है।")
     else:
+        _sb_logo_b64 = first_existing_logo_b64("logo pratap.png", logo_file_path)
+        _sb_logo_inner = (f"<img src='{_sb_logo_b64}' style='width:100%; height:100%; object-fit:cover; display:block;'>" if _sb_logo_b64 else "🏛️")
         st.sidebar.markdown(
             f"""
             <div style="display:flex; align-items:center; gap:10px; padding:2px 2px 14px 2px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.15);">
-                <div style="width:38px; height:38px; border-radius:9px; background:linear-gradient(135deg,#C9973F,#A97A25); display:flex; align-items:center; justify-content:center; font-size:19px; box-shadow:0 2px 6px rgba(0,0,0,0.3); flex-shrink:0;">🏛️</div>
+                <div style="width:44px; height:44px; border-radius:50%; overflow:hidden; background:linear-gradient(135deg,#C9973F,#A97A25); display:flex; align-items:center; justify-content:center; font-size:19px; border:2px solid #E8CF8B; box-shadow:0 2px 6px rgba(0,0,0,0.3); flex-shrink:0;">{_sb_logo_inner}</div>
                 <div style="line-height:1.25;">
                     <div style="font-size:13px; color:#E9C989; font-weight:700;">{username.upper()}</div>
                     <div style="font-size:11px; color:rgba(242,245,250,0.65);">{role.upper()} · {len(active_tabs_names)} Module{'s' if len(active_tabs_names) != 1 else ''} Active</div>
