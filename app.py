@@ -2909,11 +2909,11 @@ st.markdown(f"""
         .sb-logo-wrap summary {{ list-style:none; cursor:zoom-in; outline:none; padding:0; display:block; }}
         .sb-logo-wrap summary::-webkit-details-marker {{ display:none; }}
         .sb-logo-wrap[open] summary {{ cursor:zoom-out; }}
-        .sb-logo-sq {{ width:56px; height:56px; border-radius:10px; overflow:hidden; background:#FFFFFF;
+        .sb-logo-sq {{ width:56px; height:56px; border-radius:10px; overflow:hidden; background:#3D0B14;
             border:2px solid #E8CF8B; box-shadow:0 2px 6px rgba(0,0,0,0.3);
             display:flex; align-items:center; justify-content:center; font-size:24px;
             transition:width .25s ease, height .25s ease; }}
-        .sb-logo-sq img {{ width:100%; height:100%; object-fit:cover; display:block; }}
+        .sb-logo-sq img {{ width:100%; height:100%; object-fit:contain; display:block; }}
         .sb-logo-wrap[open] .sb-logo-sq {{ width:210px; height:210px; max-width:80vw; max-height:80vw; }}
         .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
         .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
