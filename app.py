@@ -2895,6 +2895,59 @@ st.markdown(f"""
         h1 {{ font-size: 1.6rem !important; }} h2 {{ font-size: 1.3rem !important; }}
     }}
     @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
+    /* ===== INSTITUTE OF LAW — structure: pediment masthead, notice board, top bar ===== */
+    @media screen {{
+        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(11,36,31,0.22); overflow: hidden; }}
+        .il-ped {{ display: block; width: min(560px, 90%); height: auto; margin: 26px auto 0; }}
+        .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(220,197,133,0.55); border-bottom: 1px solid rgba(220,197,133,0.55); background: rgba(255,255,255,0.03); }}
+        .il-columns {{ height: 34px; border-bottom: 3px solid rgba(220,197,133,0.5); background: repeating-linear-gradient(90deg, rgba(220,197,133,0.30) 0 10px, transparent 10px 34px); }}
+        .il-mast-body {{ display: flex; align-items: center; justify-content: center; gap: 26px; padding: 30px 28px 28px; text-align: left; flex-wrap: wrap; }}
+        .il-mast-body .law-logo-wrap {{ flex-shrink: 0; margin: 0; }}
+        .il-mast-body .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease; }}
+        .il-mast-body .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
+        .il-mast-body .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+        .il-mast-body .law-logo-fb {{ font-size: 44px; }}
+        .il-mast-text {{ max-width: 640px; }}
+        .il-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; line-height: 1.3; }}
+        .il-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.18; margin-top: 6px; }}
+        .il-pillars {{ display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(220,197,133,0.35); background: var(--g800); }}
+        .il-pillars > div {{ padding: 16px 12px 18px; border-right: 1px solid rgba(220,197,133,0.25); }}
+        .il-pillars > div:last-child {{ border-right: 0; }}
+        .il-pillars b {{ display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; color: #fff; }}
+        .il-pillars span {{ display: block; margin-top: 2px; font-size: 13px; color: var(--brass-lt); }}
+
+        /* Notice board */
+        .notice-board {{ padding: 0 !important; overflow: hidden; border-top: 1px solid var(--rule) !important; }}
+        .notice-board .notice-title {{ display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 !important; padding: 12px 22px; background: var(--g800); border-bottom: 3px solid var(--brass); }}
+        .notice-title span {{ font-family: var(--serif); font-size: 21px; font-weight: 600; color: #fff; }}
+        .notice-title small {{ font-size: 12px; letter-spacing: 0.08em; color: var(--brass-lt); }}
+        .notice-board p {{ position: relative; margin: 0 !important; padding: 12px 22px 12px 40px; border-bottom: 1px solid var(--rule); }}
+        .notice-board p:last-child {{ border-bottom: 0; }}
+        .notice-board p::before {{ content: ""; position: absolute; left: 22px; top: 20px; width: 7px; height: 7px; background: var(--brass); }}
+        .notice-board p:nth-child(even) {{ background: #F8FAF8; }}
+
+        /* Post-login top bar */
+        .il-topbar {{ display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 22px 18px; background: var(--g900); border-bottom: 4px solid var(--brass); border-radius: 3px; position: relative; }}
+        .il-topbar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(220,197,133,0.45) 0 6px, transparent 6px 18px); }}
+        .il-top-left {{ display: flex; align-items: center; gap: 16px; }}
+        .il-topbar .law-logo-wrap {{ margin: 0; }}
+        .il-topbar .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); transition: width .25s ease, height .25s ease; }}
+        .il-topbar .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
+        .il-topbar .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+        .il-top-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; }}
+        .il-top-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
+        .il-top-right {{ font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em; color: var(--brass-lt); }}
+        .il-session {{ display: flex; align-items: center; gap: 10px; height: 100%; min-height: 44px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--g600); border-radius: 3px; font-size: 14px; }}
+        .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #2E9E6B; flex-shrink: 0; }}
+        .il-session b {{ color: var(--g800); }}
+    }}
+    @media screen and (max-width: 640px) {{
+        .il-pillars {{ grid-template-columns: 1fr; }}
+        .il-pillars > div {{ border-right: 0; border-bottom: 1px solid rgba(220,197,133,0.25); padding: 12px; }}
+        .il-mast-body {{ flex-direction: column; text-align: center; padding: 22px 14px; }}
+        .il-top-right {{ display: none; }}
+        .il-topbar {{ padding: 12px 14px 18px; }}
+    }}
     </style>
 """, unsafe_allow_html=True)
 
@@ -2918,12 +2971,18 @@ if st.session_state.user_role is None:
         # ⚖️ Law Department HERO header — logo (square), mantra, title aur taraju divider ek hi saaf card me
         _hero_size = max(int(logo_w), 170)
         header_html = f"""
-        <div class="law-hero">
-            <div class="law-hero-logo">{law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}</div>
-            <div class="law-hero-mantra" style="font-size: clamp(16px, 5vw, {mantra_font_px}px);">{mantra}</div>
-            <div class="law-hero-title" style="font-size: clamp(20px, 6.2vw, {title_font_px}px);">{sys_title}</div>
-            <div class="law-hero-divider"><span></span><i>⚖</i><span></span></div>
-            <div class="law-hero-tag">Justice · Integrity · Confidentiality</div>
+        <div class="il-masthead">
+            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
+            <div class="il-frieze">INSTITUTE OF LAW</div>
+            <div class="il-columns"></div>
+            <div class="il-mast-body">
+                {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}
+                <div class="il-mast-text">
+                    <div class="il-mantra" style="font-size: clamp(16px, 5vw, {mantra_font_px}px);">{mantra}</div>
+                    <div class="il-title" style="font-size: clamp(20px, 6.2vw, {title_font_px}px);">{sys_title}</div>
+                </div>
+            </div>
+            <div class="il-pillars"><div><b>Justice</b><span>न्याय</span></div><div><b>Integrity</b><span>सत्यनिष्ठा</span></div><div><b>Confidentiality</b><span>गोपनीयता</span></div></div>
         </div>
         """
         st.markdown(header_html, unsafe_allow_html=True)
@@ -2935,7 +2994,7 @@ if st.session_state.user_role is None:
     formatted_notice = "".join([f"<p>{linkify_notice_line(line.strip())}</p>" for line in st.session_state.notice_text.split('\n') if line.strip()])
     st.markdown(f"""
         <div class="notice-board">
-            <div class="notice-title">📢 कॉलेज सूचना पटल (Official Notice Board)</div>
+            <div class="notice-title"><span>सूचना पटल</span><small>Official Notice Board</small></div>
             {formatted_notice}
         </div>
     """, unsafe_allow_html=True)
@@ -3080,12 +3139,13 @@ else:
         
         # ⚖️ Panel ke andar bhi Law Department style compact banner
         panel_header_html = f"""
-        <div class="print-hide law-banner" style="padding: 12px 18px; gap: 16px; margin-bottom: 14px;">
-            {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), logo_w)}
-            <div style="position: relative; z-index: 1;">
-                <h4 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h4>
-                <h2 class="law-title" style="font-size: {title_font_px}px; border: none !important;">{sys_title}</h2>
+        <div class="print-hide il-topbar">
+            <div class="il-top-left">
+                {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), min(int(logo_w), 72))}
+                <div><div class="il-top-mantra" style="font-size: {mantra_font_px}px;">{mantra}</div>
+                <div class="il-top-title" style="font-size: {title_font_px}px;">{sys_title}</div></div>
             </div>
+            <div class="il-top-right">⚖ INSTITUTE OF LAW</div>
         </div>
         """
         st.markdown(panel_header_html, unsafe_allow_html=True)
@@ -3094,7 +3154,7 @@ else:
     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
     col_top1, col_top2 = st.columns(2)
     with col_top1:
-        st.success(f"🔑 सक्रिय सत्र: {username.upper()} | भूमिका अधिकार: {role.upper()}")
+        st.markdown(f'<div class="il-session"><i></i><span>सक्रिय सत्र: <b>{username.upper()}</b> &nbsp;|&nbsp; भूमिका: <b>{role.upper()}</b></span></div>', unsafe_allow_html=True)
     with col_top2:
         if st.button("🔒 Secure Logout / Exit System", type="primary", use_container_width=True):
             st.session_state.user_role = None
