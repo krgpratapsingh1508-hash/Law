@@ -2280,7 +2280,7 @@ def first_existing_logo_b64(*paths):
 def law_round_logo_html(b64, size):
     """Gol logo — tap karne par bada ho jata hai, dobara tap karne par wapas apne size me (pure CSS, <details> trick)."""
     size = int(size)
-    big = max(size * 2, 220)
+    big = max(int(size * 2.4), 340)
     inner = f"<img src='{b64}' alt='logo'>" if b64 else "<span class='law-logo-fb'>⚖️</span>"
     return (f"<details class='law-logo-wrap' style='--ls:{size}px;--lb:{big}px;'>"
             f"<summary title='Tap: bada / chhota'><div class='law-logo'>{inner}</div></summary></details>")
@@ -2897,11 +2897,11 @@ st.markdown(f"""
         .law-logo-wrap[open] summary {{ cursor: zoom-out; }}
         .law-banner .law-logo {{
             width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
-            border-radius: 50%; border: 3px solid #C8A24A; background: #FFFFFF;
+            border-radius: 14px; border: 3px solid #C8A24A; background: #3D0B14;
             box-shadow: 0 2px 8px rgba(79,17,27,0.25); transition: width .25s ease, height .25s ease;
         }}
-        .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 78vw); height: min(var(--lb), 78vw); }}
-        .law-banner .law-logo img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+        .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
+        .law-banner .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
         .law-banner .law-logo-fb {{ font-size: 40px; }}
         /* --- Sidebar logo: square + tap par bada --- */
         .sb-logo-row {{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; }}
@@ -2915,6 +2915,51 @@ st.markdown(f"""
             transition:width .25s ease, height .25s ease; }}
         .sb-logo-sq img {{ width:100%; height:100%; object-fit:contain; display:block; }}
         .sb-logo-wrap[open] .sb-logo-sq {{ width:210px; height:210px; max-width:80vw; max-height:80vw; }}
+
+        /* --- Login page HERO header (logo + mantra + title + divider, ek hi saaf card) --- */
+        .law-hero {{
+            position: relative; overflow: hidden; text-align: center; margin-bottom: 16px;
+            padding: 26px 16px 20px 16px; border-radius: 16px;
+            background: radial-gradient(circle at 50% 0%, #9A2D3C 0%, #7B1E2B 38%, #4F111B 100%);
+            border-bottom: 4px solid #C8A24A; box-shadow: 0 8px 24px rgba(79,17,27,0.28);
+        }}
+        .law-hero::before {{
+            content: ""; position: absolute; inset: 7px; border: 1px solid rgba(232,207,139,0.45);
+            border-radius: 11px; pointer-events: none;
+        }}
+        .law-hero-logo {{ display: flex; justify-content: center; position: relative; z-index: 2; }}
+        .law-hero .law-logo-wrap {{ margin: 0 auto; }}
+        .law-hero .law-logo {{
+            width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
+            border-radius: 18px; border: 3px solid #E8CF8B; background: #3D0B14;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.45), 0 0 0 5px rgba(232,207,139,0.18);
+            transition: width .25s ease, height .25s ease;
+        }}
+        .law-hero .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
+        .law-hero .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
+        .law-hero .law-logo-fb {{ font-size: 44px; }}
+        .law-hero-mantra {{
+            position: relative; z-index: 1; margin-top: 16px; color: #F0D78C; font-family: var(--law-serif);
+            font-weight: 700; letter-spacing: 0.5px; line-height: 1.3; text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+        }}
+        .law-hero-title {{
+            position: relative; z-index: 1; margin: 8px auto 0 auto; max-width: 92%; color: #FFFFFF;
+            font-family: var(--law-serif); font-weight: 700; line-height: 1.25; text-shadow: 0 2px 4px rgba(0,0,0,0.35);
+        }}
+        .law-hero-divider {{
+            position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
+            gap: 12px; margin: 14px auto 8px auto; max-width: 340px;
+        }}
+        .law-hero-divider span {{ flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #E8CF8B, transparent); }}
+        .law-hero-divider i {{
+            font-style: normal; font-size: 18px; color: #4F111B; background: #E8CF8B;
+            width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 0 4px rgba(232,207,139,0.25);
+        }}
+        .law-hero-tag {{
+            position: relative; z-index: 1; color: rgba(255,255,255,0.78); font-size: 11px;
+            letter-spacing: 3px; text-transform: uppercase;
+        }}
         .law-banner .law-mantra {{ margin: 0; color: #9C7A25 !important; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.4px; }}
         .law-banner .law-title {{ margin: 4px 0 0 0; color: #4F111B !important; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
         .law-banner .law-tag {{ margin-top: 6px; color: #8A7F78; font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }}
@@ -2991,15 +3036,15 @@ if st.session_state.user_role is None:
     if show_header:
         img_base64 = get_image_base64(logo_file_path)
         
-        # ⚖️ Law Department style banner (logo, mantra aur title config se hi aate hain)
+        # ⚖️ Law Department HERO header — logo (square), mantra, title aur taraju divider ek hi saaf card me
+        _hero_size = max(int(logo_w), 170)
         header_html = f"""
-        <div class="law-banner">
-            {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), logo_w)}
-            <div style="position: relative; z-index: 1;">
-                <h3 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h3>
-                <h1 class="law-title" style="font-size: {title_font_px}px;">{sys_title}</h1>
-                <div class="law-tag">⚖️ Justice · Integrity · Confidentiality</div>
-            </div>
+        <div class="law-hero">
+            <div class="law-hero-logo">{law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}</div>
+            <div class="law-hero-mantra" style="font-size: clamp(16px, 5vw, {mantra_font_px}px);">{mantra}</div>
+            <div class="law-hero-title" style="font-size: clamp(20px, 6.2vw, {title_font_px}px);">{sys_title}</div>
+            <div class="law-hero-divider"><span></span><i>⚖</i><span></span></div>
+            <div class="law-hero-tag">Justice · Integrity · Confidentiality</div>
         </div>
         """
         st.markdown(header_html, unsafe_allow_html=True)
