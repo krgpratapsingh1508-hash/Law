@@ -5920,8 +5920,9 @@ body.signmode #marksSet { display:none; }
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
                             )
-                            _f7_has_alt = any(not _f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
-                            _f7_roll_hdr = "Roll No. / Unique ID" if _f7_has_alt else "Roll No."
+                            # Ek bhi student ka Roll No. ho => header "Roll No." aur sirf Roll No.; koi roll na ho => header "Unique ID" aur sirf Unique ID
+                            _f7_has_roll = any(_f7_clean(_r.get("_orig_roll", _r.get("Roll No.", ""))) for _r in records_list)
+                            _f7_roll_hdr = "Roll No." if _f7_has_roll else "Unique ID"
                             _f7_mw = round(88.5 / (_f7_n * 4), 3)
                             _f7_colgroup = (
                                 "<colgroup><col style='width:3.5%'><col style='width:8%'>"
@@ -5959,8 +5960,9 @@ body.signmode #marksSet { display:none; }
                                 _rows, _brows = "", ""
                                 for _i in range(_ps, min(_ps + F7_ROWS_PER_PAGE, _f7_total_rows)):
                                     _rec = records_list[_i]
-                                    _roll = _f7_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
-                                    if not _roll:
+                                    if _f7_has_roll:
+                                        _roll = _f7_clean(_rec.get("_orig_roll", _rec.get("Roll No.", "")))
+                                    else:
                                         _roll = _f7_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
                                     _app = _f7_apps[_i]
                                     _f7_rolls[_i] = _roll
