@@ -5477,7 +5477,9 @@ else:
                                 _f5_total = len(records_list)
                                 # 🆕 Jab Roll No. ki jagah Name aa raha ho, tab Code No. ke right me "Unique ID" ka alag column judta hai
                                 _f5_show_uid = bool(_f5_has_names)
-                                _f5_uid_th = '<th rowspan="2">Roll No./ Unique ID</th>' if _f5_show_uid else ""
+                                _f5_n_roll = sum(1 for _r in records_list if str(_r.get("_orig_roll", "")).strip() not in ("", "nan", "None"))
+                                _f5_first_hdr = "Roll No." if _f5_n_roll > 0 else "Unique ID"
+                                _f5_uid_th = f'<th rowspan="2">{_f5_first_hdr}</th>' if _f5_show_uid else ""
                                 _f5_c_foil = 8 if _f5_show_uid else 7
                                 _f5_c_one = 3 if _f5_show_uid else 2
 
