@@ -2285,6 +2285,14 @@ def law_round_logo_html(b64, size):
     return (f"<details class='law-logo-wrap' style='--ls:{size}px;--lb:{big}px;'>"
             f"<summary title='Tap: bada / chhota'><div class='law-logo'>{inner}</div></summary></details>")
 
+CONFIRM_OPTIONS = ["Not Confirmation", "Confirmation"]
+
+def confirm_select(label, key, disabled=False):
+    """Har jagah ki pushti (confirmation) ke liye scroll list: 'Not Confirmation' / 'Confirmation'.
+    Default hamesha 'Not Confirmation'; sirf 'Confirmation' chunne par True lautata hai."""
+    _v = st.selectbox(label, CONFIRM_OPTIONS, index=0, key=key, disabled=disabled)
+    return _v == "Confirmation"
+
 # ==========================================================
 # 🧠 स्टेप 3: सेशन स्टेट वेरिएबल्स इनिशियलाइज़ेशन
 # ==========================================================
@@ -4342,10 +4350,10 @@ else:
                                 _dl_marks = _dl_mode.startswith("Backup file +")
                                 if _dl_marks:
                                     st.warning("⚠️ Is Session ke saare saved CCE marks aur student list Database se hamesha ke liye hat jaayenge। Pehle ऊपर 'CCE Mark Backup' se Excel download kar lein।")
-                                    _dl_ok = st.text_input("Confirm ke liye DELETE likhein:", key="p7_cce_backup_del_confirm").strip() == "DELETE"
+                                    _dl_ok = confirm_select("Delete ki pushti (Confirmation) chunein:", key="p7_cce_backup_del_sel_v2")
                                 else:
                                     st.caption("Backup file ab bhi dobara ban jaayegi jab agli baar marks Save honge।")
-                                    _dl_ok = st.checkbox("Haan, is Session ki Backup file delete karo", key="p7_cce_backup_del_ok")
+                                    _dl_ok = confirm_select("Is Session ki Backup file delete karni hai? (Confirmation chunein)", key="p7_cce_backup_del_ok_sel_v2")
                                 if st.button("🗑️ Delete karo", type="primary", disabled=not _dl_ok, key="p7_cce_backup_del_btn"):
                                     try:
                                         _fd, _rd = cce_backup_delete(_dl_pick, _dl_marks)
@@ -6626,15 +6634,11 @@ body.blankmode #marksSet { display:none; }
                             st.info(f"📁ं चयनित फ़ाइल: `{uploaded_master_file.name}` प्रोसेस होने के लिए तैयार है।")
                             
                             st.markdown("मैं प्रमाणित करता हूँ कि मैं पुराना मास्टर डेटा डिलीट करके इस नई फ़ाइल को लाइव डेटाबेस बनाना चाहता हूँ।")
-                            _confirm_done_text = st.text_input(
-                                "✅ पुष्टि के लिए नीचे **done** लिखें:",
-                                placeholder="done",
-                                key=f"p15_master_done_txt_run_{st.session_state.p15_uploader_reset_counter}"
+                            confirm_overwrite_checkbox = confirm_select(
+                                "✅ पुष्टि (Confirmation) चुनें:",
+                                key=f"p15_master_confirm_sel_run_{st.session_state.p15_uploader_reset_counter}"
                             )
-                            confirm_overwrite_checkbox = (_confirm_done_text or "").strip().lower() == "done"
-                            if _confirm_done_text and not confirm_overwrite_checkbox:
-                                st.warning("⚠️ पुष्टि के लिए सही शब्द **done** लिखें।")
-                            elif confirm_overwrite_checkbox:
+                            if confirm_overwrite_checkbox:
                                 st.success("✅ पुष्टि मिल गई — अब नीचे का बटन दबा सकते हैं।")
                             
                             if st.button("💥 FORCE OVERWRITE COMPLETE MASTER DATABASE NOW", type="primary", use_container_width=True, disabled=not confirm_overwrite_checkbox):
@@ -6884,7 +6888,7 @@ body.blankmode #marksSet { display:none; }
                                 with col_del_side:
                                     st.markdown("##### 🗑️ कॉलम हटाएं (Delete Column)")
                                     col_to_delete = st.selectbox("हटाने के लिए कॉलम चुनें:", options=[c for c in live_db.columns if c != "Target Panel Visibility"], key="p15_col_to_delete_select")
-                                    confirm_col_del = st.checkbox("हाँ, मैं इस कॉलम का पूरा डेटा नष्ट करना चाहता हूँ।", key="p15_confirm_col_del_chk")
+                                    confirm_col_del = confirm_select("इस कॉलम का पूरा डेटा नष्ट करने की पुष्टि (Confirmation) चुनें:", key="p15_confirm_col_del_sel_v2")
                                     if st.button("🗑️ ERASE COLUMN PERMANENT PERMANENTLY", type="primary", use_container_width=True, disabled=not confirm_col_del):
                                         if col_to_delete in live_db.columns: live_db = live_db.drop(columns=[col_to_delete])
                                         if col_to_delete in DEFAULT_COLUMNS: DEFAULT_COLUMNS.remove(col_to_delete)
@@ -7067,9 +7071,10 @@ body.blankmode #marksSet { display:none; }
                             if fr_find_val.strip() != "":
                                 st.info(f"🔍 **{fr_match_count}** रिकॉर्ड्स में `{fr_target_col}` कॉलम का मिलान मिला।")
 
-                            fr_confirm = st.checkbox(
-                                f"हाँ, मैं `{fr_target_col}` कॉलम में `{fr_find_val}` को `{fr_replace_val}` से बदलना चाहता हूँ।",
-                                key="p15_find_replace_confirm_chk",
+                            st.session_state.setdefault("p15_fr_confirm_ver", 0)
+                            fr_confirm = confirm_select(
+                                f"`{fr_target_col}` कॉलम में `{fr_find_val}` को `{fr_replace_val}` से बदलने की पुष्टि (Confirmation) चुनें:",
+                                key=f"p15_find_replace_confirm_sel_{st.session_state['p15_fr_confirm_ver']}",
                                 disabled=(fr_match_count == 0)
                             )
 
@@ -7091,7 +7096,7 @@ body.blankmode #marksSet { display:none; }
                                             live_db.loc[fr_match_mask, fr_target_col] = col_as_str[fr_match_mask].str.replace(fr_find_val, fr_replace_val, case=False, regex=False)
                                     save_live_data(live_db)
                                     st.success(f"🎉 सफलता! `{fr_target_col}` कॉलम में कुल {fr_match_count} रिकॉर्ड्स अपडेट होकर मास्टर डेटाबेस में सुरक्षित हो गए हैं।")
-                                    st.session_state["p15_find_replace_confirm_chk"] = False
+                                    st.session_state["p15_fr_confirm_ver"] += 1  # agli baar dropdown wapas "Not Confirmation" se shuru
                                     st.rerun()
                                 except Exception as fr_err:
                                     st.error(f"Find & Replace लागू करने में तकनीकी समस्या आई: {fr_err}")
