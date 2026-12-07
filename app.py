@@ -2458,14 +2458,14 @@ table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100
 th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
 td{height:35px;line-height:20px}
 td.n{text-align:right;color:#31333f}
-thead th{position:sticky;background:#E8F0EC;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#12352E;font-weight:600;cursor:pointer;user-select:none}
+thead th{position:sticky;background:#FBF3F4;z-index:2}
+thead tr.h th{top:0;height:36px;font-weight:400;color:#4F111B;font-weight:600;cursor:pointer;user-select:none}
 thead tr.h th:hover{background:#eef0f6}
 thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
 thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
-thead tr.f input:focus{border-color:#1B4D42;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#1B4D42}
-tbody tr:hover td{background:#F2F6F3}
+thead tr.f input:focus{border-color:#7B1E2B;background:#fff}
+.ar{font-style:normal;font-size:10px;color:#7B1E2B}
+tbody tr:hover td{background:#FBF3F4}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -2714,18 +2714,18 @@ st.markdown(f"""
        ============================================================ */
     @media screen {{
         :root {{
-            --ink: #10201C;
-            --g900: #0B241F;
-            --g800: #12352E;
-            --g700: #1B4D42;
-            --g600: #2A6657;
-            --brass: #B08D3C;
-            --brass-dk: #8A6B22;
-            --brass-lt: #DCC585;
-            --paper: #F2F4F1;
+            --ink: #231A1C;
+            --g900: #3D0B14;
+            --g800: #4F111B;
+            --g700: #7B1E2B;
+            --g600: #9A2D3C;
+            --brass: #C8A24A;
+            --brass-dk: #9C7A25;
+            --brass-lt: #E8CF8B;
+            --paper: #FAF8F5;
             --surface: #FFFFFF;
-            --rule: #D3DBD6;
-            --muted: #5B6B64;
+            --rule: #E6DFD6;
+            --muted: #7A6B6E;
             --seal: #8E2A2A;
             --serif: 'Newsreader', 'Noto Serif Devanagari', Georgia, 'Times New Roman', serif;
             --sans: 'Public Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
@@ -2769,16 +2769,16 @@ st.markdown(f"""
             position: relative; overflow: hidden; text-align: center; margin-bottom: 18px;
             padding: 34px 20px 26px; border-radius: 3px; background: var(--g800);
             background-image: linear-gradient(180deg, var(--g800) 0%, var(--g900) 100%);
-            border: 0; box-shadow: 0 10px 30px rgba(11,36,31,0.22);
+            border: 0; box-shadow: 0 10px 30px rgba(79,17,27,0.22);
         }}
         .law-hero::before {{ content: ""; position: absolute; inset: 9px; border: 1px solid var(--brass-lt); border-radius: 1px; pointer-events: none; }}
-        .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(220,197,133,0.35); border-radius: 1px; pointer-events: none; }}
+        .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(232,207,139,0.35); border-radius: 1px; pointer-events: none; }}
         .law-hero-logo {{ display: flex; justify-content: center; position: relative; z-index: 2; }}
         .law-hero .law-logo-wrap {{ margin: 0 auto; }}
         .law-hero .law-logo {{
             width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden;
             border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g900);
-            box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease;
+            box-shadow: 0 0 0 6px rgba(232,207,139,0.14); transition: width .25s ease, height .25s ease;
         }}
         .law-hero .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
         .law-hero .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
@@ -2831,7 +2831,7 @@ st.markdown(f"""
         .law-login-head .s {{ font-size: 13px; color: var(--muted); letter-spacing: 0.08em; margin-top: 3px; }}
         div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
             background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--g700);
-            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(11,36,31,0.10);
+            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(79,17,27,0.10);
         }}
 
         /* --- Buttons --- */
@@ -2840,9 +2840,9 @@ st.markdown(f"""
             padding: 0.55rem 1.2rem !important; transition: background .15s ease, box-shadow .15s ease !important; transform: none !important;
         }}
         .stButton > button[kind="primary"] {{ background: var(--g700) !important; background-image: none !important; border: 1px solid var(--g700) !important; color: #fff !important; }}
-        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(11,36,31,0.28) !important; }}
+        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(79,17,27,0.28) !important; }}
         .stButton > button[kind="secondary"] {{ background: var(--surface) !important; color: var(--g700) !important; border: 1.5px solid var(--g700) !important; }}
-        .stButton > button[kind="secondary"]:hover {{ background: #E8F0EC !important; }}
+        .stButton > button[kind="secondary"]:hover {{ background: #FBF3F4 !important; }}
         .stDownloadButton > button {{ background: var(--brass) !important; background-image: none !important; color: #1E1704 !important; border: 1px solid var(--brass-dk) !important; }}
         .stDownloadButton > button:hover {{ background: var(--brass-lt) !important; box-shadow: none !important; }}
 
@@ -2852,7 +2852,7 @@ st.markdown(f"""
             background: var(--surface) !important; border-color: var(--rule) !important; border-radius: 3px !important;
         }}
         .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{
-            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(27,77,66,0.18) !important;
+            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(123,30,43,0.18) !important;
         }}
         label[data-testid="stWidgetLabel"] p {{ font-weight: 600; color: var(--g800); }}
 
@@ -2870,11 +2870,11 @@ st.markdown(f"""
 
         /* --- Sidebar: law-library spine --- */
         [data-testid="stSidebar"] {{ background: var(--g900) !important; background-image: none !important; border-right: 3px double var(--brass) !important; }}
-        [data-testid="stSidebar"] * {{ color: #E9EFEC !important; }}
+        [data-testid="stSidebar"] * {{ color: #F7EEEF !important; }}
         [data-testid="stSidebar"] hr {{ border-top: 1px solid rgba(255,255,255,0.14) !important; }}
         [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
             font-family: var(--serif) !important; font-size: 18px !important; font-weight: 600 !important; color: var(--brass-lt) !important;
-            padding-bottom: 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid rgba(220,197,133,0.35) !important;
+            padding-bottom: 10px !important; margin-bottom: 4px !important; border-bottom: 1px solid rgba(232,207,139,0.35) !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] {{ display: flex !important; flex-direction: column !important; gap: 2px !important; margin-top: 8px !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label {{
@@ -2882,7 +2882,7 @@ st.markdown(f"""
             padding: 11px 14px !important; margin: 0 !important; width: 100% !important; cursor: pointer !important; transition: background .15s ease !important; transform: none !important;
         }}
         [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{ background: rgba(255,255,255,0.07) !important; }}
-        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{ background: rgba(220,197,133,0.14) !important; border-left-color: var(--brass-lt) !important; box-shadow: none !important; }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{ background: rgba(232,207,139,0.14) !important; border-left-color: var(--brass-lt) !important; box-shadow: none !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #FFFFFF !important; font-weight: 700 !important; }}
         [data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {{ display: none !important; }}
         [data-testid="stSidebar"] .stButton > button[kind="primary"] {{ background: var(--brass) !important; border-color: var(--brass-dk) !important; }}
@@ -2897,21 +2897,21 @@ st.markdown(f"""
     @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
     /* ===== INSTITUTE OF LAW — structure: pediment masthead, notice board, top bar ===== */
     @media screen {{
-        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(11,36,31,0.22); overflow: hidden; }}
+        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(79,17,27,0.22); overflow: hidden; }}
         .il-ped {{ display: block; width: min(560px, 90%); height: auto; margin: 26px auto 0; }}
-        .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(220,197,133,0.55); border-bottom: 1px solid rgba(220,197,133,0.55); background: rgba(255,255,255,0.03); }}
-        .il-columns {{ height: 34px; border-bottom: 3px solid rgba(220,197,133,0.5); background: repeating-linear-gradient(90deg, rgba(220,197,133,0.30) 0 10px, transparent 10px 34px); }}
+        .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(232,207,139,0.55); border-bottom: 1px solid rgba(232,207,139,0.55); background: rgba(255,255,255,0.03); }}
+        .il-columns {{ height: 34px; border-bottom: 3px solid rgba(232,207,139,0.5); background: repeating-linear-gradient(90deg, rgba(232,207,139,0.30) 0 10px, transparent 10px 34px); }}
         .il-mast-body {{ display: flex; align-items: center; justify-content: center; gap: 26px; padding: 30px 28px 28px; text-align: left; flex-wrap: wrap; }}
         .il-mast-body .law-logo-wrap {{ flex-shrink: 0; margin: 0; }}
-        .il-mast-body .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); box-shadow: 0 0 0 6px rgba(220,197,133,0.14); transition: width .25s ease, height .25s ease; }}
+        .il-mast-body .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); box-shadow: 0 0 0 6px rgba(232,207,139,0.14); transition: width .25s ease, height .25s ease; }}
         .il-mast-body .law-logo-wrap[open] .law-logo {{ width: min(var(--lb), 92vw); height: min(var(--lb), 92vw); }}
         .il-mast-body .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
         .il-mast-body .law-logo-fb {{ font-size: 44px; }}
         .il-mast-text {{ max-width: 640px; }}
         .il-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; line-height: 1.3; }}
         .il-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.18; margin-top: 6px; }}
-        .il-pillars {{ display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(220,197,133,0.35); background: var(--g800); }}
-        .il-pillars > div {{ padding: 16px 12px 18px; border-right: 1px solid rgba(220,197,133,0.25); }}
+        .il-pillars {{ display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(232,207,139,0.35); background: var(--g800); }}
+        .il-pillars > div {{ padding: 16px 12px 18px; border-right: 1px solid rgba(232,207,139,0.25); }}
         .il-pillars > div:last-child {{ border-right: 0; }}
         .il-pillars b {{ display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; color: #fff; }}
         .il-pillars span {{ display: block; margin-top: 2px; font-size: 13px; color: var(--brass-lt); }}
@@ -2924,11 +2924,11 @@ st.markdown(f"""
         .notice-board p {{ position: relative; margin: 0 !important; padding: 12px 22px 12px 40px; border-bottom: 1px solid var(--rule); }}
         .notice-board p:last-child {{ border-bottom: 0; }}
         .notice-board p::before {{ content: ""; position: absolute; left: 22px; top: 20px; width: 7px; height: 7px; background: var(--brass); }}
-        .notice-board p:nth-child(even) {{ background: #F8FAF8; }}
+        .notice-board p:nth-child(even) {{ background: #FBF7F7; }}
 
         /* Post-login top bar */
         .il-topbar {{ display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; padding: 12px 22px 18px; background: var(--g900); border-bottom: 4px solid var(--brass); border-radius: 3px; position: relative; }}
-        .il-topbar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(220,197,133,0.45) 0 6px, transparent 6px 18px); }}
+        .il-topbar::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(232,207,139,0.45) 0 6px, transparent 6px 18px); }}
         .il-top-left {{ display: flex; align-items: center; gap: 16px; }}
         .il-topbar .law-logo-wrap {{ margin: 0; }}
         .il-topbar .law-logo {{ width: var(--ls); height: var(--ls); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; border: 2px solid var(--brass-lt); background: var(--g800); transition: width .25s ease, height .25s ease; }}
@@ -2938,12 +2938,12 @@ st.markdown(f"""
         .il-top-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
         .il-top-right {{ font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em; color: var(--brass-lt); }}
         .il-session {{ display: flex; align-items: center; gap: 10px; height: 100%; min-height: 44px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--g600); border-radius: 3px; font-size: 14px; }}
-        .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #2E9E6B; flex-shrink: 0; }}
+        .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #C8A24A; flex-shrink: 0; }}
         .il-session b {{ color: var(--g800); }}
     }}
     @media screen and (max-width: 640px) {{
         .il-pillars {{ grid-template-columns: 1fr; }}
-        .il-pillars > div {{ border-right: 0; border-bottom: 1px solid rgba(220,197,133,0.25); padding: 12px; }}
+        .il-pillars > div {{ border-right: 0; border-bottom: 1px solid rgba(232,207,139,0.25); padding: 12px; }}
         .il-mast-body {{ flex-direction: column; text-align: center; padding: 22px 14px; }}
         .il-top-right {{ display: none; }}
         .il-topbar {{ padding: 12px 14px 18px; }}
@@ -2972,7 +2972,7 @@ if st.session_state.user_role is None:
         _hero_size = max(int(logo_w), 170)
         header_html = f"""
         <div class="il-masthead">
-            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
+            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#E8CF8B" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#E8CF8B" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#E8CF8B" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#E8CF8B">⚖</text></svg>
             <div class="il-frieze">INSTITUTE OF LAW</div>
             <div class="il-columns"></div>
             <div class="il-mast-body">
