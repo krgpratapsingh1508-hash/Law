@@ -5477,7 +5477,7 @@ else:
                                 _f5_total = len(records_list)
                                 # 🆕 Jab Roll No. ki jagah Name aa raha ho, tab Code No. ke right me "Unique ID" ka alag column judta hai
                                 _f5_show_uid = bool(_f5_has_names)
-                                _f5_uid_th = '<th rowspan="2">Unique ID</th>' if _f5_show_uid else ""
+                                _f5_uid_th = '<th rowspan="2">Roll No./ Unique ID</th>' if _f5_show_uid else ""
                                 _f5_c_foil = 8 if _f5_show_uid else 7
                                 _f5_c_one = 3 if _f5_show_uid else 2
 
@@ -5555,8 +5555,13 @@ else:
                                         _rcls = "" if (_rv.isdigit() or not _rv) else " class='l nm'"
                                         _uid_td = ""
                                         if _f5_show_uid:
-                                            _uid_raw = records_list[_code - 1].get("Unique Id", records_list[_code - 1].get("Unique ID", ""))
-                                            _uid_td = f"<td>{_f5_nan(_uid_raw)}</td>"
+                                            # Pehla column: asli Roll No. (khali ho to Unique ID); doosra column: sirf Student Name
+                                            _rec5 = records_list[_code - 1]
+                                            _uid_raw = _rec5.get("Unique Id", _rec5.get("Unique ID", ""))
+                                            _roll5 = _f5_nan(_rec5.get("_orig_roll", ""))
+                                            _uid_td = f"<td>{_roll5 or _f5_nan(_uid_raw)}</td>"
+                                            _rv = _f5_nan(_rec5.get("Student Name", "")).upper()
+                                            _rcls = " class='l nm'"
                                         _rows_html += (
                                             f"<tr><td class='b'>{_code}</td>{_uid_td}<td{_rcls}>{_rv}</td>"
                                             + "".join(f"<td class='ed'>{_html_f5.escape(_mv)}</td>" for _mv in _f5_vals[_code - 1])
@@ -5572,7 +5577,7 @@ else:
                                           <tr>
                                             <th rowspan="2">Code No.</th>
                                             {_f5_uid_th}
-                                            <th rowspan="2">{_f5_roll_hdr}</th>
+                                            <th rowspan="2">{"Student Name" if _f5_show_uid else _f5_roll_hdr}</th>
                                             <th colspan="5">Marks Obtained</th>
                                           </tr>
                                           <tr>
