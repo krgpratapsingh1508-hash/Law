@@ -2835,6 +2835,123 @@ st.markdown(f"""
     [data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {{
         display: none !important;
     }}
+
+    /* ============================================================
+       ⚖️ LAW DEPARTMENT THEME — Navy + Antique Gold + Parchment, Serif headings
+       Sirf screen par lagu (print/foil par koi asar nahi).
+       ============================================================ */
+    @media screen {{
+        :root {{
+            --pg-navy: #0B1D3A;
+            --pg-navy-light: #17407A;
+            --pg-gold: #B8902F;
+            --pg-gold-dark: #8E6C1C;
+            --pg-bg: #F6F1E4;
+            --pg-surface: #FFFDF7;
+            --pg-border: #D8CCAA;
+            --pg-text: #1A2233;
+            --law-serif: 'Playfair Display', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+        }}
+        [data-testid="stAppViewContainer"], .main, body {{
+            background:
+                linear-gradient(180deg, rgba(184,144,47,0.10) 0, rgba(184,144,47,0) 220px),
+                var(--pg-bg) !important;
+        }}
+        h1, h2, h3, h4 {{ font-family: var(--law-serif) !important; letter-spacing: 0.3px; }}
+        .stMarkdown h1, .stMarkdown h2, div[data-testid="stHeadingWithActionElements"] h1,
+        div[data-testid="stHeadingWithActionElements"] h2 {{
+            border-bottom: 4px double var(--pg-gold) !important;
+        }}
+        .notice-board {{
+            background: var(--pg-surface) !important;
+            border: 1px solid var(--pg-border) !important;
+            border-left: 6px solid var(--pg-gold) !important;
+            box-shadow: 0 2px 8px rgba(11,29,58,0.08) !important;
+        }}
+        .notice-title {{ font-family: var(--law-serif) !important; color: var(--pg-navy) !important; }}
+
+        /* --- Header banner (login + panel ke andar) --- */
+        .law-banner {{
+            display: flex; align-items: center; gap: 20px; margin-bottom: 18px;
+            background: linear-gradient(135deg, #0B1D3A 0%, #14325F 100%);
+            border-top: 5px solid #B8902F; border-bottom: 4px double #B8902F;
+            border-radius: 10px; padding: 16px 22px;
+            box-shadow: 0 6px 18px rgba(11,29,58,0.25);
+            position: relative; overflow: hidden;
+        }}
+        .law-banner::after {{
+            content: "⚖"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
+            font-size: 84px; color: rgba(230,200,117,0.13); pointer-events: none;
+        }}
+        .law-banner .law-logo {{
+            flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+            border-radius: 50%; border: 3px solid #E6C875; background: #FFFDF7;
+            box-shadow: 0 0 0 3px #0B1D3A, 0 4px 12px rgba(0,0,0,0.35);
+        }}
+        .law-banner .law-mantra {{ margin: 0; color: #E6C875; font-family: var(--law-serif); font-weight: 700; letter-spacing: 0.6px; }}
+        .law-banner .law-title {{ margin: 4px 0 0 0; color: #FBF7EA; font-family: var(--law-serif); font-weight: 700; line-height: 1.2; }}
+        .law-banner .law-tag {{ margin-top: 6px; color: rgba(251,247,234,0.72); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }}
+
+        /* --- Login card --- */
+        .law-login-head {{
+            text-align: center; padding: 14px 10px 10px 10px; margin-bottom: 6px;
+            border-bottom: 1px solid var(--pg-border);
+        }}
+        .law-login-head .seal {{
+            width: 62px; height: 62px; margin: 0 auto 8px auto; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 30px;
+            background: linear-gradient(135deg, #0B1D3A, #17407A); color: #E6C875;
+            border: 3px solid #B8902F; box-shadow: 0 0 0 3px #FFFDF7, 0 4px 12px rgba(11,29,58,0.3);
+        }}
+        .law-login-head .t {{ font-family: var(--law-serif); font-size: 22px; font-weight: 700; color: var(--pg-navy); }}
+        .law-login-head .s {{ font-size: 12px; color: var(--pg-gold-dark); letter-spacing: 2.5px; text-transform: uppercase; margin-top: 2px; }}
+        div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
+            background: var(--pg-surface); border: 1px solid var(--pg-border);
+            border-top: 5px solid var(--pg-gold); border-radius: 12px;
+            padding: 18px 22px 22px 22px; box-shadow: 0 8px 24px rgba(11,29,58,0.12);
+        }}
+
+        /* --- Buttons: navy + gold sheen --- */
+        .stButton > button {{ border-radius: 6px !important; letter-spacing: 0.3px; }}
+        .stButton > button[kind="primary"] {{
+            background: linear-gradient(135deg, #0B1D3A 0%, #17407A 100%) !important;
+            border: 1px solid #B8902F !important; color: #FBF7EA !important;
+        }}
+        .stButton > button[kind="primary"]:hover {{ box-shadow: 0 4px 14px rgba(184,144,47,0.45) !important; }}
+        .stButton > button[kind="secondary"] {{ border: 1.5px solid #0B1D3A !important; background: #FFFDF7 !important; }}
+        .stDownloadButton > button {{ border-radius: 6px !important; }}
+
+        /* --- Inputs, alerts, tables --- */
+        .stTextInput input, .stNumberInput input, .stTextArea textarea,
+        .stSelectbox div[data-baseweb="select"] > div {{ background: #FFFDF7 !important; border-color: var(--pg-border) !important; }}
+        div[data-testid="stAlert"] {{ background-color: #FFFDF7 !important; border: 1px solid var(--pg-border) !important; border-left: 5px solid var(--pg-gold) !important; }}
+        div[data-testid="stDataFrame"] [role="columnheader"],
+        div[data-testid="stDataEditor"] [role="columnheader"] {{ background: #0B1D3A !important; color: #E6C875 !important; }}
+        button[data-baseweb="tab"][aria-selected="true"] {{ border-bottom: 3px solid var(--pg-gold) !important; }}
+        details {{ background: #FFFDF7 !important; border: 1px solid var(--pg-border) !important; }}
+        hr {{ border-top: 3px double var(--pg-border) !important; }}
+
+        /* --- Sidebar (panel navigation) --- */
+        [data-testid="stSidebar"] {{
+            background: linear-gradient(180deg, #0B1D3A 0%, #060F20 100%) !important;
+            border-right: 3px solid #B8902F !important;
+        }}
+        [data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {{
+            font-family: var(--law-serif) !important; color: #E6C875 !important;
+            border-bottom: 2px solid rgba(230,200,117,0.4) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label {{
+            border-radius: 6px !important; border-left: 4px solid rgba(230,200,117,0.35) !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:hover {{
+            background: rgba(184,144,47,0.2) !important; border-color: #E6C875 !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {{
+            background: linear-gradient(135deg, #E6C875 0%, #B8902F 100%) !important;
+            border-left: 4px solid #FBF7EA !important;
+        }}
+        [data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {{ color: #0B1D3A !important; }}
+    }}
     </style>
 """, unsafe_allow_html=True)
 
@@ -2855,18 +2972,18 @@ if st.session_state.user_role is None:
     if show_header:
         img_base64 = get_image_base64(logo_file_path)
         
-        # 🎨 यहाँ लोगो पर 'box-shadow' बॉर्डर और मंत्र को 'font-weight: bold' किया गया है
+        # ⚖️ Law Department style banner (logo, mantra aur title config se hi aate hain)
         header_html = f"""
-        <div style="display: flex; align-items: center; gap: 20px; margin-bottom: 20px; font-family: 'Poppins','Inter',sans-serif; background: linear-gradient(135deg, #FFFFFF 0%, #F5F7FA 100%); border: 1px solid #DCE3EC; border-radius: 12px; padding: 16px 20px;">
-            <div style="flex-shrink: 0; width: {logo_w}px; height: {logo_h}px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; box-shadow: 0 4px 12px rgba(15,42,74,0.18); border: 2px solid #C9973F;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<h1 style='margin: 0;'>🏛️</h1>"}
+        <div class="law-banner">
+            <div class="law-logo" style="width: {logo_w}px; height: {logo_h}px;">
+                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<span style='font-size:48px;'>⚖️</span>"}
             </div>
-            <div style="display: flex; flex-direction: column; justify-content: center;">
-                <h3 style="margin: 0 !important; padding: 0 !important; color: #A97A25; font-weight: 700 !important; font-size: {mantra_font_px}px; letter-spacing: 0.5px;">{mantra}</h3>
-                <h1 style="margin: 5px 0 0 0 !important; padding: 0 !important; color: #0F2A4A; font-size: {title_font_px}px; font-weight: 700; border: none !important;">{sys_title}</h1>
+            <div style="position: relative; z-index: 1;">
+                <h3 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h3>
+                <h1 class="law-title" style="font-size: {title_font_px}px;">{sys_title}</h1>
+                <div class="law-tag">⚖️ Justice · Integrity · Confidentiality</div>
             </div>
         </div>
-        <hr style="margin-top: 10px; margin-bottom: 25px; border: 0; border-top: 1px solid #DCE3EC;">
         """
         st.markdown(header_html, unsafe_allow_html=True)
 
@@ -2960,33 +3077,40 @@ if st.session_state.user_role is None:
             
     if st.session_state.show_login_form:
         st.markdown("---")
-        st.subheader("🔒 Enter Secure Gateway Credentials")
-        col_l1, col_l2 = st.columns(2)
-        
-        with col_l1:
-            user_list_options = list(st.session_state.credentials.keys())
-            def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
-            user_input = st.selectbox("👤 Select Your User ID / Panel Account:", options=user_list_options, format_func=get_lbl)
-            
-        with col_l2:
-            password_input = st.text_input("🔑 Enter Secure Password:", type="password")
-            
-        c_btn1, c_btn2 = st.columns(2)
-        with c_btn1:
-            if st.button("🔓 Verify & Access System", type="primary", use_container_width=True):
-                if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
-                    st.session_state.user_role = st.session_state.credentials[user_input]["role"]
-                    st.session_state.logged_username = user_input
+        with st.container():
+            st.markdown(
+                '<div class="law-login-marker"></div>'
+                '<div class="law-login-head"><div class="seal">⚖️</div>'
+                '<div class="t">Enter Secure Gateway Credentials</div>'
+                '<div class="s">Authorized Access Only</div></div>',
+                unsafe_allow_html=True
+            )
+            col_l1, col_l2 = st.columns(2)
+
+            with col_l1:
+                user_list_options = list(st.session_state.credentials.keys())
+                def get_lbl(uid): return st.session_state.credentials[uid].get("label", uid)
+                user_input = st.selectbox("👤 Select Your User ID / Panel Account:", options=user_list_options, format_func=get_lbl)
+
+            with col_l2:
+                password_input = st.text_input("🔑 Enter Secure Password:", type="password")
+
+            c_btn1, c_btn2 = st.columns(2)
+            with c_btn1:
+                if st.button("🔓 Verify & Access System", type="primary", use_container_width=True):
+                    if user_input in st.session_state.credentials and st.session_state.credentials[user_input]["password"] == password_input:
+                        st.session_state.user_role = st.session_state.credentials[user_input]["role"]
+                        st.session_state.logged_username = user_input
+                        st.session_state.show_login_form = False
+                        st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
+                        st.rerun()
+                    else:
+                        st.error("❌ गलत पासवर्ड दर्ज किया गया है!")
+
+            with c_btn2:
+                if st.button("❌ Close Login Windows", type="secondary", use_container_width=True):
                     st.session_state.show_login_form = False
-                    st.success("✅ क्रेडेंशियल स्वीकृत! पैनल में प्रवेश किया जा रहा है...")
                     st.rerun()
-                else:
-                    st.error("❌ गलत पासवर्ड दर्ज किया गया है!")
-                    
-        with c_btn2:
-            if st.button("❌ Close Login Windows", type="secondary", use_container_width=True):
-                st.session_state.show_login_form = False
-                st.rerun()
 
 # ==========================================================
 # 🧭 स्टेप 6: पोस्ट-लॉगिन वर्कस्पेस और पैनल राउटिंग इंजन
@@ -3013,18 +3137,17 @@ else:
     if show_header:
         img_base64 = get_image_base64(logo_file_path)
         
-        # 🎨 पैनल के अंदर प्रीमियम शैडो बॉर्डर और बोल्ड लुक
+        # ⚖️ Panel ke andar bhi Law Department style compact banner
         panel_header_html = f"""
-        <div class="print-hide" style="display: flex; align-items: center; gap: 15px; margin-bottom: 15px; font-family: 'Poppins','Inter',sans-serif; background: linear-gradient(135deg, #FFFFFF 0%, #F5F7FA 100%); border: 1px solid #DCE3EC; border-radius: 10px; padding: 12px 16px;">
-            <div style="flex-shrink: 0; width: {logo_w}px; height: {logo_h}px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 8px; box-shadow: 0 3px 8px rgba(15,42,74,0.15); border: 2px solid #C9973F;">
-                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<h2 style='margin: 0;'>🏛️</h2>"}
+        <div class="print-hide law-banner" style="padding: 12px 18px; gap: 16px; margin-bottom: 14px;">
+            <div class="law-logo" style="width: {logo_w}px; height: {logo_h}px;">
+                {"<img src='" + img_base64 + "' style='width: 100%; height: 100%; object-fit: " + logo_fit + "; display: block;'>" if img_base64 else "<span style='font-size:34px;'>⚖️</span>"}
             </div>
-            <div style="display: flex; flex-direction: column; justify-content: center;">
-                <h4 style="margin: 0 !important; padding: 0 !important; color: #A97A25; font-weight: 700 !important; font-size: {mantra_font_px}px;">{mantra}</h4>
-                <h2 style="margin: 3px 0 0 0 !important; padding: 0 !important; color: #0F2A4A; font-size: {title_font_px}px; font-weight: 700; border: none !important;">{sys_title}</h2>
+            <div style="position: relative; z-index: 1;">
+                <h4 class="law-mantra" style="font-size: {mantra_font_px}px;">{mantra}</h4>
+                <h2 class="law-title" style="font-size: {title_font_px}px; border: none !important;">{sys_title}</h2>
             </div>
         </div>
-        <div class="print-hide"><hr style="margin-top: 5px; margin-bottom: 15px; border: 0; border-top: 1px solid #DCE3EC;"></div>
         """
         st.markdown(panel_header_html, unsafe_allow_html=True)
 
