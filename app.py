@@ -2819,7 +2819,7 @@ def _p1_render_list_tab(key):
     # ---------- LEFT: editable table ----------
     with left:
         st.markdown(f"<div class='p1-sec'>{icon} {title} <span class='p1-muted'>· {desc}</span></div>", unsafe_allow_html=True)
-        df = pd.DataFrame({"Value": items})
+        df = pd.DataFrame({"Value": pd.Series([str(i) for i in items], dtype="object")})
         edited = st.data_editor(
             df, num_rows="dynamic", use_container_width=True, hide_index=True,
             key=f"p1_ed_{key}_{ver}",
