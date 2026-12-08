@@ -2820,64 +2820,33 @@ def _p1_render_list_tab(key):
     with left:
         st.markdown(f"<div class='p1-sec'>{icon} {title} <span class='p1-muted'>· {desc}</span></div>", unsafe_allow_html=True)
         df = pd.DataFrame({
-            "Select": pd.Series([False] * len(items), dtype="bool"),
+            "No.": list(range(1, len(items) + 1)),
             "Value": pd.Series([str(i) for i in items], dtype="object"),
         })
-        edited = st.data_editor(
-            df, num_rows="dynamic", use_container_width=True, hide_index=True,
+        # Table ke left wala (laal) tick = row select. Usi select par neeche ke buttons kaam karte hain.
+        event = st.dataframe(
+            df, use_container_width=True, hide_index=True,
             key=f"p1_ed_{key}_{ver}",
             height=min(440, 40 + 35 * max(len(items) + 1, 4)),
-            column_order=["Select", "Value"],
-            column_config={
-                "Select": st.column_config.CheckboxColumn("✔ Chunein", default=False, width="small"),
-                "Value": st.column_config.TextColumn("Value (cell par double-click karke edit karein)", required=False),
-            },
+            on_select="rerun", selection_mode="multi-row",
         )
-        raw = [v for v in edited["Value"].tolist() if v is not None and str(v).strip()]
-        # ✔ tick kiye hue rows (sirf wahi jin par kaam karna hai)
-        sel_raw = [v for v, c in zip(edited["Value"].tolist(), edited["Select"].tolist())
-                   if (c == True) and v is not None and str(v).strip()]  # noqa: E712
-        sel_keys = {x.casefold() for x in _p1_clean(sel_raw)}
-        cleaned = _p1_clean(raw)
-        added = [x for x in cleaned if x not in items]
-        removed = [x for x in items if x not in cleaned]
-        reordered_or_edited = cleaned != items
+        sel_idx = sorted(i for i in event.selection.rows if 0 <= i < len(items))
+        sel_flags = [i in sel_idx for i in range(len(items))]
 
-        if not reordered_or_edited:
-            st.caption(f"✅ Saved · total {len(items)} items")
-        else:
-            msg = f"🟡 Unsaved changes — ➕ {len(added)} naye · ➖ {len(removed)} hate"
-            if len(raw) != len(cleaned):
-                msg += f" · ♻️ {len(raw) - len(cleaned)} duplicate/khali auto-hatenge"
-            st.warning(msg)
-
-        b1, b2 = st.columns(2)
-        with b1:
-            if st.button("💾 Save changes", type="primary", use_container_width=True,
-                         disabled=not reordered_or_edited, key=f"p1_save_{key}"):
-                _p1_commit(key, cleaned, f"{title}: table edit")
-                _p1_flash(f"{title} update ho gayi ({len(cleaned)} items).")
-                st.rerun()
-        with b2:
-            if st.button("↩️ Discard", use_container_width=True, disabled=not reordered_or_edited, key=f"p1_disc_{key}"):
-                _p1_bump()
-                st.rerun()
-        # ---------- ✔ Tick kiye hue items par action ----------
-        st.markdown(f"<div class='p1-muted' style='margin-top:6px'>✔ Tick kiye hue: <b>{len(sel_keys)}</b> item(s)</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='p1-muted' style='margin-top:6px'>✔ Tick kiye hue: <b>{len(sel_idx)}</b> / {len(items)} item(s)</div>", unsafe_allow_html=True)
         a1, a2, a3, a4, a5 = st.columns([2.2, 1, 1, 1, 1])
-        _sel_flags = [x.casefold() in sel_keys for x in cleaned]
         with a1:
             if st.button("🗑️ Sirf tick wale hatayein", use_container_width=True,
-                         disabled=not sel_keys, key=f"p1_delsel_{key}"):
-                _kept = [x for x, f in zip(cleaned, _sel_flags) if not f]
-                _p1_commit(key, _kept, f"{title}: {len(sel_keys)} tick wale delete")
-                _p1_flash(f"{len(cleaned) - len(_kept)} tick wale item(s) hata diye. Baaki {len(_kept)} safe hain.", "🗑️")
+                         disabled=not sel_idx, key=f"p1_delsel_{key}"):
+                kept = [x for x, f in zip(items, sel_flags) if not f]
+                _p1_commit(key, kept, f"{title}: {len(sel_idx)} tick wale delete")
+                _p1_flash(f"{len(sel_idx)} tick wale item(s) hata diye. Baaki {len(kept)} safe hain.", "🗑️")
                 st.rerun()
         for _col, _lbl, _how in ((a2, "⏫", "top"), (a3, "🔼", "up"), (a4, "🔽", "down"), (a5, "⏬", "bottom")):
             with _col:
-                if st.button(_lbl, use_container_width=True, disabled=not sel_keys,
-                             key=f"p1_mvsel_{_how}_{key}", help=f"Tick wale items {_how}"):
-                    _lst, _fl = list(cleaned), list(_sel_flags)
+                if st.button(_lbl, use_container_width=True, disabled=not sel_idx,
+                             key=f"p1_mvsel_{_how}_{key}", help=f"Tick wale items {_how} karein"):
+                    _lst, _fl = list(items), list(sel_flags)
                     if _how == "top":
                         _new = [x for x, f in zip(_lst, _fl) if f] + [x for x, f in zip(_lst, _fl) if not f]
                     elif _how == "bottom":
@@ -2896,7 +2865,26 @@ def _p1_render_list_tab(key):
                         _new = _lst
                     _p1_commit(key, _new, f"{title}: tick wale {_how}")
                     st.rerun()
-        st.caption("Tip: 'Chunein' column me tick lagayein → 'Sirf tick wale hatayein' se sirf wahi delete honge. Naya item: table ke neeche khali row me type karein.")
+
+        # ✏️ Rename: jab sirf ek item tick ho
+        if len(sel_idx) == 1:
+            _ri = sel_idx[0]
+            rn1, rn2 = st.columns([3, 1.4])
+            new_name = rn1.text_input("✏️ Tick wale item ka naya naam", value=items[_ri],
+                                      key=f"p1_rn_{key}_{ver}_{_ri}", label_visibility="collapsed")
+            if rn2.button("✏️ Naam badlein", use_container_width=True, key=f"p1_rnbtn_{key}"):
+                _nn = re.sub(r"\s+", " ", str(new_name)).strip()
+                if not _nn:
+                    _p1_flash("Naam khali nahi ho sakta.", "⚠️")
+                elif any(j != _ri and x.casefold() == _nn.casefold() for j, x in enumerate(items)):
+                    _p1_flash("Ye naam list me pehle se hai.", "⚠️")
+                elif _nn != items[_ri]:
+                    _upd = list(items)
+                    _upd[_ri] = _nn
+                    _p1_commit(key, _upd, f"{title}: rename '{items[_ri]}'")
+                    _p1_flash(f"'{items[_ri]}' ka naam '{_nn}' ho gaya.")
+                st.rerun()
+        st.caption("Tip: table ke left wale laal tick se row chunein (ek ya zyada) → neeche ke buttons sirf unhi par chalenge. Naya item: right side 'Naya item' se jodein.")
 
         st.markdown("<div class='p1-sec' style='margin-top:10px'>👀 Preview</div>", unsafe_allow_html=True)
         st.markdown(_p1_chips(items), unsafe_allow_html=True)
