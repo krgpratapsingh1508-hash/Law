@@ -2645,8 +2645,8 @@ P1_LIST_META = {
 _P1_CSS = """
 <style>
 .p1-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
-  background:linear-gradient(135deg,#1B2A49 0%,#2B3F6B 100%);color:#fff;border-radius:18px;
-  padding:22px 26px;margin:4px 0 18px 0;box-shadow:0 8px 24px rgba(27,42,73,.25);}
+  background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);color:#fff;border-radius:18px;
+  padding:22px 26px;margin:4px 0 18px 0;box-shadow:0 8px 24px rgba(79,17,28,.30);}
 .p1-eyebrow{font-size:11px;letter-spacing:.18em;color:#E9C989;font-weight:700;}
 .p1-title{font-family:'Newsreader',serif;font-size:30px;font-weight:700;line-height:1.15;margin:2px 0;}
 .p1-sub{font-size:13px;color:rgba(255,255,255,.75);}
@@ -3028,19 +3028,19 @@ _P1_UPD_CSS = """
 <style>
 .upd-steps{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 14px 0;}
 .upd-step{flex:1 1 150px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;
-  border:1px solid rgba(128,128,128,.28);background:rgba(128,128,128,.06);}
+  border:1px solid rgba(233,201,137,.35);background:#4F111C;color:#F4E7C8;}
 .upd-step .n{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:#C9A24B;color:#1B2A49;font-weight:700;font-size:13px;flex:0 0 26px;}
 .upd-step .t{font-size:13px;font-weight:600;line-height:1.2;}
 .upd-step .s{font-size:11px;opacity:.65;font-weight:400;}
 .upd-tiles{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 12px 0;}
-.upd-tile{flex:1 1 130px;border-radius:16px;padding:12px 16px;border:1px solid rgba(128,128,128,.28);
-  background:rgba(128,128,128,.06);border-left:5px solid var(--tone,#C9A24B);}
-.upd-tile .l{font-size:12px;font-weight:600;opacity:.8;}
-.upd-tile .v{font-family:'Newsreader',serif;font-size:32px;font-weight:700;line-height:1.1;color:var(--tone,#C9A24B);}
-.upd-tile .f{font-size:11px;opacity:.6;}
+.upd-tile{flex:1 1 130px;border-radius:16px;padding:12px 16px;border:1px solid rgba(233,201,137,.30);
+  background:#4F111C;border-left:5px solid var(--tone,#C9A24B);color:#F4E7C8;}
+.upd-tile .l{font-size:12px;font-weight:600;opacity:.85;}
+.upd-tile .v{font-family:'Newsreader',serif;font-size:32px;font-weight:700;line-height:1.1;color:var(--tone,#E9C989);}
+.upd-tile .f{font-size:11px;opacity:.65;}
 .upd-banner{border-radius:16px;padding:14px 18px;margin:4px 0 12px 0;color:#fff;
-  background:linear-gradient(135deg,#1B2A49 0%,#2B3F6B 100%);box-shadow:0 6px 18px rgba(27,42,73,.22);}
+  background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);box-shadow:0 6px 18px rgba(79,17,28,.30);}
 .upd-banner b{color:#E9C989;}
 .upd-banner .h{font-family:'Newsreader',serif;font-size:21px;font-weight:700;}
 .upd-banner .d{font-size:12.5px;color:rgba(255,255,255,.78);}
@@ -3063,7 +3063,7 @@ def _upd_tiles(items):
                 f"<div class='v'>{n}</div><div class='f'>{_html_escape_lib.escape(str(f))}</div></div>" for l, n, c, f in items)
     return f"<div class='upd-tiles'>{h}</div>"
 
-_UPD_GREEN, _UPD_GOLD, _UPD_GREY, _UPD_RED, _UPD_BLUE = "#2E9D6B", "#C9A24B", "#7B8798", "#C8553D", "#3B6FD1"
+_UPD_GREEN, _UPD_GOLD, _UPD_GREY, _UPD_RED, _UPD_BLUE, _UPD_ROSE = "#B5495B", "#C9A24B", "#9A8F93", "#E0785F", "#D9A066", "#C0566B"
 
 def _upd_backup_files(folder, prefix):
     try:
@@ -3151,7 +3151,7 @@ def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
             "n_upd": n_upd, "n_same": n_same, "n_new": len(new_rows), "n_skip_new": n_skip_new,
             "blank_key": blank_key, "dup": dup, "unknown": unknown, "cols": len(cols), "rows": len(up)}
 
-def _p1_render_master_update():
+def _p1_render_master_file_update():
     ss = st.session_state
     cur = load_live_data()
     st.markdown(
@@ -3311,7 +3311,7 @@ def _cce_flat_to_parsed(df):
                     "vals": vals, "total": g(r, "CCE Total"), "session": g(r, "Session")})
     return [{"sheet": "File", "exam": "", "session": "", "scope": "x", "roster": [], "updates": ups, "students": len({u["app"] for u in ups}), "warn": ""}], ""
 
-def _p1_render_cce_update():
+def _p1_render_cce_file_update():
     ss = st.session_state
     store = cce_marks_load()
     st.markdown(
@@ -3388,13 +3388,230 @@ def _p1_render_cce_update():
             with open(os.path.join(CCE_PREBACKUP_DIR, fn), "rb") as fh:
                 st.download_button(f"⬇️ {fn[:-4]}", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_c_bk_{fn}")
 
+# ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
+_UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
+                       "Enrollment No.", "Degree", "Branch", "Subject", "Current Year"]
+
+def _upd_changes(orig, edited, cols):
+    """orig/edited: same index wale DataFrame (text). Return [(idx, col, old, new)]."""
+    out = []
+    for i in edited.index:
+        if i not in orig.index:
+            continue
+        for c in cols:
+            o, n = _upd_n(orig.at[i, c]), _upd_n(edited.at[i, c])
+            if o != n:
+                out.append((i, c, o, n))
+    return out
+
+def _p1_render_master_edit():
+    ss = st.session_state
+    full = load_live_data().reset_index(drop=True)
+    ver = ss.get("p1_ed_m_ver", 0)
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>🗄️ Master Database List — dekhein aur sudharein</div>"
+        "<div class='d'>List yahin khuli hai. Jo cell khali hai (jaise <b>Roll No.</b>) use bharein, jo galat likha hai use theek karein, "
+        "phir <b>Save</b> dabayein. Save se pehle <b>backup apne aap</b> ban jata hai.</div></div>", unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Total students", len(full), _UPD_GOLD, "Master DB me"),
+                            ("Roll No. khali", int((full["Roll No."].map(_upd_n) == "").sum()), _UPD_ROSE, "bharna baaki"),
+                            ("Unique ID khali", int((full["Unique ID"].map(_upd_n) == "").sum()), _UPD_BLUE, "bharna baaki")]), unsafe_allow_html=True)
+
+    f1, f2, f3 = st.columns([2, 1.4, 1])
+    q = f1.text_input("🔎 Khojein (naam / application no. / roll / unique id / mobile)", key="p1_ed_m_q")
+    empty_col = f2.selectbox("🕳️ Sirf wahi dikhayein jinka ye khali hai", ["— sab —"] + [c for c in DEFAULT_COLUMNS if c != "Admission Application Number"],
+                             key="p1_ed_m_empty")
+    limit = f3.selectbox("Rows dikhayein", [100, 300, 1000], index=1, key="p1_ed_m_lim")
+    show_cols = st.multiselect("Dikhane wale columns", DEFAULT_COLUMNS, default=[c for c in _UPD_M_SHOW_DEFAULT if c in DEFAULT_COLUMNS], key="p1_ed_m_cols")
+    if empty_col != "— sab —" and empty_col not in show_cols:
+        show_cols = show_cols + [empty_col]
+    if "Admission Application Number" not in show_cols:
+        show_cols = ["Admission Application Number"] + show_cols
+
+    view = full
+    if empty_col != "— sab —":
+        view = view[view[empty_col].map(_upd_n) == ""]
+    if q.strip():
+        qq = q.strip().casefold()
+        hay = view[[c for c in ("Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID", "Mobile Number") if c in view.columns]]
+        m = hay.apply(lambda col: col.astype(str).str.casefold().str.contains(qq, regex=False)).any(axis=1)
+        view = view[m]
+    total_hit = len(view)
+    view = view.head(int(limit))
+    st.caption(f"{total_hit} students mile" + (f" — pehle {len(view)} dikhaye (aur dekhne ke liye khoj/filter badlein)." if total_hit > len(view) else "."))
+    if view.empty:
+        st.info("Is filter me koi student nahi.")
+        return
+    base = view[show_cols].astype(str).copy()
+    sig = abs(hash((q, empty_col, int(limit), tuple(show_cols))))
+    edited = st.data_editor(base, use_container_width=True, hide_index=False, num_rows="fixed",
+                            disabled=["Admission Application Number"], key=f"p1_ed_m_tbl_{ver}_{sig}")
+    ch = _upd_changes(base, edited, [c for c in show_cols if c != "Admission Application Number"])
+    if not ch:
+        st.caption("✏️ Table me kisi cell par double-click karke badlein.")
+        return
+    st.markdown(_upd_tiles([("Badle hue cells", len(ch), _UPD_GOLD, f"{len({c[0] for c in ch})} students")]), unsafe_allow_html=True)
+    with st.expander("Purani → Nayi value dekhein", expanded=True):
+        st.dataframe(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Admission Application Number"]), "Student": _upd_n(full.at[i, "Student Name"]),
+                                    "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]),
+                     use_container_width=True, hide_index=True)
+    ok = confirm_select("Save ki pushti (Confirmation) chunein:", key=f"p1_ed_m_ok_{ver}_{sig}")
+    if st.button("💾 Backup lekar Save karein", type="primary", use_container_width=True, disabled=not ok, key=f"p1_ed_m_save_{ver}_{sig}"):
+        try:
+            bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+            cur = load_live_data().reset_index(drop=True)
+            for i, c, o, n in ch:
+                cur.at[i, c] = n
+            save_live_data(cur)
+            ss["p1_ed_m_ver"] = ver + 1
+            ss["p1_flash"] = (f"{len(ch)} cells Master DB me save ho gaye." + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Save fail hua: {e}")
+
+# ---------- LIST DEKHEIN / SUDHARIN (edit) — CCE Marks ----------
+def _upd_cce_total(vals, topn=2):
+    v = [_cce_mark_fmt(x) for x in vals]
+    if any(x == "" for x in v):
+        return ""
+    ab = sum(1 for x in v if x == "AB")
+    if ab >= 2:
+        return f"{ab} AB"
+    nums = []
+    for x in v:
+        if x != "AB":
+            try:
+                nums.append(float(x))
+            except ValueError:
+                pass
+    t = round(sum(sorted(nums, reverse=True)[:topn]), 2)
+    return str(int(t)) if t == int(t) else str(t)
+
+def _p1_render_cce_edit():
+    ss = st.session_state
+    full = cce_marks_load().reset_index(drop=True)
+    ver = ss.get("p1_ed_c_ver", 0)
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>📝 CCE Marks List — dekhein aur sudharein</div>"
+        "<div class='d'>Saved CCE marks ki list yahin khuli hai. <b>Roll No.</b>, naam ya <b>CCE-I/II/III</b> bharein ya galat ho to theek karein. "
+        "Marks badlne par <b>Total</b> apne aap ban jata hai. Save se pehle <b>backup apne aap</b> ban jata hai.</div></div>", unsafe_allow_html=True)
+    if full.empty:
+        st.info("Abhi koi CCE marks saved nahi hain.")
+        return
+    st.markdown(_upd_tiles([("Marks entries", len(full), _UPD_GOLD, "saved"),
+                            ("Roll No. khali", int((full["Roll No."].map(_upd_n) == "").sum()), _UPD_ROSE, "bharna baaki"),
+                            ("Students", full["Application Number"].nunique(), _UPD_BLUE, "marks wale")]), unsafe_allow_html=True)
+    f1, f2, f3, f4 = st.columns(4)
+    sess = f1.selectbox("🗓️ Session", ["— sab —"] + sorted({_upd_n(x) for x in full["Session"]}, reverse=True), key="p1_ed_c_sess")
+    sem = f2.selectbox("📚 Semester / Year", ["— sab —"] + sorted({_upd_n(x) for x in full["Semester/Year"]}, key=_cce_nat_key), key="p1_ed_c_sem")
+    pap = f3.selectbox("📄 Paper", ["— sab —"] + sorted({_upd_n(x) for x in full["Paper/Subject"]}, key=_cce_nat_key), key="p1_ed_c_pap")
+    emp = f4.selectbox("🕳️ Sirf khali wale", ["— sab —", "Roll No.", "Student Name", "CCE-I", "CCE-II", "CCE-III", "CCE Total"], key="p1_ed_c_emp")
+    q = st.text_input("🔎 Khojein (application no. / naam / roll)", key="p1_ed_c_q")
+    view = full
+    if sess != "— sab —":
+        view = view[view["Session"].map(_upd_n) == sess]
+    if sem != "— sab —":
+        view = view[view["Semester/Year"].map(_upd_n) == sem]
+    if pap != "— sab —":
+        view = view[view["Paper/Subject"].map(_upd_n) == pap]
+    if emp != "— sab —":
+        view = view[view[emp].map(_upd_n) == ""]
+    if q.strip():
+        qq = q.strip().casefold()
+        m = view[["Application Number", "Student Name", "Roll No."]].apply(lambda c: c.astype(str).str.casefold().str.contains(qq, regex=False)).any(axis=1)
+        view = view[m]
+    total_hit = len(view)
+    view = view.head(500)
+    st.caption(f"{total_hit} entries mili" + (" — pehli 500 dikhayi." if total_hit > 500 else "."))
+    if view.empty:
+        st.info("Is filter me koi entry nahi.")
+        return
+    cols = ["Application Number", "Student Name", "Roll No.", "Semester/Year", "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Session"]
+    edit_cols = ["Student Name", "Roll No.", "CCE-I", "CCE-II", "CCE-III", "CCE Total"]
+    base = view[cols].astype(str).copy()
+    sig = abs(hash((sess, sem, pap, emp, q)))
+    edited = st.data_editor(base, use_container_width=True, hide_index=False, num_rows="fixed",
+                            disabled=[c for c in cols if c not in edit_cols], key=f"p1_ed_c_tbl_{ver}_{sig}")
+    ch = _upd_changes(base, edited, edit_cols)
+    if not ch:
+        st.caption("✏️ Table me kisi cell par double-click karke badlein.")
+        return
+    # marks validate + total
+    rows_new, errs = {}, []
+    for i in sorted({c[0] for c in ch}):
+        r = {c: _upd_n(edited.at[i, c]) for c in edit_cols}
+        marks = [_cce_mark_fmt(r[c]) for c in ("CCE-I", "CCE-II", "CCE-III")]
+        for c, v in zip(("CCE-I", "CCE-II", "CCE-III"), marks):
+            if v not in ("", "AB"):
+                try:
+                    float(v)
+                except ValueError:
+                    errs.append(f"{_upd_n(full.at[i, 'Application Number'])} · {c}: '{r[c]}' sahi marks nahi (number ya AB likhein)")
+        r["CCE-I"], r["CCE-II"], r["CCE-III"] = marks
+        if any(c[0] == i and c[1] in ("CCE-I", "CCE-II", "CCE-III") for c in ch) and not any(c[0] == i and c[1] == "CCE Total" for c in ch):
+            r["CCE Total"] = _upd_cce_total(marks)
+        rows_new[i] = r
+    st.markdown(_upd_tiles([("Badli hui entries", len(rows_new), _UPD_GOLD, f"{len(ch)} cells")]), unsafe_allow_html=True)
+    st.dataframe(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Application Number"]), "Paper": _upd_n(full.at[i, "Paper/Subject"]),
+                                "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]), use_container_width=True, hide_index=True)
+    if errs:
+        for e in errs[:10]:
+            st.error(e)
+        return
+    ok = confirm_select("Save ki pushti (Confirmation) chunein:", key=f"p1_ed_c_ok_{ver}_{sig}")
+    if st.button("💾 Backup lekar Save karein", type="primary", use_container_width=True, disabled=not ok, key=f"p1_ed_c_save_{ver}_{sig}"):
+        try:
+            bp = _upd_make_backup(CCE_MARKS_FILE, CCE_PREBACKUP_DIR, "CCE Marks DB - ")
+            cur = cce_marks_load().reset_index(drop=True)
+            stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+            touched, drop = set(), []
+            ro_upd = []
+            for i, r in rows_new.items():
+                for c in edit_cols:
+                    cur.at[i, c] = r[c]
+                cur.at[i, "Updated At"] = stamp
+                touched.add(_upd_n(cur.at[i, "Session"]))
+                if r["CCE-I"] == r["CCE-II"] == r["CCE-III"] == "":
+                    drop.append(i)
+                ro_upd.append((_upd_n(cur.at[i, "Session"]), _upd_n(cur.at[i, "Application Number"]), r["Roll No."], r["Student Name"]))
+            if drop:
+                cur = cur.drop(index=drop)
+            tmp = CCE_MARKS_FILE + ".tmp"
+            cur.fillna("").astype(str).to_csv(tmp, index=False)
+            os.replace(tmp, CCE_MARKS_FILE)
+            # roster (foil ki list) me bhi Roll No./Naam theek karo, taaki backup Excel me wahi dikhe
+            try:
+                ro = _cce_roster_load()
+                for s_, a_, roll_, nm_ in ro_upd:
+                    mk = (ro["Session"].map(_upd_n) == s_) & (ro["Application Number"].map(_upd_n) == a_)
+                    if roll_:
+                        ro.loc[mk, "Roll No."] = roll_
+                    if nm_:
+                        ro.loc[mk, "Student Name"] = nm_
+                t2 = CCE_ROSTER_FILE + ".tmp"
+                ro.astype(str).to_csv(t2, index=False)
+                os.replace(t2, CCE_ROSTER_FILE)
+            except Exception:
+                pass
+            try:
+                for s_ in touched:
+                    cce_backup_write(s_, cur.fillna("").astype(str))
+            except Exception:
+                pass
+            ss["p1_ed_c_ver"] = ver + 1
+            ss["p1_flash"] = (f"{len(rows_new)} CCE entries save ho gayi." + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Save fail hua: {e}")
+
 def _p1_render_data_update_tab():
     st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
-    t1, t2 = st.tabs(["🗄️ Master Database", "📝 CCE Marks"])
+    t1, t2 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List"])
     with t1:
-        _p1_render_master_update()
+        m = st.radio("Kya karna hai?", ["✏️ List dekhein / sudharein", "📤 File se update karein"], horizontal=True, key="p1_upd_m_view")
+        (_p1_render_master_edit if m.startswith("✏️") else _p1_render_master_file_update)()
     with t2:
-        _p1_render_cce_update()
+        m = st.radio("Kya karna hai?", ["✏️ List dekhein / sudharein", "📤 File se update karein"], horizontal=True, key="p1_upd_c_view")
+        (_p1_render_cce_edit if m.startswith("✏️") else _p1_render_cce_file_update)()
 
 
 # ---------- MAIN PANEL ----------
