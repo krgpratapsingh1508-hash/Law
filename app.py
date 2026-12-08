@@ -5677,24 +5677,39 @@ else:
                     # (EX-STUDENT का Year हमेशा सीधा "EX-STUDENT" सेट होता है, "2nd Year" जैसा नहीं) —
                     # यही वजह थी कि P10 जैसा ही यह Semester/Year Scope सिस्टम भी काम नहीं कर रहा था।
                     # अब सीधा सिर्फ "Year" कॉलम से मैच किया जाता है।
-                    # 🆕 CCE Ex-Student Rule: jis student ka Status "EX-STUDENT" hai aur wo abhi (jaise) 2nd Year me hai,
-                    # wo CCE ki list/foil me PICHHLE saal (1st Year = 1st Sem + 2nd Sem) me dikhega, 2nd Year (3rd/4th Sem) me nahi.
-                    # (3rd Year ka Ex-Student => 2nd Year/3rd-4th Sem, aur aise hi aage). 1st Year ka Ex-Student 1st Year me hi rahega.
-                    def _p7_cce_effective_year(_df):
-                        _yr = _df["Year"].astype(str).str.strip()
-                        if "Status" in _df.columns:
-                            _stt = _df["Status"].astype(str).str.upper().str.replace(r"[^A-Z]", "", regex=True)
-                        else:
-                            _stt = pd.Series("", index=_df.index)
-                        _n = pd.to_numeric(_yr.str.extract(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)?\s*year\s*$")[0], errors="coerce")
-                        _shift = _stt.eq("EXSTUDENT") & _n.notna() & (_n > 1)
-                        _ord = {1: "1st Year", 2: "2nd Year", 3: "3rd Year"}
-                        _prev = (_n - 1).fillna(0).astype(int).map(lambda k: _ord.get(k, f"{k}th Year"))
-                        return _yr.where(~_shift, _prev)
+                    # 🆕 EX-STUDENT rule (sirf CCE / P7 me): Master Data ke "Status" column me EX-STUDENT likha ho to
+                    # student apne current year me nahi, ek year PICHHLE year (aur uske 2 Sem.) me dikhega.
+                    # Jaise: Current Year = 2nd Year + Status EX-STUDENT  =>  1st Year / 1st Sem. / 2nd Sem. me dikhega, 2nd Year me nahi.
+                    # Jinka course Duration poora ho chuka hai (Year = "EX-STUDENT") wo apne aakhri year me dikhenge.
+                    # 1st Year wale ex-student pichhla year hone ki wajah se 1st Year me hi rahenge.
+                    # Master Database / baaki panels ka "Current Year" waisa hi rahta hai — badlav sirf CCE list ke filter me hai.
+                    def _p7_cce_effective_year(_yr, _stt, _dur):
+                        _yr_s = str(_yr).strip()
+                        if re.sub(r"[^A-Z]", "", str(_stt).upper()) != "EXSTUDENT":
+                            return _yr_s
+                        _ord = {1: "1st Year", 2: "2nd Year", 3: "3rd Year", 4: "4th Year", 5: "5th Year", 6: "6th Year"}
+                        _m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*year\s*$", _yr_s)
+                        if _m:
+                            _n = max(int(_m.group(1)) - 1, 1)
+                            return _ord.get(_n, f"{_n}th Year")
+                        if _yr_s.upper() == "EX-STUDENT":
+                            try:
+                                _n = int(float(str(_dur).strip()))
+                                return _ord.get(_n, f"{_n}th Year")
+                            except Exception:
+                                return _yr_s
+                        return _yr_s
+
+                    if not foil_data_df.empty and "Status" in foil_data_df.columns:
+                        _dur_col = "Duretion" if "Duretion" in foil_data_df.columns else ("Duration" if "Duration" in foil_data_df.columns else None)
+                        foil_data_df["Year"] = [
+                            _p7_cce_effective_year(_y, _s, (foil_data_df[_dur_col].iloc[_i] if _dur_col else ""))
+                            for _i, (_y, _s) in enumerate(zip(foil_data_df["Year"], foil_data_df["Status"]))
+                        ]
 
                     if chosen_option != "All Years":
                         foil_data_df = foil_data_df[
-                            _p7_cce_effective_year(foil_data_df).str.upper() ==
+                            foil_data_df["Year"].astype(str).str.strip().str.upper() ==
                             str(target_db_year).strip().upper()
                         ]
                     
