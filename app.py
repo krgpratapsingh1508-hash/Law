@@ -3416,7 +3416,19 @@ def _upd_colsearch(df, cols, kp):
 
 # ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
 _UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
-                       "Enrollment No.", "Degree", "Branch", "Subject", "Current Year"]
+                       "Enrollment No.", "Degree", "Branch", "Subject", "Status", "Current Year"]
+_UPD_STATUS_OPTS = ["Regular", "EX-STUDENT", "Dropout"]
+
+def _upd_status_norm(v):
+    """Purani alag-alag spelling ko 3 standard value me badalta hai; pehchan na ho to khali (dropdown me dikhane ke liye)."""
+    t = re.sub(r"[^a-z]", "", _upd_n(v).casefold())
+    if t.startswith("regular"):
+        return "Regular"
+    if t in ("exstudent", "exstudents"):
+        return "EX-STUDENT"
+    if t in ("dropout", "dropouts"):
+        return "Dropout"
+    return ""
 
 def _upd_changes(orig, edited, cols):
     """orig/edited: same index wale DataFrame (text). Return [(idx, col, old, new)]."""
@@ -3463,10 +3475,14 @@ def _p1_render_master_edit():
         st.info("Is filter me koi student nahi.")
         return
     base = view[show_cols].astype(str).copy()           # index = asli row position
+    cfg = {}
+    if "Status" in base.columns:
+        base["Status"] = base["Status"].map(_upd_status_norm)     # sirf Regular / EX-STUDENT / Dropout
+        cfg["Status"] = st.column_config.SelectboxColumn("Status", options=_UPD_STATUS_OPTS, required=False)
     sig = abs(hash((empty_col, int(limit), tuple(show_cols), act)))
     disp = base.copy()
     disp.insert(0, "S.No.", range(1, len(disp) + 1))    # serial 1 se shuru (P15 jaisa)
-    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
+    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed", column_config=cfg,
                             disabled=["S.No.", "Admission Application Number"], key=f"p1_ed_m_tbl_{ver}_{sig}")
     edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, [c for c in show_cols if c != "Admission Application Number"])
