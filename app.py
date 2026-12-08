@@ -2453,14 +2453,14 @@ table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100
 th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
 td{height:35px;line-height:20px}
 td.n{text-align:right;color:#31333f}
-thead th{position:sticky;background:#E8F0EC;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#5E1626;font-weight:600;cursor:pointer;user-select:none}
-thead tr.h th:hover{background:#eef0f6}
-thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
-thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
+thead th{position:sticky;background:#4F111C;z-index:2}
+thead tr.h th{top:0;height:36px;font-weight:400;color:#F4E7C8;font-weight:600;cursor:pointer;user-select:none}
+thead tr.h th:hover{background:#6E1F2F}
+thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#F3E6E9;cursor:default}
+thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#fff;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
 thead tr.f input:focus{border-color:#7A2336;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#7A2336}
-tbody tr:hover td{background:#F2F6F3}
+.ar{font-style:normal;font-size:10px;color:#E9C989}
+tbody tr:hover td{background:#F7EDEF}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -3084,6 +3084,39 @@ def _upd_make_backup(src_file, folder, prefix):
     shutil.copy2(src_file, p)
     return p
 
+def _upd_table(df, height=380):
+    """P15 jaisa table: header ke neeche, pehli row se pehle har column ka search box (table ke andar), S.No. 1 se."""
+    render_inline_filter_table(df.fillna("").astype(str), height=height)
+
+def _p1_render_master_view():
+    full = load_live_data().reset_index(drop=True)
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>🗄️ Master Database List</div>"
+        "<div class='d'>Poori list yahan dikhti hai. Har column ke search box <b>header ke neeche, table ke andar</b> hain — type karte hi list filter hoti hai. "
+        "Header par click karke sort karein. Badlav karne ke liye upar <b>✏️ Sudharein</b> chunein.</div></div>", unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Total students", len(full), _UPD_GOLD, "Master DB me"),
+                            ("Roll No. khali", int((full["Roll No."].map(_upd_n) == "").sum()), _UPD_ROSE, "bharna baaki"),
+                            ("Unique ID khali", int((full["Unique ID"].map(_upd_n) == "").sum()), _UPD_BLUE, "bharna baaki")]), unsafe_allow_html=True)
+    if full.empty:
+        st.info("Master Database abhi khali hai.")
+        return
+    cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date")]
+    _upd_table(full[cols], height=560)
+
+def _p1_render_cce_view():
+    full = cce_marks_load().reset_index(drop=True)
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>📝 CCE Marks List</div>"
+        "<div class='d'>Saved CCE marks ki poori list. Search box <b>header ke neeche, table ke andar</b> hain. "
+        "Badlav karne ke liye upar <b>✏️ Sudharein</b> chunein.</div></div>", unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Marks entries", len(full), _UPD_GOLD, "saved"),
+                            ("Roll No. khali", int((full["Roll No."].map(_upd_n) == "").sum()) if len(full) else 0, _UPD_ROSE, "bharna baaki"),
+                            ("Students", full["Application Number"].nunique() if len(full) else 0, _UPD_BLUE, "marks wale")]), unsafe_allow_html=True)
+    if full.empty:
+        st.info("Abhi koi CCE marks saved nahi hain.")
+        return
+    _upd_table(full, height=560)
+
 # ---------- MASTER DATABASE update ----------
 def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
     """Upload ki hui file ko Master DB se Application No. (key) par match karke plan banata hai — abhi save nahi karta.
@@ -3210,13 +3243,10 @@ def _p1_render_master_file_update():
                         st.info("Koi cell nahi badlega.")
                     else:
                         by_col = ch.groupby("Column").size().sort_values(ascending=False).rename("Badle cells").reset_index()
-                        c1, c2 = st.columns([1, 2], gap="large")
-                        c1.markdown("<div class='p1-sec'>Column-wise</div>", unsafe_allow_html=True)
-                        c1.dataframe(by_col, use_container_width=True, hide_index=True)
-                        c2.markdown("<div class='p1-sec'>Purani → Nayi value</div>", unsafe_allow_html=True)
-                        c2.dataframe(ch.head(500), use_container_width=True, hide_index=True)
-                        if len(ch) > 500:
-                            c2.caption(f"Sirf pehle 500 dikhaye; poori list download karein ({len(ch)}).")
+                        st.markdown("<div class='p1-sec'>Column-wise badle cells</div>", unsafe_allow_html=True)
+                        _upd_table(by_col, height=240)
+                        st.markdown("<div class='p1-sec'>Purani → Nayi value</div>", unsafe_allow_html=True)
+                        _upd_table(ch, height=380)
                         st.download_button("⬇️ Poori badlav list (CSV)", data=ch.to_csv(index=False).encode("utf-8-sig"),
                                            file_name="master_update_changes.csv", mime="text/csv", key="p1_upd_m_dlch")
                 with t2:
@@ -3224,7 +3254,7 @@ def _p1_render_master_file_update():
                         st.info("Koi naya student add nahi hoga.")
                     else:
                         show = [c for c in ("Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Subject") if c in plan["new_rows"].columns]
-                        st.dataframe(plan["new_rows"][show].head(500), use_container_width=True, hide_index=True)
+                        _upd_table(plan["new_rows"][show])
 
                 st.markdown(_upd_steps(4), unsafe_allow_html=True)
                 total_work = len(ch) + plan["n_new"]
@@ -3351,19 +3381,15 @@ def _p1_render_cce_file_update():
                             ("Badlenge", cnt("changed"), _UPD_GOLD, "purane marks se alag"),
                             ("Same", cnt("same"), _UPD_GREY, "koi badlav nahi"),
                             ("Chhode gaye", cnt("skip"), _UPD_RED, "saved marks (khali-bharo mode)")]), unsafe_allow_html=True)
-    st.dataframe(pd.DataFrame([{"Sheet": p["sheet"], "Examination": p["exam"] or "-", "Session": p["session"] or "-", "Scope": p["scope"] if p["scope"] != "x" else "-",
-                                "Students": p["students"], "Marks entries": len(p["updates"]), "Note": p["warn"]} for p in parsed]),
-                 use_container_width=True, hide_index=True)
+    _upd_table(pd.DataFrame([{"Sheet": p["sheet"], "Examination": p["exam"] or "-", "Session": p["session"] or "-", "Scope": p["scope"] if p["scope"] != "x" else "-",
+                                "Students": p["students"], "Marks entries": len(p["updates"]), "Note": p["warn"]} for p in parsed]))
     show = [e for e in ents if e["status"] in ("new", "changed")]
     lbl = {"new": "➕ Naya", "changed": "✏️ Badlega"}
     if show:
         st.markdown("<div class='p1-sec'>Preview — kya update hoga</div>", unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([{"Status": lbl[e["status"]], "Application No.": e["u"]["app"], "Student": e["u"]["name"], "Semester": e["u"]["scope"],
+        _upd_table(pd.DataFrame([{"Status": lbl[e["status"]], "Application No.": e["u"]["app"], "Student": e["u"]["name"], "Semester": e["u"]["scope"],
                                     "Paper": e["u"]["paper"], "Purane (I|II|III)": " | ".join(x or "–" for x in e["old"]),
-                                    "Naye (I|II|III)": " | ".join(x or "–" for x in e["new"])} for e in show[:500]]),
-                     use_container_width=True, hide_index=True)
-        if len(show) > 500:
-            st.caption(f"Sirf pehle 500 dikhaye ({len(show)} total).")
+                                    "Naye (I|II|III)": " | ".join(x or "–" for x in e["new"])} for e in show[:500]]))
     st.markdown(_upd_steps(4), unsafe_allow_html=True)
     if not show:
         st.info("Is file se CCE marks me kuch update karne layak nahi mila.")
@@ -3491,9 +3517,8 @@ def _p1_render_master_edit():
         return
     st.markdown(_upd_tiles([("Badle hue cells", len(ch), _UPD_GOLD, f"{len({c[0] for c in ch})} students")]), unsafe_allow_html=True)
     with st.expander("Purani → Nayi value dekhein", expanded=True):
-        st.dataframe(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Admission Application Number"]), "Student": _upd_n(full.at[i, "Student Name"]),
-                                    "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]),
-                     use_container_width=True, hide_index=True)
+        _upd_table(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Admission Application Number"]), "Student": _upd_n(full.at[i, "Student Name"]),
+                                    "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]))
     ok = confirm_select("Save ki pushti (Confirmation) chunein:", key=f"p1_ed_m_ok_{ver}_{sig}")
     if st.button("💾 Backup lekar Save karein", type="primary", use_container_width=True, disabled=not ok, key=f"p1_ed_m_save_{ver}_{sig}"):
         try:
@@ -3557,7 +3582,7 @@ def _p1_render_cce_edit():
     cols = ["Application Number", "Student Name", "Roll No.", "Semester/Year", "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Session"]
     view, act = _upd_colsearch(view, cols, "p1_ed_c_cs")
     total_hit = len(view)
-    view = view.head(500)
+    view = view
     st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + ("  ·  पहले `500` दिखाए" if total_hit > 500 else ""))
     if view.empty:
         st.info("Is filter me koi entry nahi.")
@@ -3590,8 +3615,8 @@ def _p1_render_cce_edit():
             r["CCE Total"] = _upd_cce_total(marks)
         rows_new[i] = r
     st.markdown(_upd_tiles([("Badli hui entries", len(rows_new), _UPD_GOLD, f"{len(ch)} cells")]), unsafe_allow_html=True)
-    st.dataframe(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Application Number"]), "Paper": _upd_n(full.at[i, "Paper/Subject"]),
-                                "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]), use_container_width=True, hide_index=True)
+    _upd_table(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Application Number"]), "Paper": _upd_n(full.at[i, "Paper/Subject"]),
+                                "Column": c, "Purani value": o, "Nayi value": n} for i, c, o, n in ch[:300]]))
     if errs:
         for e in errs[:10]:
             st.error(e)
@@ -3645,12 +3670,13 @@ def _p1_render_cce_edit():
 def _p1_render_data_update_tab():
     st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
     t1, t2 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List"])
+    opts = ["📋 List dekhein", "✏️ Sudharein (edit)", "📤 File se update karein"]
     with t1:
-        m = st.radio("Kya karna hai?", ["✏️ List dekhein / sudharein", "📤 File se update karein"], horizontal=True, key="p1_upd_m_view")
-        (_p1_render_master_edit if m.startswith("✏️") else _p1_render_master_file_update)()
+        m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_m_view3")
+        (_p1_render_master_view if m == opts[0] else _p1_render_master_edit if m == opts[1] else _p1_render_master_file_update)()
     with t2:
-        m = st.radio("Kya karna hai?", ["✏️ List dekhein / sudharein", "📤 File se update karein"], horizontal=True, key="p1_upd_c_view")
-        (_p1_render_cce_edit if m.startswith("✏️") else _p1_render_cce_file_update)()
+        m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_c_view3")
+        (_p1_render_cce_view if m == opts[0] else _p1_render_cce_edit if m == opts[1] else _p1_render_cce_file_update)()
 
 
 # ---------- MAIN PANEL ----------
