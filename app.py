@@ -3015,6 +3015,388 @@ def _p1_render_new_list_tab():
             st.rerun()
 
 
+# ==========================================================
+# 🔄 DATA UPDATE TAB (P1) — Master Database + CCE Marks list ka data update
+#   Flow: 1) File upload  2) Preview (kya naya / kya badla)  3) Auto-backup  4) Apply
+#   Master DB backup : master_db_backups/Master DB Backup - <date time>.csv
+#   CCE marks backup : cce_marks_prebackups/CCE Marks DB - <date time>.csv
+# ==========================================================
+MASTER_BACKUP_DIR = "master_db_backups"
+CCE_PREBACKUP_DIR = "cce_marks_prebackups"
+
+_P1_UPD_CSS = """
+<style>
+.upd-steps{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 14px 0;}
+.upd-step{flex:1 1 150px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;
+  border:1px solid rgba(128,128,128,.28);background:rgba(128,128,128,.06);}
+.upd-step .n{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:#C9A24B;color:#1B2A49;font-weight:700;font-size:13px;flex:0 0 26px;}
+.upd-step .t{font-size:13px;font-weight:600;line-height:1.2;}
+.upd-step .s{font-size:11px;opacity:.65;font-weight:400;}
+.upd-tiles{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 12px 0;}
+.upd-tile{flex:1 1 130px;border-radius:16px;padding:12px 16px;border:1px solid rgba(128,128,128,.28);
+  background:rgba(128,128,128,.06);border-left:5px solid var(--tone,#C9A24B);}
+.upd-tile .l{font-size:12px;font-weight:600;opacity:.8;}
+.upd-tile .v{font-family:'Newsreader',serif;font-size:32px;font-weight:700;line-height:1.1;color:var(--tone,#C9A24B);}
+.upd-tile .f{font-size:11px;opacity:.6;}
+.upd-banner{border-radius:16px;padding:14px 18px;margin:4px 0 12px 0;color:#fff;
+  background:linear-gradient(135deg,#1B2A49 0%,#2B3F6B 100%);box-shadow:0 6px 18px rgba(27,42,73,.22);}
+.upd-banner b{color:#E9C989;}
+.upd-banner .h{font-family:'Newsreader',serif;font-size:21px;font-weight:700;}
+.upd-banner .d{font-size:12.5px;color:rgba(255,255,255,.78);}
+</style>
+"""
+
+def _upd_n(v):
+    s = " ".join(str(v).split())
+    return "" if s.lower() in ("nan", "none") else s
+
+def _upd_steps(active):
+    items = [("Upload", "CSV / Excel file"), ("Preview", "naya / badla dekhein"), ("Backup", "apne aap banega"), ("Apply", "data update")]
+    h = "".join(f"<div class='upd-step'><div class='n'>{i}</div><div class='t'>{a}<div class='s'>{b}</div></div></div>"
+                for i, (a, b) in enumerate(items, 1))
+    return f"<div class='upd-steps'>{h}</div>"
+
+def _upd_tiles(items):
+    """items: [(label, number, colour, foot)]"""
+    h = "".join(f"<div class='upd-tile' style='--tone:{c}'><div class='l'>{_html_escape_lib.escape(str(l))}</div>"
+                f"<div class='v'>{n}</div><div class='f'>{_html_escape_lib.escape(str(f))}</div></div>" for l, n, c, f in items)
+    return f"<div class='upd-tiles'>{h}</div>"
+
+_UPD_GREEN, _UPD_GOLD, _UPD_GREY, _UPD_RED, _UPD_BLUE = "#2E9D6B", "#C9A24B", "#7B8798", "#C8553D", "#3B6FD1"
+
+def _upd_backup_files(folder, prefix):
+    try:
+        fs = [f for f in os.listdir(folder) if f.startswith(prefix) and f.endswith(".csv")]
+    except Exception:
+        return []
+    return sorted(fs, reverse=True)
+
+def _upd_make_backup(src_file, folder, prefix):
+    """src_file ki copy folder me timestamp ke saath. Return path ya None (file na ho to)."""
+    if not os.path.exists(src_file) or os.path.getsize(src_file) == 0:
+        return None
+    os.makedirs(folder, exist_ok=True)
+    p = os.path.join(folder, f"{prefix}{pd.Timestamp.now().strftime('%Y-%m-%d %H%M%S')}.csv")
+    import shutil
+    shutil.copy2(src_file, p)
+    return p
+
+# ---------- MASTER DATABASE update ----------
+def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
+    """Upload ki hui file ko Master DB se Application No. (key) par match karke plan banata hai — abhi save nahi karta.
+    mode: 'both' (update + naye add) | 'update_only' | 'fill_only' (sirf khali cells bharo + naye add)."""
+    cur = load_live_data().reset_index(drop=True)
+    canon = {" ".join(c.split()).casefold(): c for c in DEFAULT_COLUMNS}
+    ren, unknown = {}, []
+    for c in up_df.columns:
+        k = " ".join(str(c).split()).casefold()
+        if k in canon and canon[k] not in ren.values():
+            ren[c] = canon[k]
+        else:
+            unknown.append(str(c))
+    up = up_df.rename(columns=ren)[list(ren.values())].copy()
+    try:
+        up = apply_name_proper_case(up)
+    except Exception:
+        pass
+    if key_col not in up.columns:
+        return {"error": f"Upload file me '{key_col}' column nahi mila.", "unknown": unknown}
+    up = up.fillna("").astype(str)
+    up["_k"] = up[key_col].map(_upd_n)
+    blank_key = int((up["_k"] == "").sum())
+    up = up[up["_k"] != ""]
+    dup = int(up["_k"].duplicated(keep="last").sum())
+    up = up.drop_duplicates("_k", keep="last")
+    pos_map = {}
+    for i, k in enumerate(cur[key_col].map(_upd_n).tolist()):
+        if k:
+            pos_map.setdefault(k, []).append(i)
+    cols = [c for c in up.columns if c not in (key_col, "_k")]
+    changes, new_rows = [], []
+    n_upd = n_same = n_skip_new = 0
+    for r in up.to_dict(orient="records"):
+        k = r["_k"]
+        if k in pos_map:
+            hit = False
+            for pos in pos_map[k]:
+                for c in cols:
+                    nv, ov = _upd_n(r[c]), _upd_n(cur.at[pos, c])
+                    if nv == "" and keep_old_if_blank:
+                        continue
+                    if mode == "fill_only" and ov != "":
+                        continue
+                    if nv != ov:
+                        changes.append({"Application No.": k, "Student": _upd_n(cur.at[pos, "Student Name"]) if "Student Name" in cur.columns else "",
+                                        "Column": c, "Purani value": ov, "Nayi value": nv})
+                        cur.at[pos, c] = nv
+                        hit = True
+            n_upd += 1 if hit else 0
+            n_same += 0 if hit else 1
+        else:
+            if mode == "update_only":
+                n_skip_new += 1
+            else:
+                row = {c: "" for c in DEFAULT_COLUMNS}
+                for c in up.columns:
+                    if c in row:
+                        row[c] = _upd_n(r[c])
+                row[key_col] = k
+                if not row.get("Target Panel Visibility"):
+                    row["Target Panel Visibility"] = "P2"
+                new_rows.append(row)
+    result = pd.concat([cur, pd.DataFrame(new_rows, columns=DEFAULT_COLUMNS)], ignore_index=True) if new_rows else cur
+    ch = pd.DataFrame(changes, columns=["Application No.", "Student", "Column", "Purani value", "Nayi value"])
+    return {"error": "", "result": result, "changes": ch, "new_rows": pd.DataFrame(new_rows, columns=DEFAULT_COLUMNS),
+            "n_upd": n_upd, "n_same": n_same, "n_new": len(new_rows), "n_skip_new": n_skip_new,
+            "blank_key": blank_key, "dup": dup, "unknown": unknown, "cols": len(cols), "rows": len(up)}
+
+def _p1_render_master_update():
+    ss = st.session_state
+    cur = load_live_data()
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>🗄️ Master Database — Data Update</div>"
+        "<div class='d'>Naya / sudhra hua data file se lagayein. Match <b>Application Number</b> se hota hai: purane students ka data update, "
+        "naye students add. Apply se pehle <b>apne aap backup</b> ban jata hai, isliye kuch galat ho to wapas la sakte hain.</div></div>",
+        unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Abhi Master DB me", len(cur), _UPD_GOLD, "students (rows)"),
+                            ("Columns", len(DEFAULT_COLUMNS), _UPD_BLUE, "schema"),
+                            ("Backups", len(_upd_backup_files(MASTER_BACKUP_DIR, "Master DB Backup - ")), _UPD_GREEN, f"folder: {MASTER_BACKUP_DIR}/")]),
+                unsafe_allow_html=True)
+    st.markdown(_upd_steps(1), unsafe_allow_html=True)
+
+    rc = ss.get("p1_upd_m_reset", 0)
+    f = st.file_uploader("📤 Master Database file chunein (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"], key=f"p1_upd_m_file_{rc}")
+    o1, o2, o3 = st.columns([1.2, 1.4, 1.2])
+    key_col = o1.selectbox("🔑 Match column", ["Admission Application Number"] + [c for c in ("Unique ID", "Enrollment No.", "Roll No.") if c in DEFAULT_COLUMNS],
+                           key="p1_upd_m_key")
+    mode_lbl = o2.selectbox("⚙️ Kaise update karein?", ["Update + naye students add", "Sirf update (naye add na karein)", "Sirf khali cells bharein (+ naye add)"],
+                            key="p1_upd_m_mode")
+    mode = {"Update + naye students add": "both", "Sirf update (naye add na karein)": "update_only"}.get(mode_lbl, "fill_only")
+    keep_old = o3.checkbox("Upload me cell khali ho to purani value na hatayein", value=True, key="p1_upd_m_keep")
+
+    if f is not None:
+        try:
+            up_df = read_uploaded_file_as_csv_df(f)
+        except Exception as e:
+            st.error(f"File padhne me samasya: {e}")
+            up_df = pd.DataFrame()
+        if up_df.empty:
+            st.warning("File me koi valid data nahi mila.")
+        else:
+            plan = master_update_plan(up_df, key_col, mode, keep_old)
+            if plan["error"]:
+                st.error(plan["error"])
+                st.caption("File ke columns: " + ", ".join(map(str, up_df.columns[:25])))
+            else:
+                st.markdown(_upd_steps(2), unsafe_allow_html=True)
+                st.markdown(_upd_tiles([
+                    ("Naye students", plan["n_new"], _UPD_GREEN, "add honge"),
+                    ("Update honge", plan["n_upd"], _UPD_GOLD, "students ka data badlega"),
+                    ("Koi badlav nahi", plan["n_same"], _UPD_GREY, "pehle se same"),
+                    ("Cells badlenge", len(plan["changes"]), _UPD_BLUE, "total cell changes"),
+                    ("Chhode gaye", plan["n_skip_new"] + plan["blank_key"], _UPD_RED, "naye (update-only) / khali key")]),
+                    unsafe_allow_html=True)
+                if plan["dup"]:
+                    st.caption(f"ℹ️ File me {plan['dup']} duplicate Application No. the — har ek ki aakhri row li gayi.")
+                if plan["unknown"]:
+                    st.caption("ℹ️ Ye columns Master DB schema me nahi hain, isliye ignore hue: " + ", ".join(plan["unknown"][:15]) + (" …" if len(plan["unknown"]) > 15 else ""))
+                ch = plan["changes"]
+                t1, t2 = st.tabs([f"✏️ Badlav ({len(ch)})", f"➕ Naye students ({plan['n_new']})"])
+                with t1:
+                    if ch.empty:
+                        st.info("Koi cell nahi badlega.")
+                    else:
+                        by_col = ch.groupby("Column").size().sort_values(ascending=False).rename("Badle cells").reset_index()
+                        c1, c2 = st.columns([1, 2], gap="large")
+                        c1.markdown("<div class='p1-sec'>Column-wise</div>", unsafe_allow_html=True)
+                        c1.dataframe(by_col, use_container_width=True, hide_index=True)
+                        c2.markdown("<div class='p1-sec'>Purani → Nayi value</div>", unsafe_allow_html=True)
+                        c2.dataframe(ch.head(500), use_container_width=True, hide_index=True)
+                        if len(ch) > 500:
+                            c2.caption(f"Sirf pehle 500 dikhaye; poori list download karein ({len(ch)}).")
+                        st.download_button("⬇️ Poori badlav list (CSV)", data=ch.to_csv(index=False).encode("utf-8-sig"),
+                                           file_name="master_update_changes.csv", mime="text/csv", key="p1_upd_m_dlch")
+                with t2:
+                    if plan["new_rows"].empty:
+                        st.info("Koi naya student add nahi hoga.")
+                    else:
+                        show = [c for c in ("Admission Application Number", "Student Name", "Father Name", "Degree", "Branch", "Subject") if c in plan["new_rows"].columns]
+                        st.dataframe(plan["new_rows"][show].head(500), use_container_width=True, hide_index=True)
+
+                st.markdown(_upd_steps(4), unsafe_allow_html=True)
+                total_work = len(ch) + plan["n_new"]
+                if total_work == 0:
+                    st.info("Is file se Master DB me kuch update karne layak nahi mila.")
+                else:
+                    ok = confirm_select("Update ki pushti (Confirmation) chunein:", key=f"p1_upd_m_ok_{rc}")
+                    if st.button("✅ Backup lekar Master Database update karein", type="primary", use_container_width=True,
+                                 disabled=not ok, key=f"p1_upd_m_btn_{rc}"):
+                        try:
+                            bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+                            save_live_data(plan["result"])
+                            ss["p1_upd_m_reset"] = rc + 1
+                            ss["p1_flash"] = (f"Master DB update ho gaya: {plan['n_new']} naye, {plan['n_upd']} students update." +
+                                              (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Update fail hua: {e}")
+
+    # Backup history (restore / download)
+    with st.expander("🕘 Master DB Backups (download / wapas laayein)", expanded=False):
+        files = _upd_backup_files(MASTER_BACKUP_DIR, "Master DB Backup - ")
+        if not files:
+            st.info("Abhi koi backup nahi hai. Pehla update apply karte hi yahan dikhega.")
+        for fn in files[:8]:
+            p = os.path.join(MASTER_BACKUP_DIR, fn)
+            r1, r2, r3 = st.columns([4, 1.3, 1.3])
+            r1.markdown(f"**{fn[:-4]}**  \n<span class='p1-muted'>{os.path.getsize(p)//1024} KB</span>", unsafe_allow_html=True)
+            with open(p, "rb") as fh:
+                r2.download_button("⬇️ Download", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_m_bk_dl_{fn}", use_container_width=True)
+            if r3.button("↩️ Restore", key=f"p1_upd_m_bk_rs_{fn}", use_container_width=True):
+                ss["p1_upd_m_restore_pending"] = fn
+        pend = ss.get("p1_upd_m_restore_pending")
+        if pend and pend in files:
+            st.warning(f"'{pend}' se Master DB wapas set hoga (abhi ka data pehle backup ho jayega).")
+            if confirm_select("Restore ki pushti chunein:", key="p1_upd_m_rs_ok") and st.button("↩️ Haan, restore karo", type="primary", key="p1_upd_m_rs_go"):
+                try:
+                    _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+                    old = pd.read_csv(os.path.join(MASTER_BACKUP_DIR, pend), dtype=str).fillna("")
+                    for c in DEFAULT_COLUMNS:
+                        if c not in old.columns:
+                            old[c] = ""
+                    save_live_data(old[DEFAULT_COLUMNS])
+                    ss.pop("p1_upd_m_restore_pending", None)
+                    ss["p1_flash"] = ("Master DB restore ho gaya.", "↩️")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Restore fail hua: {e}")
+
+# ---------- CCE MARKS update ----------
+def cce_update_plan(parsed, mode):
+    """parsed (cce_restore_parse jaisa) ko saved CCE marks se milakar plan: har entry ka status new / changed / same / skip."""
+    idx = {}
+    for r in cce_marks_load().to_dict(orient="records"):
+        idx[_cce_key(r["Application Number"], r["Semester/Year"], r["Paper/Subject"])] = r
+    ents = []
+    for pi, p in enumerate(parsed):
+        for u in p["updates"]:
+            old = idx.get(_cce_key(u["app"], u["scope"], u["paper"]))
+            ov = [str(old[c]).strip() for c in ("CCE-I", "CCE-II", "CCE-III")] if old else ["", "", ""]
+            nv = [str(x).strip() for x in u["vals"]]
+            if old is None or not any(ov):
+                st_ = "new"
+            elif ov == nv:
+                st_ = "same"
+            else:
+                st_ = "skip" if mode == "fill_only" else "changed"
+            ents.append({"pi": pi, "status": st_, "u": u, "old": ov, "new": nv})
+    return ents
+
+def _cce_flat_to_parsed(df):
+    """cce_marks_database.csv jaisi flat CSV/Excel -> parsed (ek pseudo sheet)."""
+    need = ["Application Number", "Semester/Year", "Paper/Subject"]
+    cols = {" ".join(str(c).split()).casefold(): c for c in df.columns}
+    miss = [n for n in need if n.casefold() not in cols]
+    if miss:
+        return None, "Flat file me ye columns zaroori hain: " + ", ".join(miss)
+    g = lambda r, n: _upd_n(r.get(cols.get(n.casefold(), ""), "")) if n.casefold() in cols else ""
+    ups = []
+    for r in df.to_dict(orient="records"):
+        vals = [_cce_mark_fmt(g(r, c)) for c in ("CCE-I", "CCE-II", "CCE-III")]
+        if not g(r, "Application Number") or all(v == "" for v in vals):
+            continue
+        ups.append({"app": g(r, "Application Number"), "scope": g(r, "Semester/Year"), "paper": g(r, "Paper/Subject"),
+                    "exam": g(r, "Examination"), "name": g(r, "Student Name"), "roll": g(r, "Roll No."),
+                    "vals": vals, "total": g(r, "CCE Total"), "session": g(r, "Session")})
+    return [{"sheet": "File", "exam": "", "session": "", "scope": "x", "roster": [], "updates": ups, "students": len({u["app"] for u in ups}), "warn": ""}], ""
+
+def _p1_render_cce_update():
+    ss = st.session_state
+    store = cce_marks_load()
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>📝 CCE Marks — Data Update</div>"
+        "<div class='d'><b>CCE Mark Backup (.xlsx)</b> ya marks ki CSV upload karein. Marks <b>Application No. + Semester + Paper</b> se match hote hain; "
+        "apply se pehle abhi ka CCE marks data <b>apne aap backup</b> ho jata hai.</div></div>", unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Saved marks entries", len(store), _UPD_GOLD, "Marks Database"),
+                            ("Students", store["Application Number"].nunique() if len(store) else 0, _UPD_BLUE, "marks wale"),
+                            ("Sessions", len(cce_backup_sessions(store)), _UPD_GREEN, "backup Excel files"),
+                            ("Pre-update backups", len(_upd_backup_files(CCE_PREBACKUP_DIR, "CCE Marks DB - ")), _UPD_GREY, f"folder: {CCE_PREBACKUP_DIR}/")]),
+                unsafe_allow_html=True)
+    st.markdown(_upd_steps(1), unsafe_allow_html=True)
+
+    rc = ss.get("p1_upd_c_reset", 0)
+    f = st.file_uploader("📤 CCE Mark Backup (.xlsx) ya marks CSV chunein", type=["xlsx", "csv"], key=f"p1_upd_c_file_{rc}")
+    mode_lbl = st.selectbox("⚙️ Kaise update karein?", ["Naye + badle hue marks update karein", "Sirf khali jagah bharein (saved marks na chhuein)"], key="p1_upd_c_mode")
+    mode = "fill_only" if mode_lbl.startswith("Sirf khali") else "both"
+    if f is None:
+        return
+    try:
+        if f.name.lower().endswith(".csv"):
+            flat = read_uploaded_file_as_csv_df(f)
+            parsed, err = _cce_flat_to_parsed(flat)
+            if err:
+                st.error(err); return
+        else:
+            parsed = cce_restore_parse(f.getvalue(), str(ss.get("p7_session_pick", "") or "").strip())
+    except Exception as e:
+        st.error(f"File padhne me samasya: {e}")
+        return
+    ents = cce_update_plan(parsed, mode)
+    cnt = lambda s: sum(1 for e in ents if e["status"] == s)
+    st.markdown(_upd_steps(2), unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Naye marks", cnt("new"), _UPD_GREEN, "pehle saved nahi the"),
+                            ("Badlenge", cnt("changed"), _UPD_GOLD, "purane marks se alag"),
+                            ("Same", cnt("same"), _UPD_GREY, "koi badlav nahi"),
+                            ("Chhode gaye", cnt("skip"), _UPD_RED, "saved marks (khali-bharo mode)")]), unsafe_allow_html=True)
+    st.dataframe(pd.DataFrame([{"Sheet": p["sheet"], "Examination": p["exam"] or "-", "Session": p["session"] or "-", "Scope": p["scope"] if p["scope"] != "x" else "-",
+                                "Students": p["students"], "Marks entries": len(p["updates"]), "Note": p["warn"]} for p in parsed]),
+                 use_container_width=True, hide_index=True)
+    show = [e for e in ents if e["status"] in ("new", "changed")]
+    lbl = {"new": "➕ Naya", "changed": "✏️ Badlega"}
+    if show:
+        st.markdown("<div class='p1-sec'>Preview — kya update hoga</div>", unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame([{"Status": lbl[e["status"]], "Application No.": e["u"]["app"], "Student": e["u"]["name"], "Semester": e["u"]["scope"],
+                                    "Paper": e["u"]["paper"], "Purane (I|II|III)": " | ".join(x or "–" for x in e["old"]),
+                                    "Naye (I|II|III)": " | ".join(x or "–" for x in e["new"])} for e in show[:500]]),
+                     use_container_width=True, hide_index=True)
+        if len(show) > 500:
+            st.caption(f"Sirf pehle 500 dikhaye ({len(show)} total).")
+    st.markdown(_upd_steps(4), unsafe_allow_html=True)
+    if not show:
+        st.info("Is file se CCE marks me kuch update karne layak nahi mila.")
+        return
+    ok = confirm_select("Update ki pushti (Confirmation) chunein:", key=f"p1_upd_c_ok_{rc}")
+    if st.button("✅ Backup lekar CCE marks update karein", type="primary", use_container_width=True, disabled=not ok, key=f"p1_upd_c_btn_{rc}"):
+        try:
+            bp = _upd_make_backup(CCE_MARKS_FILE, CCE_PREBACKUP_DIR, "CCE Marks DB - ")
+            for pi, p in enumerate(parsed):
+                ups = [e["u"] for e in ents if e["pi"] == pi and e["status"] in ("new", "changed")]
+                ro = ({"exam": p["exam"], "scope": p["scope"], "rows": p["roster"], "session": p["session"]} if p["roster"] and p["scope"] else None)
+                if ups or ro:
+                    cce_marks_save(ups, roster=ro)
+            ss["p1_upd_c_reset"] = rc + 1
+            ss["p1_flash"] = (f"CCE marks update ho gaye: {len(show)} entries." + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Update fail hua: {e}")
+    with st.expander("🕘 Pre-update CCE backups (download)", expanded=False):
+        fl = _upd_backup_files(CCE_PREBACKUP_DIR, "CCE Marks DB - ")
+        if not fl:
+            st.info("Abhi koi backup nahi hai.")
+        for fn in fl[:8]:
+            with open(os.path.join(CCE_PREBACKUP_DIR, fn), "rb") as fh:
+                st.download_button(f"⬇️ {fn[:-4]}", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_c_bk_{fn}")
+
+def _p1_render_data_update_tab():
+    st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
+    t1, t2 = st.tabs(["🗄️ Master Database", "📝 CCE Marks"])
+    with t1:
+        _p1_render_master_update()
+    with t2:
+        _p1_render_cce_update()
+
+
 # ---------- MAIN PANEL ----------
 def render_p1_list_manager():
     ss = st.session_state
@@ -3070,7 +3452,7 @@ def render_p1_list_manager():
             st.info("Kisi list me ye nahi mila.")
 
     st.write("")
-    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🕘 History & Backup"]
+    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🔄 Data Update", "🕘 History & Backup"]
     tabs = st.tabs(tab_labels)
     for tab, k in zip(tabs[:len(keys)], keys):
         with tab:
@@ -3078,6 +3460,8 @@ def render_p1_list_manager():
     with tabs[len(keys)]:
         _p1_render_new_list_tab()
     with tabs[len(keys) + 1]:
+        _p1_render_data_update_tab()
+    with tabs[len(keys) + 2]:
         _p1_render_backup_tab()
 
 
