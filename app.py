@@ -2365,7 +2365,19 @@ def _vectorized_current_year(df, highest_admission_year):
         [bad.to_numpy(), inside.to_numpy(), (diff >= dur_i).to_numpy()],
         [_np_fast.full(n, "plz Fill the Duretion", dtype=object), lbl.to_numpy(dtype=object), after],
         default="1st Year")
+    # Status "Dropout" / "Passout" ho to student kisi Year me nahi aata: Current Year me wahi likha rahega
+    _st_n = status.str.replace(r"[^A-Z]", "", regex=True)
+    res = _np_fast.where(_st_n.eq("DROPOUT").to_numpy(), "Dropout", res)
+    res = _np_fast.where(_st_n.eq("PASSOUT").to_numpy(), "Passout", res)
     return pd.Series(res, index=df.index)
+
+def exclude_inactive_students(df):
+    """Status 'Dropout' / 'Passout' wale students ko kisi bhi panel (Admission, CCE, Year lists) se bahar rakhta hai.
+    Ye sirf Master Database list (P1 / P15) me dikhte hain."""
+    if df is None or df.empty or "Status" not in df.columns:
+        return df
+    t = df["Status"].astype(str).str.upper().str.replace(r"[^A-Z]", "", regex=True)
+    return df[~t.isin(["DROPOUT", "PASSOUT"])]
 
 # 1. डेटाबेस से मूल डेटा लोड करें
 live_db = load_live_data()
@@ -2461,6 +2473,10 @@ thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:
 thead tr.f input:focus{border-color:#7A2336;background:#fff}
 .ar{font-style:normal;font-size:10px;color:#E9C989}
 tbody tr:hover td{background:#F7EDEF}
+tbody tr.rd td{background:#F9D5D8;color:#7A1020}
+tbody tr.rd:hover td{background:#F4BFC5}
+tbody tr.rg td{background:#D9F0DD;color:#14532D}
+tbody tr.rg:hover td{background:#C4E8CA}
 </style></head>
 <body>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
@@ -2468,7 +2484,7 @@ tbody tr:hover td{background:#F7EDEF}
 <script>
 (function(){
 var D = __DATA__;
-var H = D.headers, R = D.rows, W = D.widths;
+var H = D.headers, R = D.rows, W = D.widths, ST = (D.st === undefined ? -1 : D.st);
 var N = R.length, C = H.length;
 var RH = 35, BUF = 10, HEAD_H = 36, FILT_H = 40;
 var wrap = document.getElementById('wrap');
@@ -2519,7 +2535,9 @@ function render(){
     if (s > 0) html += '<tr><td colspan="' + (C + 1) + '" style="height:' + (s * RH) + 'px;padding:0;border:0"></td></tr>';
     for (var p = s; p < e; p++) {
       var row = R[view[p]];
-      html += '<tr><td class="n">' + (p + 1) + '</td>';
+      var rc = '';
+      if (ST >= 0) { var sv = String(row[ST]).replace(/[^a-z]/gi, '').toLowerCase(); rc = (sv === 'dropout') ? ' class="rd"' : ((sv === 'passout') ? ' class="rg"' : ''); }
+      html += '<tr' + rc + '><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
@@ -2617,7 +2635,8 @@ def render_inline_filter_table(df, height=520):
         w = max(len(h) * 8 + 40, longest_cell * 8 + 26)
         widths.append(int(min(max(w, 100), 340)))
 
-    payload = json.dumps({"headers": headers, "rows": rows, "widths": widths}, ensure_ascii=False)
+    _st_idx = next((i for i, h in enumerate(headers) if h.strip().casefold() == "status"), -1)
+    payload = json.dumps({"headers": headers, "rows": rows, "widths": widths, "st": _st_idx}, ensure_ascii=False)
     # <script> के अंदर सुरक्षित रखने के लिए
     payload = payload.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
@@ -3443,7 +3462,7 @@ def _upd_colsearch(df, cols, kp):
 # ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
 _UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
                        "Enrollment No.", "Degree", "Branch", "Subject", "Status", "Current Year"]
-_UPD_STATUS_OPTS = ["Regular", "EX-STUDENT", "Dropout"]
+_UPD_STATUS_OPTS = ["Regular", "EX-STUDENT", "Dropout", "Passout"]
 
 def _upd_status_norm(v):
     """Purani alag-alag spelling ko 3 standard value me badalta hai; pehchan na ho to khali (dropdown me dikhane ke liye)."""
@@ -3454,6 +3473,8 @@ def _upd_status_norm(v):
         return "EX-STUDENT"
     if t in ("dropout", "dropouts"):
         return "Dropout"
+    if t in ("passout", "passouts", "passedout"):
+        return "Passout"
     return ""
 
 def _upd_changes(orig, edited, cols):
@@ -4358,7 +4379,7 @@ else:
             st.header(f"🎓 {get_panel_title('P2')} (Admission Control & Payment Tracker)")
             
             # 🔍 Isolated Firewall Query Filter Rule
-            p2_authorized_db = live_db[live_db["Target Panel Visibility"] == "P2"].copy()
+            p2_authorized_db = exclude_inactive_students(live_db[live_db["Target Panel Visibility"] == "P2"]).copy()
 
             # 🆕 2.1 "Save" ke baad (rerun ke baad) result message dikhao
             _p21_move_msg = st.session_state.pop("p21_move_msg", None)
@@ -5198,7 +5219,7 @@ else:
                 if f not in live_db.columns: 
                     live_db[f] = ""
             
-            p7_authorized_db = live_db.copy()
+            p7_authorized_db = exclude_inactive_students(live_db).copy()
 
             # 🗂️ Sidebar me chuna gaya sub-panel (None = sirf P7 => Data Entry Desk; S7.1..S7.7 => us Foil Format ka generator)
             _p7_sub = st.session_state.get("p7_sub_panel_choice")
