@@ -2454,12 +2454,12 @@ th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;b
 td{height:35px;line-height:20px}
 td.n{text-align:right;color:#31333f}
 thead th{position:sticky;background:#E8F0EC;z-index:2}
-thead tr.h th{top:0;height:36px;font-weight:400;color:#12352E;font-weight:600;cursor:pointer;user-select:none}
+thead tr.h th{top:0;height:36px;font-weight:400;color:#5E1626;font-weight:600;cursor:pointer;user-select:none}
 thead tr.h th:hover{background:#eef0f6}
 thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#fff;cursor:default}
 thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#f0f2f6;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;color:#31333f;outline:none}
-thead tr.f input:focus{border-color:#1B4D42;background:#fff}
-.ar{font-style:normal;font-size:10px;color:#1B4D42}
+thead tr.f input:focus{border-color:#7A2336;background:#fff}
+.ar{font-style:normal;font-size:10px;color:#7A2336}
 tbody tr:hover td{background:#F2F6F3}
 </style></head>
 <body>
@@ -3042,6 +3042,8 @@ _P1_UPD_CSS = """
 .upd-banner{border-radius:16px;padding:14px 18px;margin:4px 0 12px 0;color:#fff;
   background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);box-shadow:0 6px 18px rgba(79,17,28,.30);}
 .upd-banner b{color:#E9C989;}
+div[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]){background:rgba(79,17,28,.10) !important;}
+div[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) *{color:#4F111C !important;}
 .upd-banner .h{font-family:'Newsreader',serif;font-size:21px;font-weight:700;}
 .upd-banner .d{font-size:12.5px;color:rgba(255,255,255,.78);}
 </style>
@@ -3388,6 +3390,30 @@ def _p1_render_cce_file_update():
             with open(os.path.join(CCE_PREBACKUP_DIR, fn), "rb") as fh:
                 st.download_button(f"⬇️ {fn[:-4]}", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_c_bk_{fn}")
 
+def _upd_colsearch(df, cols, kp):
+    """P15 jaisa: har column ke naam ke neeche search box (4 ek row me). Sab bhare boxes ki shart AND me lagti hai."""
+    vals = {}
+    for rs in range(0, len(cols), 4):
+        chunk = cols[rs:rs + 4]
+        for slot, c in zip(st.columns(len(chunk)), chunk):
+            with slot:
+                vals[c] = st.text_input(c, key=f"{kp}_{c}", placeholder="🔎 खोजें...")
+    mask = pd.Series(True, index=df.index)
+    act = []
+    for c, t in vals.items():
+        t = (t or "").strip()
+        if t:
+            act.append((c, t))
+            mask &= df[c].astype(str).str.contains(t, case=False, na=False, regex=False)
+    if act:
+        def _clr():
+            for c_ in cols:
+                st.session_state[f"{kp}_{c_}"] = ""
+        cap, clr = st.columns([4, 1])
+        cap.caption(f"🔎 सर्च फ़िल्टर सक्रिय है — कुल `{int(mask.sum())}` रिकॉर्ड मैच हुए (पूरे `{len(df)}` रिकॉर्ड्स में से)।")
+        clr.button("🧹 सर्च साफ़ करें", key=f"{kp}_clear", use_container_width=True, on_click=_clr)
+    return df[mask], tuple(act)
+
 # ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
 _UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
                        "Enrollment No.", "Degree", "Branch", "Subject", "Current Year"]
@@ -3416,8 +3442,7 @@ def _p1_render_master_edit():
                             ("Roll No. khali", int((full["Roll No."].map(_upd_n) == "").sum()), _UPD_ROSE, "bharna baaki"),
                             ("Unique ID khali", int((full["Unique ID"].map(_upd_n) == "").sum()), _UPD_BLUE, "bharna baaki")]), unsafe_allow_html=True)
 
-    f1, f2, f3 = st.columns([2, 1.4, 1])
-    q = f1.text_input("🔎 Khojein (naam / application no. / roll / unique id / mobile)", key="p1_ed_m_q")
+    f2, f3 = st.columns([2, 1])
     empty_col = f2.selectbox("🕳️ Sirf wahi dikhayein jinka ye khali hai", ["— sab —"] + [c for c in DEFAULT_COLUMNS if c != "Admission Application Number"],
                              key="p1_ed_m_empty")
     limit = f3.selectbox("Rows dikhayein", [100, 300, 1000], index=1, key="p1_ed_m_lim")
@@ -3430,21 +3455,20 @@ def _p1_render_master_edit():
     view = full
     if empty_col != "— sab —":
         view = view[view[empty_col].map(_upd_n) == ""]
-    if q.strip():
-        qq = q.strip().casefold()
-        hay = view[[c for c in ("Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID", "Mobile Number") if c in view.columns]]
-        m = hay.apply(lambda col: col.astype(str).str.casefold().str.contains(qq, regex=False)).any(axis=1)
-        view = view[m]
+    view, act = _upd_colsearch(view, show_cols, "p1_ed_m_cs")
     total_hit = len(view)
     view = view.head(int(limit))
-    st.caption(f"{total_hit} students mile" + (f" — pehle {len(view)} dikhaye (aur dekhne ke liye khoj/filter badlein)." if total_hit > len(view) else "."))
+    st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + (f"  ·  पहले `{len(view)}` दिखाए (और देखने के लिए सर्च/फ़िल्टर बदलें)" if total_hit > len(view) else ""))
     if view.empty:
         st.info("Is filter me koi student nahi.")
         return
-    base = view[show_cols].astype(str).copy()
-    sig = abs(hash((q, empty_col, int(limit), tuple(show_cols))))
-    edited = st.data_editor(base, use_container_width=True, hide_index=False, num_rows="fixed",
-                            disabled=["Admission Application Number"], key=f"p1_ed_m_tbl_{ver}_{sig}")
+    base = view[show_cols].astype(str).copy()           # index = asli row position
+    sig = abs(hash((empty_col, int(limit), tuple(show_cols), act)))
+    disp = base.copy()
+    disp.insert(0, "S.No.", range(1, len(disp) + 1))    # serial 1 se shuru (P15 jaisa)
+    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
+                            disabled=["S.No.", "Admission Application Number"], key=f"p1_ed_m_tbl_{ver}_{sig}")
+    edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, [c for c in show_cols if c != "Admission Application Number"])
     if not ch:
         st.caption("✏️ Table me kisi cell par double-click karke badlein.")
@@ -3505,7 +3529,6 @@ def _p1_render_cce_edit():
     sem = f2.selectbox("📚 Semester / Year", ["— sab —"] + sorted({_upd_n(x) for x in full["Semester/Year"]}, key=_cce_nat_key), key="p1_ed_c_sem")
     pap = f3.selectbox("📄 Paper", ["— sab —"] + sorted({_upd_n(x) for x in full["Paper/Subject"]}, key=_cce_nat_key), key="p1_ed_c_pap")
     emp = f4.selectbox("🕳️ Sirf khali wale", ["— sab —", "Roll No.", "Student Name", "CCE-I", "CCE-II", "CCE-III", "CCE Total"], key="p1_ed_c_emp")
-    q = st.text_input("🔎 Khojein (application no. / naam / roll)", key="p1_ed_c_q")
     view = full
     if sess != "— sab —":
         view = view[view["Session"].map(_upd_n) == sess]
@@ -3515,22 +3538,22 @@ def _p1_render_cce_edit():
         view = view[view["Paper/Subject"].map(_upd_n) == pap]
     if emp != "— sab —":
         view = view[view[emp].map(_upd_n) == ""]
-    if q.strip():
-        qq = q.strip().casefold()
-        m = view[["Application Number", "Student Name", "Roll No."]].apply(lambda c: c.astype(str).str.casefold().str.contains(qq, regex=False)).any(axis=1)
-        view = view[m]
+    cols = ["Application Number", "Student Name", "Roll No.", "Semester/Year", "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Session"]
+    view, act = _upd_colsearch(view, cols, "p1_ed_c_cs")
     total_hit = len(view)
     view = view.head(500)
-    st.caption(f"{total_hit} entries mili" + (" — pehli 500 dikhayi." if total_hit > 500 else "."))
+    st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + ("  ·  पहले `500` दिखाए" if total_hit > 500 else ""))
     if view.empty:
         st.info("Is filter me koi entry nahi.")
         return
-    cols = ["Application Number", "Student Name", "Roll No.", "Semester/Year", "Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total", "Session"]
     edit_cols = ["Student Name", "Roll No.", "CCE-I", "CCE-II", "CCE-III", "CCE Total"]
-    base = view[cols].astype(str).copy()
-    sig = abs(hash((sess, sem, pap, emp, q)))
-    edited = st.data_editor(base, use_container_width=True, hide_index=False, num_rows="fixed",
-                            disabled=[c for c in cols if c not in edit_cols], key=f"p1_ed_c_tbl_{ver}_{sig}")
+    base = view[cols].astype(str).copy()                # index = asli row position
+    sig = abs(hash((sess, sem, pap, emp, act)))
+    disp = base.copy()
+    disp.insert(0, "S.No.", range(1, len(disp) + 1))    # serial 1 se shuru (P15 jaisa)
+    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
+                            disabled=["S.No."] + [c for c in cols if c not in edit_cols], key=f"p1_ed_c_tbl_{ver}_{sig}")
+    edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, edit_cols)
     if not ch:
         st.caption("✏️ Table me kisi cell par double-click karke badlein.")
@@ -3760,18 +3783,18 @@ st.markdown(f"""
        ============================================================ */
     @media screen {{
         :root {{
-            --ink: #10201C;
-            --g900: #0B241F;
-            --g800: #12352E;
-            --g700: #1B4D42;
-            --g600: #2A6657;
+            --ink: #2A1015;
+            --g900: #4F111C;
+            --g800: #5E1626;
+            --g700: #7A2336;
+            --g600: #94374A;
             --brass: #B08D3C;
             --brass-dk: #8A6B22;
             --brass-lt: #DCC585;
-            --paper: #F2F4F1;
+            --paper: #F7F2F1;
             --surface: #FFFFFF;
-            --rule: #D3DBD6;
-            --muted: #5B6B64;
+            --rule: #DFD3D5;
+            --muted: #6B5B5F;
             --seal: #8E2A2A;
             --serif: 'Newsreader', 'Noto Serif Devanagari', Georgia, 'Times New Roman', serif;
             --sans: 'Public Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
@@ -3815,7 +3838,7 @@ st.markdown(f"""
             position: relative; overflow: hidden; text-align: center; margin-bottom: 18px;
             padding: 34px 20px 26px; border-radius: 3px; background: var(--g800);
             background-image: linear-gradient(180deg, var(--g800) 0%, var(--g900) 100%);
-            border: 0; box-shadow: 0 10px 30px rgba(11,36,31,0.22);
+            border: 0; box-shadow: 0 10px 30px rgba(79,17,28,0.22);
         }}
         .law-hero::before {{ content: ""; position: absolute; inset: 9px; border: 1px solid var(--brass-lt); border-radius: 1px; pointer-events: none; }}
         .law-hero::after {{ content: ""; position: absolute; inset: 14px; border: 1px solid rgba(220,197,133,0.35); border-radius: 1px; pointer-events: none; }}
@@ -3877,7 +3900,7 @@ st.markdown(f"""
         .law-login-head .s {{ font-size: 13px; color: var(--muted); letter-spacing: 0.08em; margin-top: 3px; }}
         div[data-testid="stVerticalBlock"]:has(> div.element-container .law-login-marker) {{
             background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--g700);
-            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(11,36,31,0.10);
+            border-radius: 3px; padding: 20px 24px 24px; box-shadow: 0 8px 24px rgba(79,17,28,0.10);
         }}
 
         /* --- Buttons --- */
@@ -3886,9 +3909,9 @@ st.markdown(f"""
             padding: 0.55rem 1.2rem !important; transition: background .15s ease, box-shadow .15s ease !important; transform: none !important;
         }}
         .stButton > button[kind="primary"] {{ background: var(--g700) !important; background-image: none !important; border: 1px solid var(--g700) !important; color: #fff !important; }}
-        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(11,36,31,0.28) !important; }}
+        .stButton > button[kind="primary"]:hover {{ background: var(--g800) !important; box-shadow: 0 3px 10px rgba(79,17,28,0.28) !important; }}
         .stButton > button[kind="secondary"] {{ background: var(--surface) !important; color: var(--g700) !important; border: 1.5px solid var(--g700) !important; }}
-        .stButton > button[kind="secondary"]:hover {{ background: #E8F0EC !important; }}
+        .stButton > button[kind="secondary"]:hover {{ background: #F3E6E9 !important; }}
         .stDownloadButton > button {{ background: var(--brass) !important; background-image: none !important; color: #1E1704 !important; border: 1px solid var(--brass-dk) !important; }}
         .stDownloadButton > button:hover {{ background: var(--brass-lt) !important; box-shadow: none !important; }}
 
@@ -3898,7 +3921,7 @@ st.markdown(f"""
             background: var(--surface) !important; border-color: var(--rule) !important; border-radius: 3px !important;
         }}
         .stTextInput input:focus, .stNumberInput input:focus, .stTextArea textarea:focus {{
-            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(27,77,66,0.18) !important;
+            border-color: var(--g700) !important; box-shadow: 0 0 0 2px rgba(122,35,54,0.18) !important;
         }}
         label[data-testid="stWidgetLabel"] p {{ font-weight: 600; color: var(--g800); }}
 
@@ -3943,7 +3966,7 @@ st.markdown(f"""
     @media (prefers-reduced-motion: reduce) {{ * {{ transition: none !important; }} }}
     /* ===== INSTITUTE OF LAW — structure: pediment masthead, notice board, top bar ===== */
     @media screen {{
-        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(11,36,31,0.22); overflow: hidden; }}
+        .il-masthead {{ background: var(--g900); border-bottom: 5px solid var(--brass); border-radius: 3px 3px 0 0; margin-bottom: 20px; color: #fff; text-align: center; box-shadow: 0 12px 30px rgba(79,17,28,0.22); overflow: hidden; }}
         .il-ped {{ display: block; width: min(560px, 90%); height: auto; margin: 26px auto 0; }}
         .il-frieze {{ font-family: var(--serif); font-size: clamp(13px, 3.4vw, 17px); letter-spacing: 0.38em; color: var(--brass-lt); padding: 12px 8px 12px 0.38em; border-top: 1px solid rgba(220,197,133,0.55); border-bottom: 1px solid rgba(220,197,133,0.55); background: rgba(255,255,255,0.03); }}
         .il-columns {{ height: 34px; border-bottom: 3px solid rgba(220,197,133,0.5); background: repeating-linear-gradient(90deg, rgba(220,197,133,0.30) 0 10px, transparent 10px 34px); }}
@@ -5940,9 +5963,9 @@ else:
                                     }}
                                     </script>
                                     <button onclick="printFoilSheet()" style="
-                                        width: 100%; background-color: #28a745; color: white; padding: 14px; 
+                                        width: 100%; background-color: #7A2336; color: white; padding: 14px; 
                                         border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 16px;
-                                        font-family: sans-serif; box-shadow: 0 4px 6px rgba(40, 167, 69, 0.2);">
+                                        font-family: sans-serif; box-shadow: 0 4px 6px rgba(79, 17, 28, 0.3);">
                                         🖨️ Click Here to Print Official Blank Foil Sheet (A4 Size)
                                     </button>
                                 </body>
