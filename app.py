@@ -4382,8 +4382,52 @@ def render_p1_master_list():
     if view.empty:
         st.info("Is search / filter se koi student nahi mila.")
         return
+    # ---- 👤 Student Details (Form view) — search / filter ke baad kisi ek student ki poori details form ki tarah ----
+    _filtered = bool(words) or any(v != "All" for v in (sel_year, sel_sub, sel_status, sel_cur))
+    if _filtered:
+        _nm = "Student Name" if "Student Name" in view.columns else cols[0]
+        _fa = "Father Name" if "Father Name" in view.columns else None
+        _ap = "Admission Application Number" if "Admission Application Number" in view.columns else None
+        _rl = "Roll No." if "Roll No." in view.columns else None
+        _cand = view.head(200)
+        def _lbl(i):
+            r = _cand.loc[i]
+            parts = [str(r[_nm]) or "(naam nahi)"]
+            if _fa and r[_fa]: parts.append(f"S/o D/o {r[_fa]}")
+            if _ap and r[_ap]: parts.append(f"App: {r[_ap]}")
+            if _rl and r[_rl]: parts.append(f"Roll: {r[_rl]}")
+            return " | ".join(parts)
+        with st.expander(f"👤 Student Details (Form) — {len(view)} match", expanded=True):
+            if len(view) > 200:
+                st.caption("Pehle 200 match yahan chunne ke liye hain — search aur specific karein.")
+            pick = st.selectbox("Student chunein", list(_cand.index), format_func=_lbl, key="p1m_pick") if len(_cand) > 1 else _cand.index[0]
+            if pick not in _cand.index:
+                pick = _cand.index[0]
+            rec = _cand.loc[pick]
+            show_empty = st.checkbox("Khali fields bhi dikhayein", value=True, key="p1m_show_empty")
+            esc = _html_escape_lib.escape
+            st.markdown(
+                "<style>.p1f-hd{background:linear-gradient(135deg,#4F111C,#6E1F2F);color:#F4E7C8;border-radius:14px;padding:12px 18px;margin:6px 0 12px 0;}"
+                ".p1f-hd .n{font-family:'Newsreader',serif;font-size:22px;font-weight:700;}.p1f-hd .s{font-size:12.5px;opacity:.8;}"
+                ".p1f-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 14px;}"
+                ".p1f-f{border:1px solid rgba(128,128,128,.30);border-radius:10px;padding:6px 12px;background:rgba(128,128,128,.06);}"
+                ".p1f-l{font-size:11px;font-weight:600;opacity:.65;}.p1f-v{font-size:14.5px;font-weight:600;word-break:break-word;min-height:20px;}"
+                ".p1f-v.e{opacity:.35;font-weight:400;}</style>"
+                f"<div class='p1f-hd'><div class='n'>{esc(str(rec[_nm]) or '—')}</div>"
+                f"<div class='s'>{esc(' · '.join(str(rec[c]) for c in (_ap, _rl, 'Status') if c and c in rec.index and str(rec[c]))) }</div></div>",
+                unsafe_allow_html=True)
+            cells = []
+            for c in cols:
+                v = str(rec[c]).strip()
+                if not v and not show_empty:
+                    continue
+                cells.append(f"<div class='p1f-f'><div class='p1f-l'>{esc(shown_names[c])}</div>"
+                             f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>")
+            st.markdown(f"<div class='p1f-grid'>{''.join(cells)}</div>", unsafe_allow_html=True)
+
     out = view[cols].rename(columns=shown_names)
-    render_inline_filter_table(out, height=560)
+    with st.expander("📋 Poori list (table)", expanded=not _filtered):
+        render_inline_filter_table(out, height=560)
 
 
 # ---------- MAIN PANEL ----------
