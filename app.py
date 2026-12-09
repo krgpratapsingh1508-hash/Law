@@ -4372,35 +4372,44 @@ def p1f_screen_html(rec, cols, shown_names, show_empty):
     return css + body
 
 def p1f_print_html(rec, cols, shown_names, show_empty):
-    """Card wala design (screen jaisa) — Print / PDF me bhi wahi, ek A4 page me fit."""
+    """Card design + alag PDF aur Print button. Poora form (signature samet) ek hi A4 page par."""
     name = _p1f_head(rec)[0]
-    extra = (
+    fname = "Student_" + (re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "Details") + ".pdf"
+    css = (
         "*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
         "body{font-family:Arial,'Noto Sans','Noto Sans Devanagari','Nirmala UI',sans-serif;color:#111;background:#fff;margin:0;padding:6px}"
-        ".bar{text-align:center;margin-bottom:6px}.bar button{padding:10px 26px;border:0;border-radius:30px;background:#5A1422;color:#FFF6DC;font-size:15px;font-weight:700;cursor:pointer}"
-        ".col,.sig{display:none}"
-        "@page{size:A4 portrait;margin:8mm}"
-        "@media print{body{padding:0}.bar{display:none}"
-        "#pg{width:900px;zoom:var(--z,.68);margin:0 auto}"
-        ".col{display:block;text-align:center;font-size:19px;font-weight:800;color:#5A1422}"
-        ".p1f-hd{padding:14px 22px;margin:8px 0 10px}.p1f-sec{padding:7px 14px 9px;margin-bottom:8px;break-inside:avoid}"
-        ".p1f-t{padding-bottom:3px;margin-bottom:6px}.p1f-grid{grid-template-columns:repeat(3,1fr);gap:6px 18px}"
-        ".sig{display:flex;justify-content:space-between;margin-top:36px;font-size:15px;font-weight:700;break-inside:avoid}"
-        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}}")
-    js = ("<script>function fit(){var p=document.getElementById('pg'),m=document.createElement('style');"
-          "var c=p.cloneNode(true);c.removeAttribute('id');c.id='pm';"
-          "var r='';for(var s of document.styleSheets){for(var x of s.cssRules){if(x.media&&x.media.mediaText=='print'){for(var y of x.cssRules)r+=y.cssText}}}"
-          "var f=document.createElement('iframe');f.style.cssText='position:absolute;left:-9999px;width:900px;height:10px';document.body.appendChild(f);"
-          "var d=f.contentDocument;d.open();d.write('<!DOCTYPE html><style>'+document.querySelector('style').textContent+r.replace(/zoom:[^;}]+;?/g,'')+'</style>'+p.outerHTML);d.close();"
-          "var h=d.getElementById('pg').offsetHeight;f.remove();"
-          "document.documentElement.style.setProperty('--z',Math.min(0.81,1040/h).toFixed(3));}"
-          "window.addEventListener('load',fit);window.addEventListener('beforeprint',fit);</script>")
-    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{extra}</style></head><body>"
-            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / Save as PDF</button></div><div id='pg'>"
+        ".bar{display:flex;gap:12px;justify-content:center;margin-bottom:8px}"
+        ".bar button{padding:11px 30px;border:0;border-radius:30px;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
+        "#bpdf{background:#5A1422}#bprn{background:#8A6414}.bar button:disabled{opacity:.5;cursor:wait}"
+        ".col{text-align:center;font-size:19px;font-weight:800;color:#5A1422}"
+        ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
+        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
+        "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
+        # photo ban jaye to wahi print hoti hai (hamesha 1 page); na bane to page chhota karke print
+        "@media print{body{padding:0}.bar{display:none}#pg{zoom:.62}"
+        "body.ready #pg{display:none}body.ready #pi{display:block;margin:0 auto;max-width:194mm;max-height:278mm}}")
+    js = (
+        "<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>"
+        "<script src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'></script>"
+        "<script>var cv=null,bp=document.getElementById('bpdf'),br=document.getElementById('bprn');"
+        "async function make(){"
+        "if(!window.html2canvas)return;"
+        "cv=await html2canvas(document.getElementById('pg'),{scale:2,backgroundColor:'#ffffff',windowWidth:940,"
+        "onclone:function(d){d.getElementById('pg').style.width='900px';}});"
+        "var i=document.getElementById('pi');i.src=cv.toDataURL('image/jpeg',0.95);await i.decode();document.body.classList.add('ready');}"
+        "bp.onclick=function(){if(!cv||!window.jspdf){alert('PDF tool load nahi hua. Internet check karein ya Print button se Save as PDF karein.');return;}"
+        "var p=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),r=Math.min(194/cv.width,281/cv.height),w=cv.width*r,h=cv.height*r;"
+        "p.addImage(document.getElementById('pi').src,'JPEG',(210-w)/2,8,w,h);p.save(" + json.dumps(fname) + ");};"
+        "br.onclick=function(){window.print();};"
+        "window.addEventListener('load',function(){make().catch(function(){}).finally(function(){bp.disabled=br.disabled=false;});});"
+        "</script>")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{css}</style></head><body>"
+            "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
+            "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
             "<div class='col'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
             f"{p1f_screen_html(rec, cols, shown_names, show_empty)}"
             "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
-            f"</div>{js}</body></html>")
+            f"</div><img id='pi' alt=''>{js}</body></html>")
 
 def render_p1_master_list():
     """P1 — poori Master Database ki list (sirf dekhne ke liye) + search.
@@ -4504,10 +4513,6 @@ def render_p1_master_list():
             # ---- Screen aur Print/PDF dono ka ek hi design ----
             _ph = p1f_print_html(rec, cols, shown_names, show_empty)
             components.html(_ph, height=1180, scrolling=True)
-            st.download_button("⬇️ Print file (HTML) download", _ph.encode("utf-8"),
-                               file_name=f"Student_{re.sub(r'[^A-Za-z0-9]+', '_', str(rec[_nm])).strip('_') or 'Details'}.html",
-                               mime="text/html", key="p1m_print_dl")
-            st.caption("Upar **Print / Save as PDF** button dabayein. Button kaam na kare to file download karke browser me kholein.")
 
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
