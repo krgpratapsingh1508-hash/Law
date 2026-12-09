@@ -7573,9 +7573,13 @@ body.blankmode #marksSet { display:none; }
             import zlib as _p8_zlib
             st.header(f"🎓 {get_panel_title('P8')} (Project File & Viva-Voce Marks Desk)")
             p8_can_edit = role in ["full_admin", "p8_role"]
-            p8_db = exclude_inactive_students(live_db).copy()
+            # Purane session ki sheet me wo students bhi aate hain jo ab Current Year me "Passout" ho chuke -> sirf Dropout hatao
+            p8_db = live_db.copy()
+            if "Status" in p8_db.columns:
+                _p8_st = p8_db["Status"].astype(str).str.upper().str.replace(r"[^A-Z]", "", regex=True)
+                p8_db = p8_db[_p8_st != "DROPOUT"]
             p8_db = p8_db.loc[:, ~p8_db.columns.duplicated()].copy()
-            for _c in ["Subject", "Current Year", "Admission Session", "Roll No.", "Student Name", "Father Name"]:
+            for _c in ["Subject", "Current Year", "Admission Year", "Roll No.", "Student Name", "Father Name"]:
                 if _c not in p8_db.columns:
                     p8_db[_c] = ""
             _p8_app_col = "Admission Application Number" if "Admission Application Number" in p8_db.columns else "Application Number"
@@ -7602,7 +7606,10 @@ body.blankmode #marksSet { display:none; }
                 p8_subject = _f1.selectbox("📚 Subject / Course:", ["— सभी —"] + _p8_opts("Subject"), key="p8_subject")
                 # P7 jaisi hi list: 1st Sem. - 12th Sem. aur 1st Year - 6th Year (Semester => uska Year Master DB se match hota hai)
                 p8_sem = _f2.selectbox("🗓️ Semester / Year:", ["— सभी —"] + [f"{_n}{_sf} Sem." for _n, _sf in zip(range(1, 13), ["st", "nd", "rd"] + ["th"] * 9)] + [f"{_n}{_sf} Year" for _n, _sf in zip(range(1, 7), ["st", "nd", "rd", "th", "th", "th"])], key="p8_sem")
-                p8_session = _f3.selectbox("📅 Session:", ["— सभी —"] + _p8_opts("Admission Session"), key="p8_session")
+                # Session = Exam ka session (jaise 2025-26). Admission Year = Session ka shuru-saal - (Year of study - 1)
+                _p8_ay = pd.to_numeric(p8_db["Admission Year"], errors="coerce").dropna()
+                _p8_sess_opts = [f"{y}-{(y + 1) % 100:02d}" for y in range(int(_p8_ay.min()), int(_p8_ay.max()) + 7)] if not _p8_ay.empty else []
+                p8_session = _f3.selectbox("📅 Session (Exam ka):", ["— सभी —"] + _p8_sess_opts, key="p8_session")
 
                 p8_f = p8_db
                 if p8_subject != "— सभी —":
@@ -7610,10 +7617,17 @@ body.blankmode #marksSet { display:none; }
                 if p8_sem != "— सभी —":
                     _p8_m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*sem", p8_sem)
                     _p8_yn = ((int(_p8_m.group(1)) + 1) // 2) if _p8_m else int(re.match(r"\d+", p8_sem).group(0))
-                    _p8_yl = {1: "1st Year", 2: "2nd Year", 3: "3rd Year"}.get(_p8_yn, f"{_p8_yn}th Year")
-                    p8_f = p8_f[p8_f["Current Year"].astype(str).str.strip().str.lower() == _p8_yl.lower()]
-                if p8_session != "— सभी —":
-                    p8_f = p8_f[p8_f["Admission Session"].astype(str).str.strip() == p8_session]
+                    if p8_session != "— सभी —":
+                        # Session + Semester dono chune -> Admission Year se pakka match (Current Year badalne se farq nahi padta)
+                        _p8_adm = int(p8_session[:4]) - (_p8_yn - 1)
+                        p8_f = p8_f[pd.to_numeric(p8_f["Admission Year"], errors="coerce") == _p8_adm]
+                        st.caption(f"🔎 {p8_session} me {p8_sem} => Admission Year {_p8_adm} ke students")
+                    else:
+                        _p8_yl = {1: "1st Year", 2: "2nd Year", 3: "3rd Year"}.get(_p8_yn, f"{_p8_yn}th Year")
+                        p8_f = p8_f[p8_f["Current Year"].astype(str).str.strip().str.lower() == _p8_yl.lower()]
+                        st.caption("ℹ️ Session nahi chuna, isliye abhi ke Current Year se filter hua. Purani sheet ke liye Session bhi chunein.")
+                elif p8_session != "— सभी —":
+                    p8_f = p8_f[pd.to_numeric(p8_f["Admission Year"], errors="coerce") <= int(p8_session[:4])]
                 p8_f = p8_f.copy()
                 p8_f["_rk"] = p8_f["Roll No."].astype(str).map(_cce_nat_key)
                 p8_f = p8_f.sort_values("_rk", kind="stable").drop(columns=["_rk"])
