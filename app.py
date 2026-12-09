@@ -3726,7 +3726,9 @@ def _p1_render_master_view():
         st.info("Master Database abhi khali hai.")
         return
     cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date", "Student Photo")]
-    _upd_table(full[cols], height=560)
+    _tbl = full[cols].copy()
+    _tbl.insert(0, PHOTO_GRID_NAME, p15_photo_uris(full))     # 📷 S.No. ke baad photo / Institute logo
+    _upd_table(_tbl, height=560)
 
 def _p1_render_cce_view():
     full = cce_marks_load().reset_index(drop=True)
@@ -4643,6 +4645,9 @@ def render_p1_master_list():
 
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
+        out = out.copy()
+        # 📷 S.No. ke turant baad photo (form se lagayi gayi photo; na ho to Institute logo)
+        out.insert(0, PHOTO_GRID_NAME, p15_photo_uris(view))
         render_inline_filter_table(out, height=560)
 
 
