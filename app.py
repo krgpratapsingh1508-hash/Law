@@ -2043,6 +2043,316 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
             '<div id="sw">' + "".join(pages) + '</div></body></html>')
 
 # ==========================================================
+# 🎓 P8 FOIL — P7 jaisa toolbar: ✏️ Data Entry Mode | 📄 Blank List | 💾 Save to Database | 📤 Upload Image | 🖨️ Print | 📄 PDF
+# Project File + Viva-Voce marks seedhe list (foil) me hi bharo; Total apne-aap; AB => Absent.
+# ==========================================================
+def p8_foil_css(font_px=14):
+    return (
+        "html,body{margin:0;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;}"
+        f".page{{box-sizing:border-box;width:100%;max-width:820px;margin:0 auto 14px;padding:14px 18px;page-break-after:always;font-size:{int(font_px)}px;color:#000;}}"
+        ".h1{font-weight:700;text-align:center;font-size:1.15em;}.h2{font-weight:700;text-align:center;font-size:1.05em;margin-top:2px;}"
+        "table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed;}"
+        "th,td{border:1px solid #000;padding:5px 6px;word-wrap:break-word;vertical-align:middle;}th{font-size:.92em;}tr{page-break-inside:avoid;}"
+        "td.c,th{text-align:center;}td.b{font-weight:700;}.ab{color:#c00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}"
+        ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
+        ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
+        ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;font-size:14px;}"
+        ".bar button{padding:5px 12px;margin:2px 0 2px 6px;cursor:pointer;}.bar button:disabled{opacity:.45;cursor:not-allowed;}"
+        "#statusLbl{margin-right:8px;font-weight:600;}#modeLbl{margin-right:8px;}"
+        "body.entry td.ed{outline:1px dashed #c9a400;outline-offset:-2px;}body.entry td.ed:focus{outline:2px solid #0b57d0;}"
+        "td.over{background:#ffd6d6;}"
+        "#blankSet{display:none;}body.blankmode #blankSet{display:block;}body.blankmode #marksSet{display:none;}"
+        "#blankSet td{height:24px;}"
+        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}.page{max-width:none;margin:0;}td.over{background:none;}}"
+    )
+
+
+def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, blank=False, per_page=None,
+                  left_sig="Internal Examiner", right_sig="External Examiner"):
+    """Foil ke pages (sirf <div class="page">...). blank=False: Project/Viva ke khane editable (td.ed) + Total;
+    blank=True: wahi list par marks ke khane khali (haath se bharne ke liye)."""
+    esc = _html_escape_lib.escape
+    chunks = _p8_paginate(rows, font_px, per_page)
+    pages = []
+    for pi, chunk in enumerate(chunks, 1):
+        body = []
+        for r in chunk:
+            if blank:
+                marks = '<td class="c"></td><td class="c"></td><td class="c b"></td>'
+            else:
+                _ab_p = ' ab' if r["p"] == "AB" else ''
+                _ab_v = ' ab' if r["v"] == "AB" else ''
+                _tot = '<span class="ab">Absent</span>' if r["t"] == "AB" else esc(r["t"])
+                marks = (f'<td class="c ed{_ab_p}">{esc(r["p"])}</td><td class="c ed{_ab_v}">{esc(r["v"])}</td>'
+                         f'<td class="c b tot">{_tot}</td>')
+            body.append(f'<tr><td class="c">{r["sno"]}</td><td class="c">{esc(r["roll"])}</td>'
+                        f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
+        pages.append(
+            '<div class="page">'
+            f'<div class="h1">{esc(inst_line)}</div>'
+            f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
+            f'<div class="h2">{esc(class_line)}</div>'
+            '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
+            '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
+            f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
+            f'<th style="width:11%">Total Marks<br>(Out of {max_p + max_v} Marks)</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table>'
+            + (f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>' if pi == len(chunks) else '')
+            + f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
+    return "".join(pages)
+
+
+_P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{overflow:hidden !important;}#sw{height:634px;max-height:calc(100vh - 8px);overflow-y:scroll;overflow-x:auto;box-sizing:border-box;}@media print{html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}}</style>
+<style id="dyn"></style>
+</head>
+<body>
+<div id="sw">
+<div class="bar">
+  <span class="exam" style="display:none">Project and Viva-Voce</span>
+  <span id="statusLbl"></span>
+  <span id="modeLbl">Mode: 🖨️ Print Ready</span>
+  <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="blankBtn" type="button">📄 Blank List</button>
+  <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="uploadBtn" type="button">📤 Upload Image</button>
+  <input id="imgInput" type="file" accept="image/*" style="display:none">
+  <button id="printBtn" type="button">🖨️ Print</button>
+</div>
+<div id="marksSet"></div>
+<div id="blankSet"></div>
+</div>
+<script>
+  var A = null, domSig = null, cells = [], editing = false, blanking = false, lastFillNonce = null;
+  var MAXP = 0, MAXV = 0;
+  var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
+  var blankBtn = document.getElementById('blankBtn'), saveBtn = document.getElementById('saveBtn');
+  var statusLbl = document.getElementById('statusLbl');
+  var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
+
+  function post(type, data) {
+    var m = {isStreamlitMessage: true, type: type};
+    for (var k in data) { m[k] = data[k]; }
+    window.parent.postMessage(m, "*");
+  }
+  function normMark(t) {
+    t = (t || '').replace(/\s+/g, ' ').trim();
+    if (/^a(b|bs|bsent)?$/i.test(t)) { return 'AB'; }
+    if (/^[0-9]+([.][0-9]+)?$/.test(t)) { return String(Math.floor(parseFloat(t) + 0.5)); }
+    return t;
+  }
+  function normCell(td) { var o = td.textContent || ''; var n = normMark(o); if (n !== o) { td.textContent = n; } return n; }
+
+  // Project + Viva = Total. Dono khali => khali. Dono AB => Absent. Max se zyada => laal khana.
+  function calcRow(tr) {
+    var eds = tr.querySelectorAll('td.ed'), tot = tr.querySelector('td.tot');
+    if (eds.length < 2 || !tot) { return; }
+    var p = (eds[0].textContent || '').trim().toUpperCase(), v = (eds[1].textContent || '').trim().toUpperCase();
+    eds[0].classList.toggle('ab', p === 'AB'); eds[1].classList.toggle('ab', v === 'AB');
+    var pn = parseFloat(p), vn = parseFloat(v);
+    eds[0].classList.toggle('over', !isNaN(pn) && MAXP > 0 && pn > MAXP);
+    eds[1].classList.toggle('over', !isNaN(vn) && MAXV > 0 && vn > MAXV);
+    if (p === '' && v === '') { tot.innerHTML = ''; return; }
+    if (p === 'AB' && v === 'AB') { tot.innerHTML = '<span class="ab">Absent</span>'; return; }
+    var s = (isNaN(pn) ? 0 : pn) + (isNaN(vn) ? 0 : vn);
+    tot.textContent = String(Math.round(s));
+  }
+
+  // 📤 Image upload: photo/screenshot chhota karke Python ko bhejte hain; wahan se padhe hue numbers wapas cells me bharte hain
+  uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
+  imgInput.addEventListener('change', function() {
+    var f = imgInput.files && imgInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Image padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() {
+        var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(im.width, im.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+        var cx = cv.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(im, 0, 0, cv.width, cv.height);
+        post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+      };
+      im.onerror = function() { statusLbl.textContent = '❌ Image khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
+  // OCR se aaye numbers cells me bharo (sirf non-empty values), phir Total dobara
+  function applyFill(fl) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var n = 0;
+    rows.forEach(function(tr, i) {
+      var vals = fl.marks[i] || [];
+      var eds = tr.querySelectorAll('td.ed');
+      for (var j = 0; j < eds.length; j++) {
+        var v = (vals[j] == null ? '' : String(vals[j])).trim();
+        if (v !== '') { eds[j].textContent = v; n++; }
+      }
+      calcRow(tr);
+    });
+    setMode(true);   // check/sudhaar karke Save kar sakein
+    statusLbl.textContent = fl.msg || ('✅ ' + n + ' cells bhare');
+  }
+
+  function setBlank(on) {
+    if (on && editing) { setMode(false); }
+    blanking = on;
+    document.body.classList.toggle('blankmode', on);
+    blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on;
+    lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+  function setMode(on) {
+    editing = on;
+    cells.forEach(function(td) { td.contentEditable = on ? 'true' : 'false'; });
+    if (!on) { cells.forEach(function(td) { normCell(td); }); cells.forEach(function(td) { calcRow(td.parentElement); }); }
+    document.body.classList.toggle('entry', on);
+    btn.textContent = on ? '✅ Done (Print ke liye)' : '✏️ Data Entry Mode';
+    lbl.textContent = on ? 'Mode: ✏️ Data Entry' : 'Mode: 🖨️ Print Ready';
+    if (on && cells.length) { cells[0].focus(); }
+  }
+  btn.addEventListener('click', function() { setMode(!editing); });
+  blankBtn.addEventListener('click', function() { setBlank(!blanking); });
+  document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+  window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
+
+  saveBtn.addEventListener('click', function() {
+    if (editing) { setMode(false); }
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var marks = rows.map(function(tr) {
+      return Array.prototype.slice.call(tr.querySelectorAll('td.ed')).map(function(c) { return normCell(c); });
+    });
+    statusLbl.textContent = '⏳ Saving...';
+    post("streamlit:setComponentValue", {value: {action: "save", nonce: String(Date.now()), sig: A.data_sig, marks: marks}, dataType: "json"});
+  });
+
+  function build(a) {
+    document.getElementById('marksSet').innerHTML = a.marks_html;
+    document.getElementById('blankSet').innerHTML = a.blank_html;
+    MAXP = a.max_p; MAXV = a.max_v;
+    cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+    cells.forEach(function(td, i) {
+      td.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {            // Enter => usi column me ek row neeche
+          e.preventDefault();
+          var nxt = cells[i + 2];
+          if (nxt) { nxt.focus(); }
+        }
+      });
+      td.addEventListener('input', function() { calcRow(td.parentElement); });
+      td.addEventListener('blur', function() { normCell(td); calcRow(td.parentElement); });
+    });
+    document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);
+    editing = false;
+    document.body.classList.remove('entry');
+    btn.textContent = '✏️ Data Entry Mode';
+    lbl.textContent = blanking ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+
+  function onRender(a) {
+    A = a;
+    document.getElementById('dyn').textContent = a.css;
+    if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
+    btn.style.display = a.can_save ? '' : 'none';
+    saveBtn.style.display = a.can_save ? '' : 'none';
+    uploadBtn.style.display = a.can_save ? '' : 'none';
+    statusLbl.textContent = a.status || '';
+    if (a.fill && a.fill.sig === a.data_sig && a.fill.nonce !== lastFillNonce) {
+      lastFillNonce = a.fill.nonce;
+      applyFill(a.fill);
+    }
+    post("streamlit:setFrameHeight", {height: 650});
+  }
+
+  window.addEventListener("message", function(ev) {
+    var d = ev.data;
+    if (d && d.type === "streamlit:render") { onRender(d.args); }
+  });
+  post("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
+"""
+
+
+@st.cache_resource(show_spinner=False)
+def _p8_get_foil_component():
+    """P8 ka alag two-way component (P7 ke components se bilkul alag folder/naam)."""
+    import tempfile
+    try:
+        _base = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _base = os.getcwd()
+    for _root in (_base, tempfile.gettempdir()):
+        try:
+            _d = os.path.join(_root, "_p8_foil_component_v1")
+            os.makedirs(_d, exist_ok=True)
+            with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
+                _fh.write(_p7_pdf_inject(_P8_FOIL_SHELL_HTML))
+            return components.declare_component("p8_foil_marks_component_v1", path=_d)
+        except Exception:
+            continue
+    return None
+
+
+def _p8_ocr_image(data_url):
+    """P8 ki image (Project & Viva-Voce list ki photo/screenshot) se Project File aur Viva-Voce ke numbers padhta hai.
+    Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "project": "08", "viva": "07"}, ...]"""
+    import re as _re, json as _json
+    _prompt = (
+        "This image is a 'Project & Viva-Voce' marks list for college students. The table has columns: S. No., Roll No., Name, Father Name, "
+        "Project File marks, Viva-Voce marks and Total Marks. An absent student may show the word Absent across the marks columns.\n"
+        "Read EVERY student row. For each row return the S. No., the Roll No. (or the text printed in that column), the Project File marks "
+        "and the Viva-Voce marks. Do NOT return the Total column.\n"
+        "Rules: marks are numbers or the text AB for absent (if the row says Absent, return AB for both project and viva). If a cell is empty or "
+        "you cannot read it with certainty, use an empty string \"\" - never guess or calculate.\n"
+        "Return ONLY valid JSON, no markdown, in exactly this shape:\n"
+        '{"rows":[{"s_no":"1","roll":"25360001","project":"08","viva":"07"},{"s_no":"2","roll":"25360002","project":"AB","viva":"AB"}]}'
+    )
+    if _p7_gemini_key():
+        return _p7_gemini_rows(data_url, _prompt)   # 🆓 free Gemini
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key:
+        return None, "Image पढ़ने के लिए Streamlit Secrets में GEMINI_API_KEY (free) जोड़ें — aistudio.google.com से मिलती है।"
+    try:
+        import anthropic
+    except Exception:
+        return None, "'anthropic' package install नहीं है — requirements.txt में anthropic जोड़ें।"
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    if not _m:
+        return None, "Image पढ़ने लायक format में नहीं मिली।"
+    try:
+        _client = anthropic.Anthropic(api_key=_key)
+        _resp = _client.messages.create(
+            model=F7_OCR_MODEL, max_tokens=8000,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": _m.group(1), "data": _m.group(2)}},
+                {"type": "text", "text": _prompt},
+            ]}],
+        )
+        _txt = "".join(getattr(_b, "text", "") for _b in _resp.content if getattr(_b, "type", "") == "text")
+        _a, _b2 = _txt.find("{"), _txt.rfind("}")
+        if _a < 0 or _b2 <= _a:
+            return None, "Image से कोई table नहीं पढ़ी जा सकी।"
+        return list(_json.loads(_txt[_a:_b2 + 1]).get("rows", [])), None
+    except Exception as _e:
+        return None, f"Image पढ़ने में समस्या: {_e}"
+
+
+# ==========================================================
 # 💾 CCE MARK BACKUP EXCEL
 #   File  : cce_mark_backups/CCE Mark Backup - <Session>.xlsx   (jaise "CCE Mark Backup - 2026-27.xlsx")
 #   Sheet : har Examination ki ek alag sheet, sheet ka naam = Examination ka naam (jaise "B.A. LL.B. (Law) I Semester")
@@ -7781,65 +8091,123 @@ body.blankmode #marksSet { display:none; }
                         k = a if a and a.lower() != "nan" else str(r["Roll No."]).strip()
                         return k if k and k.lower() != "nan" else str(r["Student Name"]).strip()
                     p8_keys = [_p8_key(r) for _, r in p8_f.iterrows()]
-                    p8_edit_df = pd.DataFrame({
-                        "S. No.": range(1, len(p8_f) + 1),
-                        "Roll No.": p8_f["Roll No."].astype(str).str.strip().values,
-                        "Student Name": p8_f["Student Name"].astype(str).str.strip().values,
-                        "Father Name": p8_f["Father Name"].astype(str).str.strip().values,
-                        "Project File": [store["Project"].get(k, "") if k in store.index else "" for k in p8_keys],
-                        "Viva-Voce": [store["Viva"].get(k, "") if k in store.index else "" for k in p8_keys],
-                    })
-                    st.caption(f"👥 कुल {len(p8_edit_df)} छात्र — Scope: {p8_scope_key}")
-                    p8_edited = st.data_editor(
-                        p8_edit_df, hide_index=True, use_container_width=True, num_rows="fixed",
-                        disabled=[c for c in p8_edit_df.columns if (c not in ("Project File", "Viva-Voce")) or not p8_can_edit],
-                        column_config={
-                            "Project File": st.column_config.TextColumn(f"Project File ({p8_max_p})", help="Number ya AB (Absent)"),
-                            "Viva-Voce": st.column_config.TextColumn(f"Viva-Voce ({p8_max_v})", help="Number ya AB (Absent)"),
-                        },
-                        key=f"p8_editor_{_sh}_{len(p8_edit_df)}")
-
-                    # ✅ Check + Total
-                    p8_rows, p8_errs = [], []
-                    for i, r in p8_edited.reset_index(drop=True).iterrows():
-                        p = _p8_fmt(r["Project File"]); v = _p8_fmt(r["Viva-Voce"])
-                        if p is None or v is None:
-                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): सिर्फ़ number या AB लिखें")
-                            p = "" if p is None else p; v = "" if v is None else v
-                        if p.isdigit() and int(p) > p8_max_p:
-                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): Project {p} > {p8_max_p}")
-                        if v.isdigit() and int(v) > p8_max_v:
-                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): Viva {v} > {p8_max_v}")
-                        p8_rows.append({"sno": int(r["S. No."]), "roll": r["Roll No."], "name": r["Student Name"],
-                                        "father": r["Father Name"], "p": p, "v": v, "t": _p8_total(p, v)})
-                    for _e in p8_errs:
-                        st.warning("⚠️ " + _e)
-
+                    import hashlib as _p8_hl
+                    p8_rows = []
+                    for _i, (_k, (_, _src)) in enumerate(zip(p8_keys, p8_f.iterrows()), 1):
+                        _pv = _p8_fmt(store["Project"].get(_k, "")) if _k in store.index else ""
+                        _vv = _p8_fmt(store["Viva"].get(_k, "")) if _k in store.index else ""
+                        _pv = _pv or ""; _vv = _vv or ""
+                        p8_rows.append({"sno": _i, "roll": str(_src["Roll No."]).strip(), "name": str(_src["Student Name"]).strip(),
+                                        "father": str(_src["Father Name"]).strip(), "p": _pv, "v": _vv, "t": _p8_total(_pv, _vv)})
                     _ent = sum(1 for x in p8_rows if x["t"] not in ("", "AB"))
                     _abs = sum(1 for x in p8_rows if x["t"] == "AB")
+                    st.caption(f"👥 कुल {len(p8_rows)} छात्र — Scope: {p8_scope_key}")
                     st.caption(f"✅ Marks भरे: {_ent} | 🚫 Absent: {_abs} | ⏳ बाकी: {len(p8_rows) - _ent - _abs}")
-
-                    if p8_can_edit:
-                        if st.button("💾 Save Marks", type="primary", key=f"p8_save_{_sh}", disabled=bool(p8_errs)):
-                            try:
-                                _recs = []
-                                for k, x, (_, src) in zip(p8_keys, p8_rows, p8_f.iterrows()):
-                                    _recs.append(dict(key=k, app=str(src[_p8_app_col]).strip(), name=x["name"], father=x["father"],
-                                                      roll=x["roll"], subject=p8_subject, sem=p8_sem, session=p8_session,
-                                                      project=x["p"], viva=x["v"], total=x["t"], date=p8_date))
-                                p8_save(_recs, p8_scope_key)
-                                st.session_state["p8_flash"] = f"🎉 {_ent} छात्रों के marks और {_abs} Absent सेव हो गए।"
-                                st.rerun()
-                            except Exception as _p8e:
-                                st.error(f"Marks सेव करने में समस्या: {_p8e}")
-                    else:
+                    if not p8_can_edit:
                         st.info("🔒 आपके पास सिर्फ़ देखने (view) की अनुमति है।")
                     st.markdown('</div>', unsafe_allow_html=True)
 
-                    # 🖨️ Print / PDF list (photo jaisa)
-                    st.subheader("🖨️ Print / PDF List")
-                    _html = p8_build_html(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, font_px=p8_font)
-                    components.html(_p7_pdf_inject(_html), height=900, scrolling=True)
+                    # 🖨️ Foil: ✏️ Data Entry Mode | 📄 Blank List | 💾 Save to Database | 📤 Upload Image | 🖨️ Print | 📄 PDF
+                    st.subheader("🖨️ Marks List — Data Entry / Print / PDF")
+                    _p8_css = p8_foil_css(p8_font)
+                    _p8_pages = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font)
+                    _p8_blank = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, blank=True)
+                    _p8_data_sig = _p8_hl.md5(("|".join(p8_keys) + "##" + p8_scope_key.upper() + f"##{p8_max_p}/{p8_max_v}").encode("utf-8")).hexdigest()[:12]
+                    _p8_dom_sig = _p8_hl.md5((_p8_css + _p8_pages + _p8_blank).encode("utf-8")).hexdigest()[:12]
+                    _p8_comp = _p8_get_foil_component()
+                    if _p8_comp is None:
+                        st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
+                    else:
+                        _p8_ret = _p8_comp(
+                            css=_p8_css, marks_html=_p8_pages, blank_html=_p8_blank,
+                            max_p=int(p8_max_p), max_v=int(p8_max_v), data_sig=_p8_data_sig, dom_sig=_p8_dom_sig,
+                            can_save=bool(p8_can_edit), status=st.session_state.get("p8_status", ""),
+                            fill=(st.session_state.get("p8_fill") if (st.session_state.get("p8_fill") or {}).get("sig") == _p8_data_sig else None),
+                            key="p8_foil_component", default=None
+                        )
+                        # 📤 Upload Image -> OCR -> cells me bharne ke liye wapas bhejo
+                        if isinstance(_p8_ret, dict) and _p8_ret.get("action") == "ocr" and p8_can_edit:
+                            _p8_n_o = str(_p8_ret.get("nonce"))
+                            if st.session_state.get("p8_last_ocr_nonce") != _p8_n_o:
+                                st.session_state["p8_last_ocr_nonce"] = _p8_n_o
+                                if _p8_ret.get("sig") != _p8_data_sig:
+                                    st.session_state["p8_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                else:
+                                    with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
+                                        _p8_ocr_rows, _p8_ocr_err = _p8_ocr_image(_p8_ret.get("image"))
+                                    if _p8_ocr_err:
+                                        st.session_state["p8_status"] = "❌ Upload fail"
+                                        st.error(_p8_ocr_err)
+                                    else:
+                                        _p8_nr = lambda v: re.sub(r"\s+", "", str(v)).lower()
+                                        _p8_by_roll, _p8_by_sno = {}, {}
+                                        for _o in _p8_ocr_rows:
+                                            if not isinstance(_o, dict):
+                                                continue
+                                            if _p8_nr(_o.get("roll", "")):
+                                                _p8_by_roll.setdefault(_p8_nr(_o.get("roll", "")), _o)
+                                            if _p8_nr(_o.get("s_no", "")):
+                                                _p8_by_sno.setdefault(_p8_nr(_o.get("s_no", "")), _o)
+                                        _p8_fill_marks, _p8_hit = [], 0
+                                        for _i, _r in enumerate(p8_rows):
+                                            _o = _p8_by_roll.get(_p8_nr(_r["roll"])) if _p8_nr(_r["roll"]) else None
+                                            if _o is None:
+                                                _o = _p8_by_sno.get(str(_i + 1))
+                                            _pair = ["", ""]
+                                            if _o is not None:
+                                                _p8_hit += 1
+                                                for _c, _fk in enumerate(("project", "viva")):
+                                                    _cv = _p8_fmt(_o.get(_fk, ""))
+                                                    _lim = p8_max_p if _c == 0 else p8_max_v
+                                                    if _cv and not (_cv.isdigit() and int(_cv) > _lim):
+                                                        _pair[_c] = _cv
+                                            _p8_fill_marks.append(_pair)
+                                        _p8_filled_n = sum(1 for _r in _p8_fill_marks for _v in _r if _v != "")
+                                        st.session_state["p8_fill"] = {"nonce": _p8_n_o, "sig": _p8_data_sig, "marks": _p8_fill_marks,
+                                                                       "msg": f"✅ Image se {_p8_hit}/{len(p8_rows)} students ke {_p8_filled_n} numbers भरे — जाँचकर 💾 Save करें"}
+                                        st.session_state["p8_status"] = ""
+                                        st.rerun()
+                        # 💾 Save to Database -> project_viva_marks_database.csv
+                        if isinstance(_p8_ret, dict) and _p8_ret.get("action") == "save" and p8_can_edit:
+                            _p8_n_s = str(_p8_ret.get("nonce"))
+                            if st.session_state.get("p8_last_nonce") != _p8_n_s:
+                                st.session_state["p8_last_nonce"] = _p8_n_s
+                                _p8_mk = _p8_ret.get("marks") or []
+                                if _p8_ret.get("sig") != _p8_data_sig or len(_p8_mk) != len(p8_rows):
+                                    st.session_state["p8_status"] = "⚠️ List बदल गई थी, दोबारा Save करें"
+                                    st.warning("⚠️ Foil की list और अभी चुने Filters की list अलग हैं। कृपया पेज को ताज़ा करके दोबारा Save करें।")
+                                else:
+                                    _p8_errs, _p8_recs, _p8_e, _p8_a = [], [], 0, 0
+                                    for _i, (_k, _row) in enumerate(zip(p8_keys, _p8_mk)):
+                                        _row = (list(_row) + ["", ""])[:2]
+                                        _p = _p8_fmt(_row[0]); _v = _p8_fmt(_row[1])
+                                        _nm = p8_rows[_i]["name"]
+                                        if _p is None or _v is None:
+                                            _p8_errs.append(f"S. No. {_i + 1} ({_nm}): सिर्फ़ number या AB लिखें"); continue
+                                        if _p.isdigit() and int(_p) > p8_max_p:
+                                            _p8_errs.append(f"S. No. {_i + 1} ({_nm}): Project {_p} > {p8_max_p}"); continue
+                                        if _v.isdigit() and int(_v) > p8_max_v:
+                                            _p8_errs.append(f"S. No. {_i + 1} ({_nm}): Viva {_v} > {p8_max_v}"); continue
+                                        _t = _p8_total(_p, _v)
+                                        if _t == "AB": _p8_a += 1
+                                        elif _t != "": _p8_e += 1
+                                        _p8_recs.append(dict(key=_k, app=str(p8_f.iloc[_i][_p8_app_col]).strip(), name=_nm,
+                                                             father=p8_rows[_i]["father"], roll=p8_rows[_i]["roll"], subject=p8_subject,
+                                                             sem=p8_sem, session=p8_session, project=_p, viva=_v, total=_t, date=p8_date))
+                                    if _p8_errs:
+                                        st.session_state["p8_status"] = "❌ Save नहीं हुआ"
+                                        for _e in _p8_errs:
+                                            st.error("❌ " + _e)
+                                        st.warning("ऊपर की गलतियाँ ठीक करके दोबारा 💾 Save to Database दबाएँ (अभी कुछ सेव नहीं हुआ)।")
+                                    else:
+                                        try:
+                                            p8_save(_p8_recs, p8_scope_key)
+                                            st.session_state["p8_status"] = f"✅ {_p8_e} saved"
+                                            st.session_state["p8_flash"] = f"🎉 {_p8_e} छात्रों के marks और {_p8_a} Absent सेव हो गए।"
+                                            st.rerun()
+                                        except Exception as _p8e:
+                                            st.session_state["p8_status"] = "❌ Save नहीं हुआ"
+                                            st.error(f"Marks सेव करने में समस्या: {_p8e}")
 
                     st.download_button("📥 Excel (.xlsx) Download — list + Internal/External Examiner", data=p8_excel_bytes(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v),
                                        file_name=f"project_viva_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
