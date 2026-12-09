@@ -1372,10 +1372,11 @@ DEFAULT_CREDENTIALS = {
     "p1_lists": {"password": "lst1123", "role": "p1_role", "label": "📋 P1: List Manager"},
     "p2_admission": {"password": "adm2123", "role": "p2_role", "label": "🎓 P2: Admission Control Manager"},
     "p7_cce": {"password": "cce7123", "role": "p7_role", "label": "🖨️ P7: CCE panel & Foil Sheet Generator"},
+    "p8_project": {"password": "prj8123", "role": "p8_role", "label": "🎓 P8: Project & Viva-Voce panel"},
 }
 
 DEFAULT_PANELS = {
-    "P1": "List Manager", "P2": "Admission panel", "P7": "CCE panel", "P15": "Panel admin"
+    "P1": "List Manager", "P2": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -1515,7 +1516,10 @@ def save_dynamic_lists(lists_dict):
 def load_credentials():
     if os.path.exists(CRED_FILE):
         try:
-            with open(CRED_FILE, "r") as f: return json.load(f)
+            with open(CRED_FILE, "r") as f: _cr = json.load(f)
+            # 🎓 P8 ka login purani saved file me na ho to memory me jod do (file nahi badalti)
+            if isinstance(_cr, dict) and "p8_project" not in _cr: _cr["p8_project"] = DEFAULT_CREDENTIALS["p8_project"]
+            return _cr
         except: return DEFAULT_CREDENTIALS.copy()
     else:
         with open(CRED_FILE, "w") as f: json.dump(DEFAULT_CREDENTIALS, f)
@@ -1833,6 +1837,117 @@ def cce_marks_save(updates, roster=None):
             cce_backup_write(_s, out.fillna("").astype(str))
     except Exception:
         pass
+
+# ==========================================================
+# 🎓 P8 — PROJECT & VIVA-VOCE panel (Project File + Viva-Voce marks, Total auto, Absent, Print/PDF list)
+# Marks yahan alag file me save hote hain (Master Database / CCE marks file ko koi chhed-chhad nahi).
+# Key = (Scope [Subject | Semester/Year | Session]  +  Student Key [Application No. / Roll No.])
+# ==========================================================
+P8_MARKS_FILE = "project_viva_marks_database.csv"
+P8_COLS = ["Scope", "Student Key", "Application Number", "Student Name", "Father Name", "Roll No.",
+           "Subject", "Semester/Year", "Session", "Project", "Viva", "Total", "Exam Date", "Updated At"]
+
+def _p8_fmt(v):
+    """Marks text saaf karta hai: ''=>'' ; A/AB/Absent=>'AB' ; number=>round half-up integer ; baaki=>None (galat)."""
+    v = " ".join(str(v).split())
+    if v.lower() in ("", "nan", "none"):
+        return ""
+    if re.fullmatch(r"(?i)a(b|bs|bsent)?", v):
+        return "AB"
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", v):
+        from decimal import Decimal, ROUND_HALF_UP
+        return str(int(Decimal(v).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    return None
+
+def _p8_total(p, v):
+    """Project + Viva = Total. Dono khali => ''. Dono AB => 'AB' (Absent)."""
+    if p == "" and v == "":
+        return ""
+    if p == "AB" and v == "AB":
+        return "AB"
+    return str((int(p) if p.isdigit() else 0) + (int(v) if v.isdigit() else 0))
+
+def p8_scope(subject, sem, session):
+    return " | ".join(" ".join(str(x).split()) for x in (subject, sem, session))
+
+def p8_load():
+    if not os.path.exists(P8_MARKS_FILE) or os.path.getsize(P8_MARKS_FILE) == 0:
+        return pd.DataFrame(columns=P8_COLS)
+    try:
+        df = pd.read_csv(P8_MARKS_FILE, dtype=str).fillna("")
+    except Exception:
+        return pd.DataFrame(columns=P8_COLS)
+    for c in P8_COLS:
+        if c not in df.columns:
+            df[c] = ""
+    return df[P8_COLS].copy()
+
+def p8_save(records, scope):
+    """records: list of dict(key, app, name, father, roll, subject, sem, session, project, viva, total, date).
+    Isi scope ke ISI student ki purani row badalti hai; dono marks khali ho to row hat jaati hai. Baaki sab jas-ka-tas."""
+    df = p8_load()
+    keys = {str(r["key"]) for r in records}
+    df = df[~((df["Scope"] == scope) & (df["Student Key"].isin(keys)))]
+    stamp = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    new_rows = []
+    for r in records:
+        if r["project"] == "" and r["viva"] == "":
+            continue
+        new_rows.append({"Scope": scope, "Student Key": r["key"], "Application Number": r["app"],
+                         "Student Name": r["name"], "Father Name": r["father"], "Roll No.": r["roll"],
+                         "Subject": r["subject"], "Semester/Year": r["sem"], "Session": r["session"],
+                         "Project": r["project"], "Viva": r["viva"], "Total": r["total"],
+                         "Exam Date": r["date"], "Updated At": stamp})
+    out = pd.concat([df, pd.DataFrame(new_rows, columns=P8_COLS)], ignore_index=True) if new_rows else df
+    tmp = P8_MARKS_FILE + ".tmp"
+    out.fillna("").astype(str).to_csv(tmp, index=False)
+    os.replace(tmp, P8_MARKS_FILE)   # beech me band hone par bhi puri file kharab nahi hogi
+
+def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=20,
+                  left_sig="Internal Examiner", right_sig="External Examiner"):
+    """Photo jaisa A4 list: Institute / Project & Viva-Voce (date) / Class line, fir
+    S. No. | Roll No. | Name | Father Name | Project File | Viva-Voce | Total Marks. Har page par 20 rows."""
+    esc = _html_escape_lib.escape
+    chunks = [rows[i:i + per_page] for i in range(0, len(rows), per_page)] or [[]]
+    pages = []
+    for pi, chunk in enumerate(chunks, 1):
+        body = []
+        for r in chunk:
+            if r["t"] == "AB":
+                marks = '<td colspan="3" class="ab">&mdash;&mdash;&mdash;&mdash; Absent &mdash;&mdash;&mdash;&mdash;</td>'
+            else:
+                marks = f'<td class="c">{esc(r["p"])}</td><td class="c">{esc(r["v"])}</td><td class="c b">{esc(r["t"])}</td>'
+            body.append(f'<tr><td class="c">{r["sno"]}</td><td class="c">{esc(r["roll"])}</td>'
+                        f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
+        pages.append(
+            '<div class="page">'
+            f'<div class="h1">{esc(inst_line)}</div>'
+            f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
+            f'<div class="h2">{esc(class_line)}</div>'
+            '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
+            '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
+            f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
+            f'<th style="width:11%">Total Marks<br>(Out of {max_p + max_v} Marks)</th></tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table>'
+            f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>'
+            f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
+    css = (
+        "html,body{margin:0;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;}"
+        f".page{{box-sizing:border-box;width:100%;max-width:820px;margin:0 auto 14px;padding:14px 18px;page-break-after:always;font-size:{font_px}px;color:#000;}}"
+        ".h1{font-weight:700;text-align:center;font-size:1.15em;}.h2{font-weight:700;text-align:center;font-size:1.05em;margin-top:2px;}"
+        "table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed;}"
+        "th,td{border:1px solid #000;padding:5px 6px;word-wrap:break-word;vertical-align:middle;}th{font-size:.92em;}"
+        "td.c,th{text-align:center;}td.b{font-weight:700;}td.ab{text-align:center;color:#c00;font-weight:600;}"
+        ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
+        ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
+        ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;}"
+        ".bar button{padding:5px 12px;margin-left:6px;cursor:pointer;}"
+        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;}}"
+    )
+    return ('<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body>'
+            '<div class="bar"><span class="exam" style="display:none">Project and Viva-Voce</span>'
+            '<button type="button" onclick="window.print()">🖨️ Print</button></div>'
+            '<div id="sw">' + "".join(pages) + '</div></body></html>')
 
 # ==========================================================
 # 💾 CCE MARK BACKUP EXCEL
@@ -4335,6 +4450,7 @@ else:
     elif role == "p1_role": allowed_panels = ["P1"]
     elif role == "p2_role": allowed_panels = ["P2"]
     elif role == "p7_role": allowed_panels = ["P7"]
+    elif role == "p8_role": allowed_panels = ["P8"]
 
     active_tabs_names = [f"{p} : {get_panel_title(p)}" for p in allowed_panels if not st.session_state.get(f"hide_panel_{p}", False) or role == "full_admin"]
     
@@ -7450,6 +7566,152 @@ body.blankmode #marksSet { display:none; }
                                                 st.session_state["p7_f7_status"] = "❌ Save नहीं हुआ"
                                                 st.error(f"Marks सेव करने में तकनीकी समस्या: {_f7_err}")
                             
+        # ----------------------------------------------------------------------
+        # P8: PROJECT & VIVA-VOCE PANEL (Project File + Viva-Voce marks desk)
+        # ----------------------------------------------------------------------
+        elif current_panel_id == "P8":
+            import zlib as _p8_zlib
+            st.header(f"🎓 {get_panel_title('P8')} (Project File & Viva-Voce Marks Desk)")
+            p8_can_edit = role in ["full_admin", "p8_role"]
+            p8_db = exclude_inactive_students(live_db).copy()
+            p8_db = p8_db.loc[:, ~p8_db.columns.duplicated()].copy()
+            for _c in ["Subject", "Current Year", "Admission Session", "Roll No.", "Student Name", "Father Name"]:
+                if _c not in p8_db.columns:
+                    p8_db[_c] = ""
+            _p8_app_col = "Admission Application Number" if "Admission Application Number" in p8_db.columns else "Application Number"
+            if _p8_app_col not in p8_db.columns:
+                p8_db[_p8_app_col] = ""
+
+            _p8_flash = st.session_state.pop("p8_flash", None)
+            if _p8_flash:
+                st.success(_p8_flash)
+
+            if p8_db.empty:
+                st.warning("⚠️ इस पैनल के लिए कोई छात्र डेटा उपलब्ध नहीं है।")
+            else:
+                st.markdown('<div class="print-hide">', unsafe_allow_html=True)
+                st.markdown(
+                    '<div style="background-color:#f1f8e9;border-left:5px solid #558b2f;padding:10px;border-radius:4px;margin-bottom:12px;">'
+                    '📌 <b>निर्देश:</b> पहले Subject / Semester-Year / Session चुनें, फिर <b>Project File</b> और <b>Viva-Voce</b> के marks भरें। '
+                    '<b>Total अपने-आप</b> बनेगा। Absent छात्र के दोनों खानों में <b>AB</b> (या A) लिखें — सूची में "Absent" दिखेगा। '
+                    'अंत में <b>💾 Save Marks</b> दबाएँ।</div>', unsafe_allow_html=True)
+
+                def _p8_opts(col):
+                    return sorted({str(x).strip() for x in p8_db[col].fillna("") if str(x).strip() and str(x).lower() != "nan"}, key=_cce_nat_key)
+                _f1, _f2, _f3 = st.columns(3)
+                p8_subject = _f1.selectbox("📚 Subject / Course:", ["— सभी —"] + _p8_opts("Subject"), key="p8_subject")
+                p8_sem = _f2.selectbox("🗓️ Semester / Year:", ["— सभी —"] + _p8_opts("Current Year"), key="p8_sem")
+                p8_session = _f3.selectbox("📅 Session:", ["— सभी —"] + _p8_opts("Admission Session"), key="p8_session")
+
+                p8_f = p8_db
+                if p8_subject != "— सभी —":
+                    p8_f = p8_f[p8_f["Subject"].astype(str).str.strip() == p8_subject]
+                if p8_sem != "— सभी —":
+                    p8_f = p8_f[p8_f["Current Year"].astype(str).str.strip() == p8_sem]
+                if p8_session != "— सभी —":
+                    p8_f = p8_f[p8_f["Admission Session"].astype(str).str.strip() == p8_session]
+                p8_f = p8_f.copy()
+                p8_f["_rk"] = p8_f["Roll No."].astype(str).map(_cce_nat_key)
+                p8_f = p8_f.sort_values("_rk", kind="stable").drop(columns=["_rk"])
+
+                p8_scope_key = p8_scope(p8_subject if p8_subject != "— सभी —" else "ALL",
+                                        p8_sem if p8_sem != "— सभी —" else "ALL",
+                                        p8_session if p8_session != "— सभी —" else "ALL")
+                _sh = _p8_zlib.crc32(p8_scope_key.encode("utf-8"))
+
+                with st.expander("⚙️ Heading / Max Marks / Date (print list ke liye)", expanded=False):
+                    _s1, _s2 = st.columns(2)
+                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. KRG PG (Auto.) College, Gwalior", key="p8_inst")
+                    p8_date = _s2.text_input("📆 Exam Date (jaise 14-05-2026):", key=f"p8_date_{_sh}")
+                    _auto_cls = " ".join(x for x in [
+                        p8_subject if p8_subject != "— सभी —" else "",
+                        p8_sem if p8_sem != "— सभी —" else "",
+                        (f"(SESSION: {p8_session})" if p8_session != "— सभी —" else "")] if x)
+                    p8_class = st.text_input("🎓 Class line (jaise LL.M. II Semester (SESSION: 2025-26)):", value=_auto_cls, key=f"p8_class_{_sh}")
+                    _m1, _m2, _m3 = st.columns(3)
+                    p8_max_p = int(_m1.number_input("Project File — Max Marks", min_value=1, max_value=200, value=30, step=1, key="p8_max_p"))
+                    p8_max_v = int(_m2.number_input("Viva-Voce — Max Marks", min_value=1, max_value=200, value=20, step=1, key="p8_max_v"))
+                    p8_font = int(_m3.number_input("Print font size (px)", min_value=9, max_value=22, value=14, step=1, key="p8_font"))
+
+                if p8_f.empty:
+                    st.info("इस चयन में कोई छात्र नहीं मिला।")
+                else:
+                    store = p8_load()
+                    store = store[store["Scope"] == p8_scope_key].drop_duplicates("Student Key", keep="last").set_index("Student Key")
+                    def _p8_key(r):
+                        a = str(r[_p8_app_col]).strip()
+                        k = a if a and a.lower() != "nan" else str(r["Roll No."]).strip()
+                        return k if k and k.lower() != "nan" else str(r["Student Name"]).strip()
+                    p8_keys = [_p8_key(r) for _, r in p8_f.iterrows()]
+                    p8_edit_df = pd.DataFrame({
+                        "S. No.": range(1, len(p8_f) + 1),
+                        "Roll No.": p8_f["Roll No."].astype(str).str.strip().values,
+                        "Student Name": p8_f["Student Name"].astype(str).str.strip().values,
+                        "Father Name": p8_f["Father Name"].astype(str).str.strip().values,
+                        "Project File": [store["Project"].get(k, "") if k in store.index else "" for k in p8_keys],
+                        "Viva-Voce": [store["Viva"].get(k, "") if k in store.index else "" for k in p8_keys],
+                    })
+                    st.caption(f"👥 कुल {len(p8_edit_df)} छात्र — Scope: {p8_scope_key}")
+                    p8_edited = st.data_editor(
+                        p8_edit_df, hide_index=True, use_container_width=True, num_rows="fixed",
+                        disabled=[c for c in p8_edit_df.columns if (c not in ("Project File", "Viva-Voce")) or not p8_can_edit],
+                        column_config={
+                            "Project File": st.column_config.TextColumn(f"Project File ({p8_max_p})", help="Number ya AB (Absent)"),
+                            "Viva-Voce": st.column_config.TextColumn(f"Viva-Voce ({p8_max_v})", help="Number ya AB (Absent)"),
+                        },
+                        key=f"p8_editor_{_sh}_{len(p8_edit_df)}")
+
+                    # ✅ Check + Total
+                    p8_rows, p8_errs = [], []
+                    for i, r in p8_edited.reset_index(drop=True).iterrows():
+                        p = _p8_fmt(r["Project File"]); v = _p8_fmt(r["Viva-Voce"])
+                        if p is None or v is None:
+                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): सिर्फ़ number या AB लिखें")
+                            p = "" if p is None else p; v = "" if v is None else v
+                        if p.isdigit() and int(p) > p8_max_p:
+                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): Project {p} > {p8_max_p}")
+                        if v.isdigit() and int(v) > p8_max_v:
+                            p8_errs.append(f"S. No. {r['S. No.']} ({r['Student Name']}): Viva {v} > {p8_max_v}")
+                        p8_rows.append({"sno": int(r["S. No."]), "roll": r["Roll No."], "name": r["Student Name"],
+                                        "father": r["Father Name"], "p": p, "v": v, "t": _p8_total(p, v)})
+                    for _e in p8_errs:
+                        st.warning("⚠️ " + _e)
+
+                    _ent = sum(1 for x in p8_rows if x["t"] not in ("", "AB"))
+                    _abs = sum(1 for x in p8_rows if x["t"] == "AB")
+                    st.caption(f"✅ Marks भरे: {_ent} | 🚫 Absent: {_abs} | ⏳ बाकी: {len(p8_rows) - _ent - _abs}")
+
+                    if p8_can_edit:
+                        if st.button("💾 Save Marks", type="primary", key=f"p8_save_{_sh}", disabled=bool(p8_errs)):
+                            try:
+                                _recs = []
+                                for k, x, (_, src) in zip(p8_keys, p8_rows, p8_f.iterrows()):
+                                    _recs.append(dict(key=k, app=str(src[_p8_app_col]).strip(), name=x["name"], father=x["father"],
+                                                      roll=x["roll"], subject=p8_subject, sem=p8_sem, session=p8_session,
+                                                      project=x["p"], viva=x["v"], total=x["t"], date=p8_date))
+                                p8_save(_recs, p8_scope_key)
+                                st.session_state["p8_flash"] = f"🎉 {_ent} छात्रों के marks और {_abs} Absent सेव हो गए।"
+                                st.rerun()
+                            except Exception as _p8e:
+                                st.error(f"Marks सेव करने में समस्या: {_p8e}")
+                    else:
+                        st.info("🔒 आपके पास सिर्फ़ देखने (view) की अनुमति है।")
+                    st.markdown('</div>', unsafe_allow_html=True)
+
+                    # 🖨️ Print / PDF list (photo jaisa)
+                    st.subheader("🖨️ Print / PDF List")
+                    _html = p8_build_html(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, font_px=p8_font)
+                    components.html(_p7_pdf_inject(_html), height=900, scrolling=True)
+
+                    _xl = pd.DataFrame([{"S. No.": x["sno"], "Roll No.": x["roll"], "Name": x["name"], "Father Name": x["father"],
+                                         f"Project File ({p8_max_p})": x["p"], f"Viva-Voce ({p8_max_v})": x["v"],
+                                         f"Total ({p8_max_p + p8_max_v})": ("Absent" if x["t"] == "AB" else x["t"])} for x in p8_rows])
+                    st.download_button("📥 Excel (.xlsx) Download", data=dataframe_to_excel_bytes(_xl, "Project Viva"),
+                                       file_name=f"project_viva_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                       key=f"p8_dl_{_sh}", use_container_width=True)
+                st.markdown("", unsafe_allow_html=True)
+
         # ----------------------------------------------------------------------
         # P15: PANEL ADMIN (15 PANELS SUPREME ENGINE & NOTICE BOARD MANAGER)
         # ----------------------------------------------------------------------
