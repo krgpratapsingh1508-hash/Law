@@ -4425,6 +4425,34 @@ def render_p1_master_list():
                              f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>")
             st.markdown(f"<div class='p1f-grid'>{''.join(cells)}</div>", unsafe_allow_html=True)
 
+            # ---- 🖨️ Print / PDF: yahi form A4 page me (browser ke Print dialog me "Save as PDF" chunkar PDF bhi ban jata hai) ----
+            with st.expander("🖨️ Print / PDF", expanded=False):
+                _pf = [(shown_names[c], str(rec[c]).strip()) for c in cols if (str(rec[c]).strip() or show_empty)]
+                _rows = ""
+                for _i in range(0, len(_pf), 2):
+                    _pair = _pf[_i:_i + 2]
+                    _rows += "<tr>" + "".join(f"<th>{esc(l)}</th><td>{esc(v) or '&nbsp;'}</td>" for l, v in _pair)
+                    if len(_pair) == 1:
+                        _rows += "<th></th><td></td>"
+                    _rows += "</tr>"
+                _ph = (
+                    "<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
+                    "@page{size:A4 portrait;margin:12mm}body{font-family:'Segoe UI','Noto Sans Devanagari','Nirmala UI',Arial,sans-serif;color:#111;margin:0;padding:8px}"
+                    ".bar{text-align:right;margin-bottom:8px}.bar button{padding:8px 18px;border:0;border-radius:8px;background:#4F111C;color:#F4E7C8;font-size:14px;font-weight:600;cursor:pointer}"
+                    ".h1{text-align:center;font-size:17px;font-weight:700;margin:0}.h2{text-align:center;font-size:14px;font-weight:600;margin:3px 0 10px 0;text-decoration:underline}"
+                    "table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border:1px solid #444;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}"
+                    "th{background:#f1e6e8;width:17%;font-weight:600}td{width:33%}"
+                    ".sig{display:flex;justify-content:space-between;margin-top:46px;font-size:12.5px}"
+                    "@media print{.bar{display:none}}</style></head><body>"
+                    "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / Save as PDF</button></div>"
+                    "<div class='h1'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+                    f"<div class='h2'>STUDENT DETAILS FORM — {esc(str(rec[_nm]))}</div>"
+                    f"<table>{_rows}</table>"
+                    "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
+                    "</body></html>")
+                st.caption("Neeche ka button dabayein → Print dialog me **Destination: Save as PDF** chunein to PDF ban jayegi, ya seedha printer chunein.")
+                components.html(_ph, height=max(520, 150 + 36 * ((len(_pf) + 1) // 2)), scrolling=True)
+
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
         render_inline_filter_table(out, height=560)
