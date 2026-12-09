@@ -1947,12 +1947,51 @@ def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_si
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     bio = BytesIO(); wb.save(bio); return bio.getvalue()
 
-def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=20,
+def _p8_paginate(rows, font_px, per_page=None):
+    """A4 page ki bachi hui jagah ke hisaab se rows baantta hai (koi fixed 20 nahi).
+    Jitni rows page me aa sakti hain utni aati hain; lambe naam (2 line) ho to kam, chhote ho to zyada.
+    Aakhri page par Internal/External signature ki jagah bhi bachai jaati hai."""
+    f = float(font_px)
+    line_h = f * 1.16                       # ek line ki ooonchai (px)
+    pad = 5 * 2 + 1                         # td padding upar-neeche + border
+    page_h = 277 * 96 / 25.4 - 28           # A4 (10mm margin) px me, minus .page padding
+    head_h = 3 * 1.15 * f * 1.16 + 12 + 4.2 * line_h + 14   # 3 heading lines + table header (max 4 lines) + margin
+    foot_h = 8 + line_h * 0.85 + 6          # "Page x of y"
+    sig_h = 46 + 6 + line_h + 4 + 10        # signature block
+    body_h = (page_h - head_h - foot_h) * (0.93 if f <= 18 else 0.85)   # safety (browser/PDF farak ke liye)
+    text_w = 640.0                          # A4 print me table ki chaudai (px)
+    _aw = {**{c: 556 for c in "0123456789abdeghnopqu"}, **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+           (667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611))),
+           **{c: 500 for c in "cksvxyz"}, **{c: 278 for c in " .,:!/ft"}, **{c: 222 for c in "ijl"}, "m": 833, "w": 722, "r": 333,
+           "'": 191, "-": 333, "(": 333, ")": 333}
+    def _w(txt):                            # Arial ke hisaab se text ki chaudai (px); Hindi/anya akshar ~0.65em
+        return sum(_aw.get(c, 650) for c in str(txt)) / 1000.0 * f
+    def lines(txt, pct):
+        avail = max(20.0, text_w * pct / 100.0 - 12)
+        return max(1, -(-int(_w(txt) * 1.08) // int(avail)))   # 8% word-wrap ka margin
+    def row_h(r):
+        n = max(lines(r.get("name", ""), 22), lines(r.get("father", ""), 25), lines(r.get("roll", ""), 13))
+        return n * line_h + pad
+    pages, cur, used = [], [], 0.0
+    for r in rows:
+        h = row_h(r)
+        if cur and (used + h > body_h or (per_page and len(cur) >= per_page)):
+            pages.append(cur); cur, used = [], 0.0
+        cur.append(r); used += h
+    if cur:
+        # aakhri page par signature na sama paye to kuch rows agle page par bhej do
+        if len(cur) > 1 and used + sig_h > body_h:
+            pages.append(cur[:-1]); cur = cur[-1:]   # last row signature ke saath agle page par
+        pages.append(cur)
+    return pages or [[]]
+
+def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=None,
                   left_sig="Internal Examiner", right_sig="External Examiner"):
     """Photo jaisa A4 list: Institute / Project & Viva-Voce (date) / Class line, fir
-    S. No. | Roll No. | Name | Father Name | Project File | Viva-Voce | Total Marks. Har page par 20 rows."""
+    S. No. | Roll No. | Name | Father Name | Project File | Viva-Voce | Total Marks.
+    Har page par jitni rows A4 me aa sakein utni (fixed 20 nahi); per_page dene par wo upper limit ban jaati hai."""
     esc = _html_escape_lib.escape
-    chunks = [rows[i:i + per_page] for i in range(0, len(rows), per_page)] or [[]]
+    chunks = _p8_paginate(rows, font_px, per_page)
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = []
@@ -1980,7 +2019,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
         f".page{{box-sizing:border-box;width:100%;max-width:820px;margin:0 auto 14px;padding:14px 18px;page-break-after:always;font-size:{font_px}px;color:#000;}}"
         ".h1{font-weight:700;text-align:center;font-size:1.15em;}.h2{font-weight:700;text-align:center;font-size:1.05em;margin-top:2px;}"
         "table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed;}"
-        "th,td{border:1px solid #000;padding:5px 6px;word-wrap:break-word;vertical-align:middle;}th{font-size:.92em;}"
+        "th,td{border:1px solid #000;padding:5px 6px;word-wrap:break-word;vertical-align:middle;}th{font-size:.92em;}tr{page-break-inside:avoid;}"
         "td.c,th{text-align:center;}td.b{font-weight:700;}td.ab{text-align:center;color:#c00;font-weight:600;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
