@@ -7614,9 +7614,11 @@ body.blankmode #marksSet { display:none; }
                 p8_f = p8_db
                 if p8_subject != "— सभी —":
                     p8_f = p8_f[p8_f["Subject"].astype(str).str.strip() == p8_subject]
+                p8_year_no = None   # Semester/Year chunne par padhai ka saal (1st Year => naam roll ki jagah rule ke liye)
                 if p8_sem != "— सभी —":
                     _p8_m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*sem", p8_sem)
                     _p8_yn = ((int(_p8_m.group(1)) + 1) // 2) if _p8_m else int(re.match(r"\d+", p8_sem).group(0))
+                    p8_year_no = _p8_yn
                     if p8_session != "— सभी —":
                         # Session + Semester dono chune -> Admission Year se pakka match (Current Year badalne se farq nahi padta)
                         _p8_adm = int(p8_session[:4]) - (_p8_yn - 1)
@@ -7628,9 +7630,15 @@ body.blankmode #marksSet { display:none; }
                         st.caption("ℹ️ Session nahi chuna, isliye abhi ke Current Year se filter hua. Purani sheet ke liye Session bhi chunein.")
                 elif p8_session != "— सभी —":
                     p8_f = p8_f[pd.to_numeric(p8_f["Admission Year"], errors="coerce") <= int(p8_session[:4])]
+                # 🔢 Order bilkul CCE foil (P7) jaisa: Roll No. numeric badhte kram me; 1st Year me roll khali ho to naam (CAPITAL) roll ki jagah
                 p8_f = p8_f.copy()
-                p8_f["_rk"] = p8_f["Roll No."].astype(str).map(_cce_nat_key)
-                p8_f = p8_f.sort_values("_rk", kind="stable").drop(columns=["_rk"])
+                p8_f["Roll No."] = p8_f["Roll No."].fillna("").astype(str).str.strip().replace({"nan": "", "None": ""})
+                if p8_year_no == 1:
+                    _p8_blank = p8_f["Roll No."] == ""
+                    p8_f.loc[_p8_blank, "Roll No."] = p8_f.loc[_p8_blank, "Student Name"].astype(str).str.strip().str.upper()
+                p8_f["_sk"] = pd.to_numeric(p8_f["Roll No."], errors="coerce")
+                p8_f["_nm"] = p8_f["Student Name"].astype(str).str.strip().str.upper()
+                p8_f = p8_f.sort_values(by=["_sk", "Roll No.", "_nm"], ascending=[True, True, True]).drop(columns=["_sk", "_nm"]).reset_index(drop=True)
 
                 p8_scope_key = p8_scope(p8_subject if p8_subject != "— सभी —" else "ALL",
                                         p8_sem if p8_sem != "— सभी —" else "ALL",
