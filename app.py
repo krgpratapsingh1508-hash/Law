@@ -1913,7 +1913,7 @@ def p8_save(records, scope):
     out.fillna("").astype(str).to_csv(tmp, index=False)
     os.replace(tmp, P8_MARKS_FILE)   # beech me band hone par bhi puri file kharab nahi hogi
 
-def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_sig="Internal Examiner", right_sig="External Examiner"):
+def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """Print list jaisi hi Excel: heading, 7 columns, Absent merged, aur sabse neeche Internal / External Examiner signature."""
     from io import BytesIO
     from openpyxl import Workbook
@@ -1925,6 +1925,10 @@ def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_si
         ws.merge_cells(start_row=r_i, start_column=1, end_row=r_i, end_column=7)
         ws.cell(r_i, 1, txt).font = Font(bold=True, size=13 if r_i == 1 else 12)
         ws.cell(r_i, 1).alignment = ctr
+    if str(paper_line or "").strip():   # 4th line: Class line ke neeche Paper name (row 4)
+        ws.merge_cells(start_row=4, start_column=1, end_row=4, end_column=7)
+        ws.cell(4, 1, str(paper_line).strip()).font = Font(bold=True, size=12)
+        ws.cell(4, 1).alignment = ctr
     heads = ["S. No.", "Roll No.", "Name", "Father Name", f"Project File\n({max_p} Marks)", f"Viva-Voce\n({max_v} Marks)", f"Total Marks\n(Out of {max_p + max_v} Marks)"]
     hr = 5
     for ci, h in enumerate(heads, 1):
@@ -1957,7 +1961,7 @@ def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_si
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     bio = BytesIO(); wb.save(bio); return bio.getvalue()
 
-def _p8_paginate(rows, font_px, per_page=None):
+def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
     """A4 page ki bachi hui jagah ke hisaab se rows baantta hai (koi fixed 20 nahi).
     Jitni rows page me aa sakti hain utni aati hain; lambe naam (2 line) ho to kam, chhote ho to zyada.
     Aakhri page par Internal/External signature ki jagah bhi bachai jaati hai."""
@@ -1966,6 +1970,7 @@ def _p8_paginate(rows, font_px, per_page=None):
     pad = 5 * 2 + 1                         # td padding upar-neeche + border
     page_h = 277 * 96 / 25.4 - 28           # A4 (10mm margin) px me, minus .page padding
     head_h = 3 * 1.15 * f * 1.16 + 12 + 4.2 * line_h + 14   # 3 heading lines + table header (max 4 lines) + margin
+    head_h += extra_head_lines * (1.05 * f * 1.16 + 2)   # Paper name wali extra heading line
     foot_h = 8 + line_h * 0.85 + 6          # "Page x of y"
     sig_h = 46 + 6 + line_h + 4 + 10        # signature block
     body_h = (page_h - head_h - foot_h) * (0.93 if f <= 18 else 0.85)   # safety (browser/PDF farak ke liye)
@@ -1996,12 +2001,12 @@ def _p8_paginate(rows, font_px, per_page=None):
     return pages or [[]]
 
 def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=None,
-                  left_sig="Internal Examiner", right_sig="External Examiner"):
+                  left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """Photo jaisa A4 list: Institute / Project & Viva-Voce (date) / Class line, fir
     S. No. | Roll No. | Name | Father Name | Project File | Viva-Voce | Total Marks.
     Har page par jitni rows A4 me aa sakein utni (fixed 20 nahi); per_page dene par wo upper limit ban jaati hai."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page)
+    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = []
@@ -2017,7 +2022,8 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
             f'<div class="h1">{esc(inst_line)}</div>'
             f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
             f'<div class="h2">{esc(class_line)}</div>'
-            '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
+            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            + '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
             '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
             f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
             f'<th style="width:11%">Total Marks<br>(Out of {max_p + max_v} Marks)</th></tr></thead>'
@@ -2068,11 +2074,11 @@ def p8_foil_css(font_px=14):
 
 
 def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, blank=False, per_page=None,
-                  left_sig="Internal Examiner", right_sig="External Examiner"):
+                  left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """Foil ke pages (sirf <div class="page">...). blank=False: Project/Viva ke khane editable (td.ed) + Total;
     blank=True: wahi list par marks ke khane khali (haath se bharne ke liye)."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page)
+    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = []
@@ -2092,7 +2098,8 @@ def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
             f'<div class="h1">{esc(inst_line)}</div>'
             f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
             f'<div class="h2">{esc(class_line)}</div>'
-            '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
+            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            + '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
             '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
             f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
             f'<th style="width:11%">Total Marks<br>(Out of {max_p + max_v} Marks)</th></tr></thead>'
@@ -8066,6 +8073,8 @@ body.blankmode #marksSet { display:none; }
                         p8_sem if p8_sem != "— सभी —" else "",
                         (f"(SESSION: {p8_session})" if p8_session != "— सभी —" else "")] if x)
                     p8_class = st.text_input("🎓 Class line (jaise LL.M. II Semester (SESSION: 2025-26)):", value=_auto_cls, key=f"p8_class_{_sh}")
+                    # 📘 Paper name: LL.M. wali Class line ke NEECHE ek nayi heading line me chhapta hai (khali chhodo to line nahi aayegi)
+                    p8_paper = st.text_input("📘 Paper name (Class line ke neeche chhapega — jaise Paper: Dissertation / Project Work):", value="", key=f"p8_paper_{_sh}")
                     # 🎯 Course dekh kar Max Marks apne-aap: BALLB => 10 + 10 | LLM => 30 + 20 (chahe to yahin badal sakte hain)
                     _p8_subs = [p8_subject] if p8_subject != "— सभी —" else sorted({str(x).strip() for x in p8_f["Subject"].fillna("") if str(x).strip()})
                     _p8_types = {p8_default_max(_x)[0] for _x in _p8_subs} or {"DEFAULT"}
@@ -8110,8 +8119,8 @@ body.blankmode #marksSet { display:none; }
                     # 🖨️ Foil: ✏️ Data Entry Mode | 📄 Blank List | 💾 Save to Database | 📤 Upload Image | 🖨️ Print | 📄 PDF
                     st.subheader("🖨️ Marks List — Data Entry / Print / PDF")
                     _p8_css = p8_foil_css(p8_font)
-                    _p8_pages = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font)
-                    _p8_blank = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, blank=True)
+                    _p8_pages = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, paper_line=p8_paper)
+                    _p8_blank = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, blank=True, paper_line=p8_paper)
                     _p8_data_sig = _p8_hl.md5(("|".join(p8_keys) + "##" + p8_scope_key.upper() + f"##{p8_max_p}/{p8_max_v}").encode("utf-8")).hexdigest()[:12]
                     _p8_dom_sig = _p8_hl.md5((_p8_css + _p8_pages + _p8_blank).encode("utf-8")).hexdigest()[:12]
                     _p8_comp = _p8_get_foil_component()
@@ -8209,7 +8218,7 @@ body.blankmode #marksSet { display:none; }
                                             st.session_state["p8_status"] = "❌ Save नहीं हुआ"
                                             st.error(f"Marks सेव करने में समस्या: {_p8e}")
 
-                    st.download_button("📥 Excel (.xlsx) Download — list + Internal/External Examiner", data=p8_excel_bytes(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v),
+                    st.download_button("📥 Excel (.xlsx) Download — list + Internal/External Examiner", data=p8_excel_bytes(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, paper_line=p8_paper),
                                        file_name=f"project_viva_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
                                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                        key=f"p8_dl_{_sh}", use_container_width=True)
