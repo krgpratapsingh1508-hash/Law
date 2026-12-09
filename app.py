@@ -4495,7 +4495,9 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
         ".bar{display:flex;gap:12px;justify-content:center;margin-bottom:8px}"
         ".bar button{padding:11px 30px;border:0;border-radius:30px;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
         "#bpdf{background:#5A1422}#bprn{background:#8A6414}.bar button:disabled{opacity:.5;cursor:wait}"
+        ".col0{text-align:center;font-size:24px;font-weight:900;color:#5A1422;letter-spacing:1px}"
         ".col{text-align:center;font-size:19px;font-weight:800;color:#5A1422}"
+        ".col2{text-align:center;font-size:15px;font-weight:700;color:#8A6414;margin-bottom:2px}"
         ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
         ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
         "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
@@ -4520,7 +4522,9 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{css}</style></head><body>"
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
+            "<div class='col0'>INSTITUTE OF LAW</div>"
             "<div class='col'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+            "<div class='col2'>STUDENT DETAILS FORM</div>"
             f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo)}"
             "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
             f"</div><img id='pi' alt=''>{js}</body></html>")
@@ -4640,7 +4644,13 @@ def render_p1_master_list():
                 student_photo_set_ref(_pp, "")
                 st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
                 st.rerun()
-            _ph = p1f_print_html(rec, cols, shown_names, show_empty, p1f_photo_uri(student_photo_file(rec) or _pp))
+            _pf = student_photo_file(rec) or _pp
+            _puri = p1f_photo_uri(_pf)
+            if _puri:
+                st.caption("✅ Is student ki photo Master Database me hai: " + os.path.basename(_pf))
+            else:
+                st.caption("📷 Is student ki photo abhi nahi lagi (ya folder se hat gayi) — upar se photo lagayein; tab tak form me naam ke initials dikhte hain.")
+            _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri)
             components.html(_ph, height=1180, scrolling=True)
 
     out = view[cols].rename(columns=shown_names)
