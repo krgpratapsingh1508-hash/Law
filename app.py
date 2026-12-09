@@ -1369,14 +1369,15 @@ DEFAULT_NOTICE = (
 
 DEFAULT_CREDENTIALS = {
     "admin": {"password": "admin15master", "role": "full_admin", "label": "👑 Super Admin (All 5 Panels Control)"},
-    "p1_lists": {"password": "lst1123", "role": "p1_role", "label": "📋 P1: List Manager"},
-    "p2_admission": {"password": "adm2123", "role": "p2_role", "label": "🎓 P2: Admission Control Manager"},
+    "p1_master": {"password": "mst1123", "role": "p1_role", "label": "🗄️ P1: Master List & Search"},
+    "p2_lists": {"password": "lst1123", "role": "p2_role", "label": "📋 P2: List Manager"},
+    "p3_admission": {"password": "adm2123", "role": "p3_role", "label": "🎓 P3: Admission Control Manager"},
     "p7_cce": {"password": "cce7123", "role": "p7_role", "label": "🖨️ P7: CCE panel & Foil Sheet Generator"},
     "p8_project": {"password": "prj8123", "role": "p8_role", "label": "🎓 P8: Project & Viva-Voce panel"},
 }
 
 DEFAULT_PANELS = {
-    "P1": "List Manager", "P2": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -1519,6 +1520,26 @@ def load_credentials():
             with open(CRED_FILE, "r") as f: _cr = json.load(f)
             # 🎓 P8 ka login purani saved file me na ho to memory me jod do (file nahi badalti)
             if isinstance(_cr, dict) and "p8_project" not in _cr: _cr["p8_project"] = DEFAULT_CREDENTIALS["p8_project"]
+            # 🔁 Panel renumbering (P1->P2 List Manager, P2->P3 Admission, naya P1 = Master List):
+            #    purani saved file ke login (password wahi rahenge) naye panel numbers par shift kar do.
+            if isinstance(_cr, dict) and "p3_admission" not in _cr:
+                _old_adm = _cr.pop("p2_admission", None)
+                _old_lst = _cr.pop("p1_lists", None)
+                _new_cr = {}
+                for _k, _v in _cr.items():
+                    _new_cr[_k] = _v
+                    if _k == "admin":
+                        _new_cr["p1_master"] = _cr.get("p1_master", DEFAULT_CREDENTIALS["p1_master"])
+                        _new_cr["p2_lists"] = dict(_old_lst or DEFAULT_CREDENTIALS["p2_lists"], role="p2_role", label=DEFAULT_CREDENTIALS["p2_lists"]["label"])
+                        _new_cr["p3_admission"] = dict(_old_adm or DEFAULT_CREDENTIALS["p3_admission"], role="p3_role", label=DEFAULT_CREDENTIALS["p3_admission"]["label"])
+                for _k in ("p1_master", "p2_lists", "p3_admission"):
+                    if _k not in _new_cr:
+                        _new_cr[_k] = DEFAULT_CREDENTIALS[_k]
+                _cr = _new_cr
+                try:
+                    with open(CRED_FILE, "w") as _f: json.dump(_cr, _f)
+                except Exception:
+                    pass
             return _cr
         except: return DEFAULT_CREDENTIALS.copy()
     else:
@@ -1532,7 +1553,21 @@ def load_panel_names():
 def _load_panel_names_cached():
     if os.path.exists(PANEL_NAME_FILE):
         try:
-            with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: return json.load(f)
+            with open(PANEL_NAME_FILE, "r", encoding="utf-8") as f: _pn = json.load(f)
+            # 🔁 Panel renumbering: purani file me P3 nahi hota -> purana P1 naam ab P2 ka, purana P2 naam ab P3 ka
+            if isinstance(_pn, dict) and "P3" not in _pn:
+                _pn_new = dict(_pn)
+                _pn_new["P1"] = DEFAULT_PANELS["P1"]
+                _pn_new["P2"] = _pn.get("P1", DEFAULT_PANELS["P2"])
+                _pn_new["P3"] = _pn.get("P2", DEFAULT_PANELS["P3"])
+                _pn = _pn_new
+                try:
+                    with open(PANEL_NAME_FILE, "w", encoding="utf-8") as f: json.dump(_pn, f, ensure_ascii=False, indent=4)
+                except Exception:
+                    pass
+            for _pk, _pv in DEFAULT_PANELS.items():
+                if isinstance(_pn, dict) and _pk not in _pn: _pn[_pk] = _pv
+            return _pn
         except: return DEFAULT_PANELS.copy()
     return DEFAULT_PANELS.copy()
 
@@ -1646,6 +1681,14 @@ def _load_live_data_cached():
         for col in DEFAULT_COLUMNS:
             if col not in df.columns: df[col] = ""
         df = df.fillna("").reset_index(drop=True)
+        # 🔁 Panel renumbering: Admission panel ab P3 hai -> purane rows ka "Target Panel Visibility" P2 se P3 kar do (ek baar file me bhi save)
+        _tpv = df["Target Panel Visibility"].astype(str).str.strip()
+        if (_tpv == "P2").any():
+            df.loc[_tpv == "P2", "Target Panel Visibility"] = "P3"
+            try:
+                df[[c for c in DEFAULT_COLUMNS if c in df.columns]].fillna("").astype(str).to_csv(DB_FILE, index=False)
+            except Exception:
+                pass
         df = apply_name_proper_case(df)
         
         # 🔄 P11 डायनेमिक लोड-टाइम सिंक इंजन (Twin Sync)
@@ -3755,7 +3798,7 @@ def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
                         row[c] = _upd_n(r[c])
                 row[key_col] = k
                 if not row.get("Target Panel Visibility"):
-                    row["Target Panel Visibility"] = "P2"
+                    row["Target Panel Visibility"] = "P3"
                 new_rows.append(row)
     result = pd.concat([cur, pd.DataFrame(new_rows, columns=DEFAULT_COLUMNS)], ignore_index=True) if new_rows else cur
     ch = pd.DataFrame(changes, columns=["Application No.", "Student", "Column", "Purani value", "Nayi value"])
@@ -4258,6 +4301,91 @@ def _p1_render_data_update_tab():
         (_p1_render_cce_view if m == opts[0] else _p1_render_cce_edit if m == opts[1] else _p1_render_cce_file_update)()
 
 
+# ---------- 🗄️ P1: MASTER LIST & SEARCH ----------
+def _p1m_clear_search():
+    for _k in ("p1m_q", "p1m_in_col", "p1m_year", "p1m_subject", "p1m_status", "p1m_curyear"):
+        st.session_state.pop(_k, None)
+
+def render_p1_master_list():
+    """P1 — poori Master Database ki list (sirf dekhne ke liye) + search.
+    1) Upar ka search box: naam / application no. / roll no. / mobile — kuch bhi likho (kai shabd likhne par sabhi shabd milne chahiye).
+    2) Year / Subject / Status / Current Year ke filter.
+    3) Table ke andar har column ke header ke neeche apna search box + header click se sort (P15 jaisa).
+    Dropout / Passout students bhi yahin dikhte hain (laal / hare rang me)."""
+    st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='upd-banner'><div class='h'>🗄️ {_html_escape_lib.escape(get_panel_title('P1'))}</div>"
+        "<div class='d'>Poori Master Database list yahan dikhti hai. Upar ke search box se kuch bhi khojein, "
+        "ya table ke andar <b>header ke neeche</b> har column ka alag search box use karein. "
+        "Header par click karke sort karein.</div></div>", unsafe_allow_html=True)
+
+    full = live_db.copy().reset_index(drop=True)
+    if full.empty:
+        st.info("Master Database abhi khali hai.")
+        return
+
+    hidden = set(P15_HIDDEN_GRID_COLUMNS) | {"Target Panel Visibility"}
+    cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in hidden]
+    for c in cols:
+        full[c] = full[c].fillna("").astype(str).str.strip().replace({"nan": ""})
+    shown_names = {c: get_display_name(c) for c in cols}
+    if len(set(shown_names.values())) != len(cols):
+        shown_names = {c: c for c in cols}
+
+    # ---- Search + filters ----
+    q_col, in_col, clr_col = st.columns([4, 2, 1])
+    q = q_col.text_input("🔎 Search", key="p1m_q", placeholder="Naam, Application No., Roll No., Mobile, Enrollment No. ... kuch bhi likhein")
+    in_choice = in_col.selectbox("Kahan khojein", ["Sabhi columns"] + [shown_names[c] for c in cols], key="p1m_in_col")
+    clr_col.write("")
+    clr_col.write("")
+    clr_col.button("🧹 Clear", key="p1m_clear_btn", use_container_width=True, on_click=_p1m_clear_search)
+
+    def _opts(col):
+        if col not in full.columns:
+            return []
+        return sorted({v for v in full[col].astype(str).str.strip() if v and v.lower() != "nan"}, key=_p1_nat_key)
+
+    f1, f2, f3, f4 = st.columns(4)
+    sel_year = f1.selectbox("Admission Year", ["All"] + _opts("Admission Year"), key="p1m_year")
+    sel_sub = f2.selectbox("Subject", ["All"] + _opts("Subject"), key="p1m_subject")
+    sel_status = f3.selectbox("Status", ["All"] + _opts("Status"), key="p1m_status")
+    sel_cur = f4.selectbox("Current Year", ["All"] + _opts("Current Year"), key="p1m_curyear")
+
+    view = full
+    for col_name, val in (("Admission Year", sel_year), ("Subject", sel_sub), ("Status", sel_status), ("Current Year", sel_cur)):
+        if val != "All" and col_name in view.columns:
+            view = view[view[col_name].astype(str).str.strip() == val]
+
+    words = [w for w in str(q or "").casefold().split() if w]
+    if words and not view.empty:
+        if in_choice == "Sabhi columns":
+            hay = view[cols[0]]
+            for c in cols[1:]:
+                hay = hay + " " + view[c]
+        else:
+            src_col = next((c for c in cols if shown_names[c] == in_choice), cols[0])
+            hay = view[src_col]
+        hay = hay.str.casefold()
+        mask = pd.Series(True, index=view.index)
+        for w in words:
+            mask &= hay.str.contains(w, regex=False, na=False)
+        view = view[mask]
+
+    _stat = full["Status"].astype(str).str.upper().str.replace(r"[^A-Z]", "", regex=True) if "Status" in full.columns else pd.Series("", index=full.index)
+    n_inactive = int(_stat.isin(["DROPOUT", "PASSOUT"]).sum())
+    st.markdown(_upd_tiles([
+        ("Total students", len(full), _UPD_GOLD, "Master DB me"),
+        ("Search / filter ke baad", len(view), _UPD_BLUE, "match hue"),
+        ("Dropout + Passout", n_inactive, _UPD_ROSE, "list me laal / hare"),
+    ]), unsafe_allow_html=True)
+
+    if view.empty:
+        st.info("Is search / filter se koi student nahi mila.")
+        return
+    out = view[cols].rename(columns=shown_names)
+    render_inline_filter_table(out, height=560)
+
+
 # ---------- MAIN PANEL ----------
 def render_p1_list_manager():
     ss = st.session_state
@@ -4270,8 +4398,8 @@ def render_p1_list_manager():
     st.markdown(_P1_CSS, unsafe_allow_html=True)
     st.markdown(
         f"""<div class="p1-hero"><div>
-        <div class="p1-eyebrow">PANEL 1 · MASTER LISTS</div>
-        <div class="p1-title">{_html_escape_lib.escape(get_panel_title('P1'))}</div>
+        <div class="p1-eyebrow">PANEL 2 · LIST MANAGER</div>
+        <div class="p1-title">{_html_escape_lib.escape(get_panel_title('P2'))}</div>
         <div class="p1-sub">Saari dropdown lists ek jagah — dekhein, badlein, sort karein, backup lein. Har change turant save hota hai.</div>
         </div><div class="p1-pill">💾 Last saved: {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'is session me abhi koi change nahi')))}</div></div>""",
         unsafe_allow_html=True,
@@ -4859,6 +4987,7 @@ else:
         allowed_panels = list(DEFAULT_PANELS.keys()) 
     elif role == "p1_role": allowed_panels = ["P1"]
     elif role == "p2_role": allowed_panels = ["P2"]
+    elif role == "p3_role": allowed_panels = ["P3"]
     elif role == "p7_role": allowed_panels = ["P7"]
     elif role == "p8_role": allowed_panels = ["P8"]
 
@@ -4882,7 +5011,7 @@ else:
             unsafe_allow_html=True
         )
         # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — ab ek hi navigation list me, P2 ke THEEK niche
-        _P2_SUBS = ["↳ S2.1 : Document Submit Status", "↳ S2.2 : Admission & Payment Tracker"]
+        _P3_SUBS = ["↳ S3.1 : Document Submit Status", "↳ S3.2 : Admission & Payment Tracker"]
         # 🗂️ P7 ke 8 sub-panels (S7.1 se S7.8) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
             "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
@@ -4897,13 +5026,13 @@ else:
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
         _cur_nav = st.session_state.get("main_nav_choice") or (active_tabs_names[0] if active_tabs_names else "")
-        _cur_pid = "P2" if _cur_nav in _P2_SUBS else ("P7" if _cur_nav in _P7_SUBS else str(_cur_nav).split(" : ")[0])
+        _cur_pid = "P3" if _cur_nav in _P3_SUBS else ("P7" if _cur_nav in _P7_SUBS else str(_cur_nav).split(" : ")[0])
         _nav_options = []
         for _t in active_tabs_names:
             _nav_options.append(_t)
             _tid = _t.split(" : ")[0]
-            if _tid == "P2" and _cur_pid == "P2":
-                _nav_options.extend(_P2_SUBS)
+            if _tid == "P3" and _cur_pid == "P3":
+                _nav_options.extend(_P3_SUBS)
             elif _tid == "P7" and _cur_pid == "P7":
                 _nav_options.extend(_P7_SUBS)
 
@@ -4915,9 +5044,9 @@ else:
         )
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
 
-        if selected_tab_ui in _P2_SUBS:
-            # S2.1 / S2.2 chuna -> panel P2 hi hai, sub-panel yaad rakho
-            current_panel_id = "P2"
+        if selected_tab_ui in _P3_SUBS:
+            # S3.1 / S3.2 chuna -> panel P3 hi hai, sub-panel yaad rakho
+            current_panel_id = "P3"
             st.session_state["p2_sub_panel_choice"] = selected_tab_ui
         elif selected_tab_ui in _P7_SUBS:
             # S7.1..S7.7 chuna -> panel P7 hi hai, sub-panel (Foil Format) yaad rakho
@@ -4932,13 +5061,16 @@ else:
         # P2: PANEL ADMISSION MODULE (Displays Only Content Explicitly Approved for P2)
         # ----------------------------------------------------------------------
         if current_panel_id == "P1":
-            render_p1_list_manager()
+            render_p1_master_list()
 
         elif current_panel_id == "P2":
-            st.header(f"🎓 {get_panel_title('P2')} (Admission Control & Payment Tracker)")
+            render_p1_list_manager()
+
+        elif current_panel_id == "P3":
+            st.header(f"🎓 {get_panel_title('P3')} (Admission Control & Payment Tracker)")
             
             # 🔍 Isolated Firewall Query Filter Rule
-            p2_authorized_db = exclude_inactive_students(live_db[live_db["Target Panel Visibility"] == "P2"]).copy()
+            p2_authorized_db = exclude_inactive_students(live_db[live_db["Target Panel Visibility"] == "P3"]).copy()
 
             # 🆕 2.1 "Save" ke baad (rerun ke baad) result message dikhao
             _p21_move_msg = st.session_state.pop("p21_move_msg", None)
@@ -4953,14 +5085,14 @@ else:
                 # ==============================================================
                 # ⚡ st.tabs me dono tab ka code har baar chalta hai (2.2 ka bhi, jo bhaari hai) — isliye radio: sirf chuna hua sub-panel chalta hai
                 # 🧭 Sub-panel ab sidebar me (P2 ke niche) chuna jaata hai
-                _p2_sub = st.session_state.get("p2_sub_panel_choice", _P2_SUBS[0])
-                if _p2_sub not in _P2_SUBS:
-                    _p2_sub = _P2_SUBS[0]
+                _p2_sub = st.session_state.get("p2_sub_panel_choice", _P3_SUBS[0])
+                if _p2_sub not in _P3_SUBS:
+                    _p2_sub = _P3_SUBS[0]
 
                 # ==============================================================
                 # 📄 2.1 — P2 ki list + "Document Submit Status" column + har row ke left me Submit / Not Submit Document button
                 # ==============================================================
-                if _p2_sub == _P2_SUBS[0]:
+                if _p2_sub == _P3_SUBS[0]:
                     st.subheader("📄 2.1 Document Submit Status")
                     st.caption("हर छात्र के बाईं ओर ✅ Submit / ❌ Not Submit Document बटन दबाएँ — स्थिति सीधे मुख्य डेटाबेस में सेव हो जाएगी।")
 
@@ -5162,7 +5294,7 @@ else:
                 # ==============================================================
                 # 🎓 2.2 — P2 me jo kuch pehle se tha, wo sab bilkul waisa hi (sirf ek level andar)
                 # ==============================================================
-                if _p2_sub == _P2_SUBS[1]:
+                if _p2_sub == _P3_SUBS[1]:
                     # 🟢 Fix: "Student Abc Id" ko galti se "Student Abc ld" (typo) mein rename kar diya jaata tha,
                     # jisse yeh column aage 'Student Abc Id' naam se dhoondhne par nahi milta tha aur khaali dikhta tha.
                     column_mapping_fixes = {
@@ -8488,7 +8620,7 @@ body.blankmode #marksSet { display:none; }
                     st.rerun()
 
             if st.session_state.get("p15_show_dropdown_customizer", True):
-                st.markdown("पैनल 1 (Data Onboarding) में दिखने वाली तीनों स्क्रॉल सूचियों के विकल्पों को यहाँ से लाइव कस्टमाइज़ करें:")
+                st.markdown("पैनल 2 (List Manager) में दिखने वाली तीनों स्क्रॉल सूचियों के विकल्पों को यहाँ से लाइव कस्टमाइज़ करें:")
                 
                 col_drop1, col_drop2, col_drop3 = st.columns(3)
                 with col_drop1:
@@ -8584,7 +8716,7 @@ body.blankmode #marksSet { display:none; }
                                                 raw_uploaded_df[col] = ""
                                         
                                         if "Target Panel Visibility" not in raw_uploaded_df.columns or raw_uploaded_df["Target Panel Visibility"].eq("").all():
-                                            raw_uploaded_df["Target Panel Visibility"] = "P2"
+                                            raw_uploaded_df["Target Panel Visibility"] = "P3"
                                         
                                         finalized_uploaded_master = raw_uploaded_df[DEFAULT_COLUMNS].copy()
                                         save_live_data(finalized_uploaded_master)
@@ -8769,7 +8901,7 @@ body.blankmode #marksSet { display:none; }
                         st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
 
                 if live_db.empty:
-                    st.warning("💡 वर्तमान में मास्टर डेटाबेस पूरी तरह खाली है। कृपया पहले Panel 1 से नया डेटा लोड करें।")
+                    st.warning("💡 वर्तमान में मास्टर डेटाबेस पूरी तरह खाली है। कृपया पहले Panel 2 (Data Update) से नया डेटा लोड करें।")
                 else:
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
@@ -8828,7 +8960,7 @@ body.blankmode #marksSet { display:none; }
                                 st.markdown("##### ➕ डेटाबेस में सिंगल रो इंजेक्ट करें (Add Row)")
                                 if st.button("➕ Inject Blank Data Row at the End", use_container_width=True):
                                     blank_row = {c: "" for c in live_db.columns}
-                                    blank_row["Target Panel Visibility"] = "P2"
+                                    blank_row["Target Panel Visibility"] = "P3"
                                     live_db = pd.concat([live_db, pd.DataFrame([blank_row])], ignore_index=True)
                                     save_live_data(live_db)
                                     st.success("🎉 एक खाली रो डेटाबेस के अंत में जोड़ दी गई है!")
