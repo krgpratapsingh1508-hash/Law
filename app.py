@@ -8073,8 +8073,27 @@ body.blankmode #marksSet { display:none; }
                         p8_sem if p8_sem != "— सभी —" else "",
                         (f"(SESSION: {p8_session})" if p8_session != "— सभी —" else "")] if x)
                     p8_class = st.text_input("🎓 Class line (jaise LL.M. II Semester (SESSION: 2025-26)):", value=_auto_cls, key=f"p8_class_{_sh}")
-                    # 📘 Paper name: LL.M. wali Class line ke NEECHE ek nayi heading line me chhapta hai (khali chhodo to line nahi aayegi)
-                    p8_paper = st.text_input("📘 Paper name (Class line ke neeche chhapega — jaise Paper: Dissertation / Project Work):", value="", key=f"p8_paper_{_sh}")
+                    # 📘 Paper line: P7 jaisa scroll list — Semester ke hisaab se Paper 1..N (1-6 Sem / 1-3 Year => 6 ; 7-10 Sem / 4-5 Year => 5)
+                    #    Chuni hui Paper Class line (LL.M. wali) ke NEECHE chhapegi. Kuch na chunein to extra line nahi aayegi.
+                    _p8pm = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*(sem|year)", str(p8_sem))
+                    _p8np = 0
+                    if _p8pm:
+                        _p8n = int(_p8pm.group(1)); _p8is_sem = _p8pm.group(2).lower() == "sem"
+                        if (_p8is_sem and 1 <= _p8n <= 6) or ((not _p8is_sem) and 1 <= _p8n <= 3):
+                            _p8np = 6
+                        elif (_p8is_sem and 7 <= _p8n <= 10) or ((not _p8is_sem) and 4 <= _p8n <= 5):
+                            _p8np = 5
+                    _p8_cust = "Custom (खुद लिखें)"
+                    _p8_popts = [""] + [f"Paper {_k}" for _k in range(1, _p8np + 1)] + [_p8_cust]
+                    _p8_pkey = f"p8_paper_sel_{_sh}"
+                    if st.session_state.get(_p8_pkey, "") not in _p8_popts:
+                        st.session_state[_p8_pkey] = ""
+                    _p8_pick = st.selectbox("📘 Paper चुनें (Class line के नीचे छपेगा):", _p8_popts,
+                                            format_func=lambda _p: _p if _p else "— Paper चुनें (ज़रूरी नहीं) —", key=_p8_pkey)
+                    if _p8_pick == _p8_cust:
+                        p8_paper = st.text_input("✍️ Paper का नाम खुद लिखें:", value="", key=f"p8_paper_txt_{_sh}").strip()
+                    else:
+                        p8_paper = _p8_pick
                     # 🎯 Course dekh kar Max Marks apne-aap: BALLB => 10 + 10 | LLM => 30 + 20 (chahe to yahin badal sakte hain)
                     _p8_subs = [p8_subject] if p8_subject != "— सभी —" else sorted({str(x).strip() for x in p8_f["Subject"].fillna("") if str(x).strip()})
                     _p8_types = {p8_default_max(_x)[0] for _x in _p8_subs} or {"DEFAULT"}
