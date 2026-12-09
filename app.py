@@ -4376,13 +4376,15 @@ PHOTO_COL = "Student Photo"
 PHOTO_GRID_NAME = "📷 Photo"
 
 def _institute_logo_file():
-    cands = ["logo pratap singh.png", "pratap singh.png"]
+    """Photo na hone par dikhne wala logo: 'institute logo.jpg' (app folder me). Naam ke space/underscore/capital ka fark nahi padta."""
     try:
-        cands.append(st.session_state.pre_login_config.get("logo_path", ""))
+        for fn in sorted(os.listdir(".")):
+            base, ext = os.path.splitext(fn)
+            if ext.lower() in (".jpg", ".jpeg", ".png", ".webp") and re.sub(r"[\s_\-]+", "", base).lower() == "institutelogo":
+                return fn
     except Exception:
         pass
-    cands.append("logo pratap.png")
-    return next((p for p in cands if p and os.path.exists(p)), "")
+    return ""
 
 @st.cache_data(show_spinner=False)
 def _photo_thumb_uri(path, mtime, size=64):
