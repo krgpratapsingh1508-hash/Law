@@ -1903,6 +1903,50 @@ def p8_save(records, scope):
     out.fillna("").astype(str).to_csv(tmp, index=False)
     os.replace(tmp, P8_MARKS_FILE)   # beech me band hone par bhi puri file kharab nahi hogi
 
+def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_sig="Internal Examiner", right_sig="External Examiner"):
+    """Print list jaisi hi Excel: heading, 7 columns, Absent merged, aur sabse neeche Internal / External Examiner signature."""
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, Border, Side
+    wb = Workbook(); ws = wb.active; ws.title = "Project Viva"
+    thin = Side(style="thin"); box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    ctr = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for r_i, txt in enumerate([inst_line, "Project & Viva-Voce" + (f" ({date_line})" if date_line else ""), class_line], 1):
+        ws.merge_cells(start_row=r_i, start_column=1, end_row=r_i, end_column=7)
+        ws.cell(r_i, 1, txt).font = Font(bold=True, size=13 if r_i == 1 else 12)
+        ws.cell(r_i, 1).alignment = ctr
+    heads = ["S. No.", "Roll No.", "Name", "Father Name", f"Project File\n({max_p} Marks)", f"Viva-Voce\n({max_v} Marks)", f"Total Marks\n(Out of {max_p + max_v} Marks)"]
+    hr = 5
+    for ci, h in enumerate(heads, 1):
+        cell = ws.cell(hr, ci, h.replace("\\n", "\n")); cell.font = Font(bold=True); cell.alignment = ctr; cell.border = box
+    ws.row_dimensions[hr].height = 34
+    r_i = hr
+    for x in rows:
+        r_i += 1
+        vals = [x["sno"], x["roll"], x["name"], x["father"]]
+        for ci, v in enumerate(vals, 1):
+            cell = ws.cell(r_i, ci, v); cell.border = box
+            cell.alignment = ctr if ci in (1, 2) else Alignment(vertical="center", wrap_text=True)
+        if x["t"] == "AB":
+            ws.merge_cells(start_row=r_i, start_column=5, end_row=r_i, end_column=7)
+            ws.cell(r_i, 5, "Absent").alignment = ctr
+            for ci in (5, 6, 7): ws.cell(r_i, ci).border = box
+        else:
+            for ci, v in zip((5, 6, 7), (x["p"], x["v"], x["t"])):
+                cell = ws.cell(r_i, ci, int(v) if str(v).isdigit() else v); cell.alignment = ctr; cell.border = box
+            ws.cell(r_i, 7).font = Font(bold=True)
+    sr = r_i + 4   # list ke ant me, thodi khali jagah chhod kar signature
+    ws.merge_cells(start_row=sr, start_column=1, end_row=sr, end_column=3)
+    ws.merge_cells(start_row=sr, start_column=5, end_row=sr, end_column=7)
+    for col, txt in ((1, left_sig), (5, right_sig)):
+        cell = ws.cell(sr, col, txt); cell.font = Font(bold=True); cell.alignment = ctr
+        cell.border = Border(top=thin)
+    for ci, w in zip("ABCDEFG", (8, 14, 26, 28, 14, 14, 16)):
+        ws.column_dimensions[ci].width = w
+    ws.page_setup.orientation = "portrait"; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    bio = BytesIO(); wb.save(bio); return bio.getvalue()
+
 def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=20,
                   left_sig="Internal Examiner", right_sig="External Examiner"):
     """Photo jaisa A4 list: Institute / Project & Viva-Voce (date) / Class line, fir
@@ -1929,8 +1973,8 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
             f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
             f'<th style="width:11%">Total Marks<br>(Out of {max_p + max_v} Marks)</th></tr></thead>'
             f'<tbody>{"".join(body)}</tbody></table>'
-            f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>'
-            f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
+            + (f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>' if pi == len(chunks) else '')
+            + f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
     css = (
         "html,body{margin:0;padding:0;background:#fff;font-family:Arial,Helvetica,sans-serif;}"
         f".page{{box-sizing:border-box;width:100%;max-width:820px;margin:0 auto 14px;padding:14px 18px;page-break-after:always;font-size:{font_px}px;color:#000;}}"
@@ -7738,10 +7782,7 @@ body.blankmode #marksSet { display:none; }
                     _html = p8_build_html(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, font_px=p8_font)
                     components.html(_p7_pdf_inject(_html), height=900, scrolling=True)
 
-                    _xl = pd.DataFrame([{"S. No.": x["sno"], "Roll No.": x["roll"], "Name": x["name"], "Father Name": x["father"],
-                                         f"Project File ({p8_max_p})": x["p"], f"Viva-Voce ({p8_max_v})": x["v"],
-                                         f"Total ({p8_max_p + p8_max_v})": ("Absent" if x["t"] == "AB" else x["t"])} for x in p8_rows])
-                    st.download_button("📥 Excel (.xlsx) Download", data=dataframe_to_excel_bytes(_xl, "Project Viva"),
+                    st.download_button("📥 Excel (.xlsx) Download — list + Internal/External Examiner", data=p8_excel_bytes(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v),
                                        file_name=f"project_viva_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
                                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                        key=f"p8_dl_{_sh}", use_container_width=True)
