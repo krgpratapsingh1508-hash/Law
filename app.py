@@ -7600,14 +7600,18 @@ body.blankmode #marksSet { display:none; }
                     return sorted({str(x).strip() for x in p8_db[col].fillna("") if str(x).strip() and str(x).lower() != "nan"}, key=_cce_nat_key)
                 _f1, _f2, _f3 = st.columns(3)
                 p8_subject = _f1.selectbox("📚 Subject / Course:", ["— सभी —"] + _p8_opts("Subject"), key="p8_subject")
-                p8_sem = _f2.selectbox("🗓️ Semester / Year:", ["— सभी —"] + _p8_opts("Current Year"), key="p8_sem")
+                # P7 jaisi hi list: 1st Sem. - 12th Sem. aur 1st Year - 6th Year (Semester => uska Year Master DB se match hota hai)
+                p8_sem = _f2.selectbox("🗓️ Semester / Year:", ["— सभी —"] + [f"{_n}{_sf} Sem." for _n, _sf in zip(range(1, 13), ["st", "nd", "rd"] + ["th"] * 9)] + [f"{_n}{_sf} Year" for _n, _sf in zip(range(1, 7), ["st", "nd", "rd", "th", "th", "th"])], key="p8_sem")
                 p8_session = _f3.selectbox("📅 Session:", ["— सभी —"] + _p8_opts("Admission Session"), key="p8_session")
 
                 p8_f = p8_db
                 if p8_subject != "— सभी —":
                     p8_f = p8_f[p8_f["Subject"].astype(str).str.strip() == p8_subject]
                 if p8_sem != "— सभी —":
-                    p8_f = p8_f[p8_f["Current Year"].astype(str).str.strip() == p8_sem]
+                    _p8_m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*sem", p8_sem)
+                    _p8_yn = ((int(_p8_m.group(1)) + 1) // 2) if _p8_m else int(re.match(r"\d+", p8_sem).group(0))
+                    _p8_yl = {1: "1st Year", 2: "2nd Year", 3: "3rd Year"}.get(_p8_yn, f"{_p8_yn}th Year")
+                    p8_f = p8_f[p8_f["Current Year"].astype(str).str.strip().str.lower() == _p8_yl.lower()]
                 if p8_session != "— सभी —":
                     p8_f = p8_f[p8_f["Admission Session"].astype(str).str.strip() == p8_session]
                 p8_f = p8_f.copy()
