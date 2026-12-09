@@ -1316,7 +1316,7 @@ PERMANENT_TWIN_MAPPINGS = {
 # 🟢 ध्यान दें: ये सिर्फ P15 की लिस्ट/ग्रिड से hide होती हैं — असली डेटा, P1 फॉर्म, और
 # P11 वाला Twin-Sync इंजन (जो इन्हीं कॉलम्स को "Admission Application Number" /
 # "Admission Date" से सिंक करता है) पूरी तरह सुरक्षित और सामान्य रूप से काम करता रहेगा।
-P15_HIDDEN_GRID_COLUMNS = ["Application Number", "Payment Date"]
+P15_HIDDEN_GRID_COLUMNS = ["Application Number", "Payment Date", "Student Photo"]
 PRE_LOGIN_CONFIG_FILE = "pre_login_view_config.json"
 DYNAMIC_LISTS_FILE = "p1_dynamic_lists_schema.json"
 
@@ -1389,7 +1389,8 @@ DEFAULT_COLUMNS = [
     "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
     "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Marks Obtained", "Result Status", "Exam Remarks",
-    "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total"
+    "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total",
+    "Student Photo"   # 📷 photo file ka naam (student_photos/ folder) — P15 grid me S.No. ke baad photo ban kar dikhta hai
 ]
 
 # ==========================================================
@@ -3108,6 +3109,7 @@ function render(){
       html += '<tr' + rc + '><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
+        if (v.indexOf('data:image/') === 0) { html += '<td style="padding:0 6px"><img src="' + v + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3"></td>'; continue; }
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
       }
       html += '</tr>';
@@ -3199,6 +3201,9 @@ def render_inline_filter_table(df, height=520):
     widths = []
     sample = safe_df.head(300)
     for i, h in enumerate(headers):
+        if any(str(v).startswith("data:image/") for v in sample.iloc[:, i].tolist()[:5]):
+            widths.append(90)      # 📷 photo column
+            continue
         longest_cell = max([len(v) for v in sample.iloc[:, i].tolist()] or [0])
         w = max(len(h) * 8 + 40, longest_cell * 8 + 26)
         widths.append(int(min(max(w, 100), 340)))
@@ -3720,7 +3725,7 @@ def _p1_render_master_view():
     if full.empty:
         st.info("Master Database abhi khali hai.")
         return
-    cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date")]
+    cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date", "Student Photo")]
     _upd_table(full[cols], height=560)
 
 def _p1_render_cce_view():
@@ -4363,6 +4368,85 @@ def p1f_photo_uri(path):
     with open(path, "rb") as fh:
         return "data:image/jpeg;base64," + base64.b64encode(fh.read()).decode()
 
+# ---------- 🗄️ Student Photo ↔ Master Database (P15) ----------
+# Photo ki file student_photos/ me rehti hai aur Master Database ke "Student Photo" column me uska naam darj hota hai.
+# Jahan bhi student ki photo chahiye (P15 grid, form, print) wahan student_photo_or_logo_uri(rec) se wahi photo wapas aati hai;
+# photo na ho to Institute ka logo aata hai.
+PHOTO_COL = "Student Photo"
+PHOTO_GRID_NAME = "📷 Photo"
+
+def _institute_logo_file():
+    cands = ["logo pratap singh.png", "pratap singh.png"]
+    try:
+        cands.append(st.session_state.pre_login_config.get("logo_path", ""))
+    except Exception:
+        pass
+    cands.append("logo pratap.png")
+    return next((p for p in cands if p and os.path.exists(p)), "")
+
+@st.cache_data(show_spinner=False)
+def _photo_thumb_uri(path, mtime, size=64):
+    """Photo / logo ka chhota (size x size) JPEG data-URI — grid me tez dikhane ke liye."""
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    bg.alpha_composite(im)
+    im = ImageOps.pad(bg.convert("RGB"), (size, size), color=(255, 255, 255))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=80)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+def student_photo_file(rec):
+    """Student ki photo file ka path (Master DB ke 'Student Photo' column se; na mile to Application No. wale naam se). Nahi hai to ''."""
+    ref = str(rec[PHOTO_COL]).strip() if PHOTO_COL in rec.index else ""
+    if ref and ref.lower() != "nan":
+        p = os.path.join(STUDENT_PHOTO_DIR, os.path.basename(ref))
+        if os.path.exists(p):
+            return p
+    p = p1f_photo_path(rec)
+    return p if os.path.exists(p) else ""
+
+def student_photo_or_logo_uri(rec, size=64):
+    """Student ki photo (data-URI); photo na ho to Institute logo. Kisi bhi panel me photo chahiye to yahi use karein."""
+    f = student_photo_file(rec) or _institute_logo_file()
+    if not f:
+        return ""
+    try:
+        return _photo_thumb_uri(f, os.path.getmtime(f), size)
+    except Exception:
+        return ""
+
+def p15_photo_uris(df):
+    """df ki har row ke liye photo / logo data-URI (same index)."""
+    return pd.Series([student_photo_or_logo_uri(r) for _, r in df.iterrows()], index=df.index, dtype=object)
+
+def student_photo_set_ref(photo_path, ref):
+    """Jis row ka photo-path 'photo_path' banta hai, uske 'Student Photo' column me ref (file naam) likho; ref='' se hata do."""
+    db = load_live_data()
+    if db.empty or PHOTO_COL not in db.columns:
+        return 0
+    match = db.apply(lambda r: p1f_photo_path(r) == photo_path, axis=1)
+    if match.any() and (db.loc[match, PHOTO_COL].astype(str).str.strip() != ref).any():
+        db.loc[match, PHOTO_COL] = ref
+        save_live_data(db)
+    return int(match.sum())
+
+def student_photo_sync_from_folder(dry_run=False):
+    """student_photos/ me jin students ki photo file hai par Master DB ke 'Student Photo' column me naam nahi, unme bhar do."""
+    db = load_live_data()
+    if db.empty or PHOTO_COL not in db.columns:
+        return 0
+    paths = db.apply(p1f_photo_path, axis=1)
+    n = 0
+    for idx, p in paths.items():
+        if os.path.exists(p) and str(db.at[idx, PHOTO_COL]).strip() != os.path.basename(p):
+            n += 1
+            if not dry_run:
+                db.at[idx, PHOTO_COL] = os.path.basename(p)
+    if n and not dry_run:
+        save_live_data(db)
+    return n
+
 def _p1f_head(rec):
     get = lambda c: str(rec[c]).strip() if c in rec.index else ""
     return get("Student Name") or "—", get("Subject") or "—", get("Current Year") or "—"
@@ -4544,13 +4628,15 @@ def render_p1_master_list():
             if _up is not None:
                 try:
                     p1f_photo_save(_up.getvalue(), _pp)
+                    student_photo_set_ref(_pp, os.path.basename(_pp))    # 🗄️ Master DB ke "Student Photo" column me bhi darj
                 except Exception as e:
                     st.error(f"Photo save nahi hui: {e}")
             if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p1m_photo_del_{_pp}"):
                 os.remove(_pp)
+                student_photo_set_ref(_pp, "")
                 st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
                 st.rerun()
-            _ph = p1f_print_html(rec, cols, shown_names, show_empty, p1f_photo_uri(_pp))
+            _ph = p1f_print_html(rec, cols, shown_names, show_empty, p1f_photo_uri(student_photo_file(rec) or _pp))
             components.html(_ph, height=1180, scrolling=True)
 
     out = view[cols].rename(columns=shown_names)
@@ -9046,6 +9132,18 @@ body.blankmode #marksSet { display:none; }
                     st.warning(f"Subject-wise CCE marks जोड़ने में समस्या: {_cce_view_err}")
 
                 st.markdown(f"**📈 मुख्य लाइव डेटाबेस रिकॉर्ड्स की कुल संख्या:** `{len(ordered_db_display)}`")
+
+                # 📷 Photo column: folder me jin students ki photo hai par Master DB column me naam nahi, unko ek click me bhar do
+                _ph_pending = student_photo_sync_from_folder(dry_run=True)
+                if _ph_pending:
+                    _phc1, _phc2 = st.columns([3, 1])
+                    _phc1.info(f"📷 {_ph_pending} students ki photo folder me hai par Master DB ke 'Student Photo' column me darj nahi hai (grid me photo phir bhi dikhti hai).")
+                    if _phc2.button("🔄 Photo column sync", use_container_width=True, key="p15_photo_sync_btn"):
+                        _ph_done = student_photo_sync_from_folder()
+                        st.session_state["p15_photo_sync_msg"] = f"{_ph_done} students ki photo Master DB me darj ho gayi."
+                        st.rerun()
+                if st.session_state.get("p15_photo_sync_msg"):
+                    st.success("✅ " + st.session_state.pop("p15_photo_sync_msg"))
                 if len(ordered_db_view.columns) > len(ordered_db_display.columns) - 0 and any(" | CCE-" in str(c) for c in ordered_db_view.columns):
                     st.caption("📊 हर Subject के CCE-I / II / III / Total अलग columns में दिख रहे हैं (P7 Format 5 से सेव हुए marks)। ये columns सिर्फ़ 🔒 Locked view और Excel download में आते हैं।")
 
@@ -9078,7 +9176,10 @@ body.blankmode #marksSet { display:none; }
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
-                        render_inline_filter_table(ordered_db_view.drop(columns=["S.No."], errors="ignore"), height=520)
+                        _p15_lock_df = ordered_db_view.drop(columns=["S.No."], errors="ignore").copy()
+                        # 📷 S.No. ke turant baad photo (photo na ho to Institute logo)
+                        _p15_lock_df.insert(0, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display.loc[_p15_lock_df.index]))
+                        render_inline_filter_table(_p15_lock_df, height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
                         if st.session_state.admin_unhide_edit:
@@ -9162,8 +9263,15 @@ body.blankmode #marksSet { display:none; }
                             #    रखते हैं, ताकि सही रो ही डिलीट हो — गलत रो डिलीट होने वाली दिक्कत दोबारा न आए।
                             select_source_df = ordered_db_display.copy()
                             select_source_df.insert(0, "_row_id", live_db_for_display.index)
-                            edit_disabled_fields = list(dict.fromkeys(disabled_fields + ["_row_id"]))
-                            visible_columns_order = [c for c in select_source_df.columns if c != "_row_id"]
+                            # 🗄️ "Student Photo" (file naam) chhupa hua saath chalta hai taaki Save par Master DB me bana rahe
+                            _photo_ref_disp = get_display_name(PHOTO_COL)
+                            select_source_df[_photo_ref_disp] = live_db_for_display[PHOTO_COL].astype(str).values if PHOTO_COL in live_db_for_display.columns else ""
+                            edit_disabled_fields = list(dict.fromkeys(disabled_fields + ["_row_id", _photo_ref_disp, PHOTO_GRID_NAME]))
+                            # 📷 S.No. ke turant baad photo (photo na ho to Institute logo) — sirf dikhane ke liye
+                            select_view_df = select_source_df.copy()
+                            select_view_df.insert(2, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display).values)
+                            _photo_cfg = {PHOTO_GRID_NAME: st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")}
+                            visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp)]
 
                             if st.session_state.p15_pending_delete_ids:
                                 pend_col1, pend_col2 = st.columns([3, 1])
@@ -9180,14 +9288,15 @@ body.blankmode #marksSet { display:none; }
                                 st.caption("✏️ किसी भी सेल पर क्लिक करके सीधे वैल्यू बदलें।")
 
                                 edited_select_df = st.data_editor(
-                                    select_source_df,
+                                    select_view_df,
                                     use_container_width=True,
                                     hide_index=True,
                                     column_order=visible_columns_order,
+                                    column_config=_photo_cfg,
                                     disabled=edit_disabled_fields,
                                     key=f"p15_master_editor_{st.session_state.get('p15_delete_selector_version', 0)}"
                                 )
-                                edited_master_db = edited_select_df.drop(columns=["_row_id"], errors="ignore")
+                                edited_master_db = edited_select_df.drop(columns=["_row_id", PHOTO_GRID_NAME], errors="ignore")
                             else:
                                 # 🔴 रो डिलीट करने के लिए Streamlit की असली "native" row-selection
                                 #    (लाल हाइलाइट वाली, खाली चेकबॉक्स) इस्तेमाल की गई है — जिस रो पर
@@ -9200,10 +9309,11 @@ body.blankmode #marksSet { display:none; }
                                 selector_key = f"p15_master_delete_selector_{st.session_state.p15_delete_selector_version}"
 
                                 select_event = st.dataframe(
-                                    select_source_df,
+                                    select_view_df,
                                     use_container_width=True,
                                     hide_index=True,
                                     column_order=visible_columns_order,
+                                    column_config=_photo_cfg,
                                     on_select="rerun",
                                     selection_mode="multi-row",
                                     key=selector_key
