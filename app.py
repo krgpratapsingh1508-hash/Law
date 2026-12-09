@@ -4339,18 +4339,43 @@ def _p1f_sections(rec, cols, shown_names, show_empty):
             out.append((icon, title, items))
     return out
 
+# ---------- 📷 Student photo (gole me) ----------
+STUDENT_PHOTO_DIR = "student_photos"
+
+def p1f_photo_path(rec):
+    """Har student ki apni photo file — Application No. / Unique ID se; dono na ho to naam + pita ka naam."""
+    get = lambda c: str(rec[c]).strip() if c in rec.index else ""
+    key = (get("Admission Application Number") or get("Application Number") or get("Unique ID")
+           or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
+    return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
+
+def p1f_photo_save(data, path):
+    """Photo ko seedha karke, chaukor (square) kaat kar chhoti JPG banakar save karta hai."""
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    im = ImageOps.fit(im, (360, 360), centering=(0.5, 0.35))
+    os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
+    im.save(path, "JPEG", quality=88)
+
+def p1f_photo_uri(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, "rb") as fh:
+        return "data:image/jpeg;base64," + base64.b64encode(fh.read()).decode()
+
 def _p1f_head(rec):
     get = lambda c: str(rec[c]).strip() if c in rec.index else ""
     return get("Student Name") or "—", get("Subject") or "—", get("Current Year") or "—"
 
-def p1f_screen_html(rec, cols, shown_names, show_empty):
+def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
     esc = _html_escape_lib.escape
     name, subject, curyear = _p1f_head(rec)
     initials = "".join(w[0] for w in name.split()[:2]).upper() or "—"
     css = (
         "<style>.p1f-hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(135deg,#3B0A14,#7A2335);"
         "border-radius:18px;padding:22px 26px;margin:8px 0 16px;border-bottom:5px solid #D4A84B;}"
-        ".p1f-av{width:74px;height:74px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
+        ".p1f-av img{width:100%;height:100%;border-radius:50%;display:block;}"
+        ".p1f-av{flex:none;overflow:hidden;border:3px solid #D4A84B;width:104px;height:104px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
         ".p1f-nm{color:#FFF6DC;font-size:34px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
         ".p1f-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}"
         ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:14px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
@@ -4361,7 +4386,8 @@ def p1f_screen_html(rec, cols, shown_names, show_empty):
         ".p1f-w{grid-column:1/-1;}"
         ".p1f-l{font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.4px;}"
         ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}</style>")
-    body = (f"<div class='p1f-hd'><div class='p1f-av'>{esc(initials)}</div><div><div class='p1f-nm'>{esc(name)}</div>"
+    av = f"<img src='{photo}' alt=''>" if photo else esc(initials)
+    body = (f"<div class='p1f-hd'><div class='p1f-av'>{av}</div><div><div class='p1f-nm'>{esc(name)}</div>"
             f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
             f"<span class='p1f-chip ok'>Current Year: {esc(curyear)}</span></div></div></div>")
     for icon, title, items in _p1f_sections(rec, cols, shown_names, show_empty):
@@ -4371,7 +4397,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty):
         body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div><div class='p1f-grid'>{fields}</div></div>"
     return css + body
 
-def p1f_print_html(rec, cols, shown_names, show_empty):
+def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
     """Card design + alag PDF aur Print button. Poora form (signature samet) ek hi A4 page par."""
     name = _p1f_head(rec)[0]
     fname = "Student_" + (re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "Details") + ".pdf"
@@ -4407,7 +4433,7 @@ def p1f_print_html(rec, cols, shown_names, show_empty):
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
             "<div class='col'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
-            f"{p1f_screen_html(rec, cols, shown_names, show_empty)}"
+            f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo)}"
             "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
@@ -4511,7 +4537,20 @@ def render_p1_master_list():
             rec = _cand.loc[pick]
             show_empty = st.checkbox("Khali fields bhi dikhayein", value=True, key="p1m_show_empty")
             # ---- Screen aur Print/PDF dono ka ek hi design ----
-            _ph = p1f_print_html(rec, cols, shown_names, show_empty)
+            _pp = p1f_photo_path(rec)
+            _vk = f"p1m_photo_ver_{_pp}"
+            _up = st.file_uploader("📷 Student ki photo lagayein / badlein (JPG, PNG)", type=["jpg", "jpeg", "png", "webp"],
+                                   key=f"p1m_photo_{_pp}_{st.session_state.get(_vk, 0)}")
+            if _up is not None:
+                try:
+                    p1f_photo_save(_up.getvalue(), _pp)
+                except Exception as e:
+                    st.error(f"Photo save nahi hui: {e}")
+            if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p1m_photo_del_{_pp}"):
+                os.remove(_pp)
+                st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
+                st.rerun()
+            _ph = p1f_print_html(rec, cols, shown_names, show_empty, p1f_photo_uri(_pp))
             components.html(_ph, height=1180, scrolling=True)
 
     out = view[cols].rename(columns=shown_names)
