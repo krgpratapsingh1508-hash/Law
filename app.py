@@ -4306,6 +4306,102 @@ def _p1m_clear_search():
     for _k in ("p1m_q", "p1m_in_col", "p1m_year", "p1m_subject", "p1m_status", "p1m_curyear"):
         st.session_state.pop(_k, None)
 
+# ---------- 👤 Student Details: sundar Form + Print/PDF design ----------
+_P1F_SECTIONS = [
+    ("👤", "Personal Details", ["Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Admission Category"]),
+    ("📞", "Contact Details", ["Mobile Number", "Email ID", "Address"]),
+    ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status", "Minor Subjects",
+                                "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects"]),
+    ("🗂️", "Admission Details", ["Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
+                                  "Application Number", "Admission Date"]),
+    ("🆔", "ID Numbers", ["Unique ID", "Roll No.", "Enrollment No.", "Application Enrollment No.", "Student Abc Id"]),
+    ("💳", "Fees & Scholarship", ["Admssion & Enrollment Fees", "Payment Date", "Scholarship Name"]),
+    ("📝", "Exam & Result", ["CCE-I", "CCE-II", "CCE-III", "CCE Total", "CCE Marks Obtained", "CCE Attendance Status",
+                             "Marks Obtained", "Result Status", "Promotion Status", "Document Submit Status", "Exam Remarks"]),
+]
+_P1F_WIDE = {"Address", "Email ID", "Eligibility Name", "Scholarship Name", "Exam Remarks"}
+
+def _p1f_sections(rec, cols, shown_names, show_empty):
+    """[(icon, title, [(label, value, wide)])] — jo column kisi section me nahi, wo 'Other Details' me."""
+    head = {"Student Name", "Subject", "Current Year"}
+    used = {c for _, _, group in _P1F_SECTIONS for c in group} | head
+    groups = _P1F_SECTIONS + [("📌", "Other Details", [c for c in cols if c not in used])]
+    out = []
+    for icon, title, group in groups:
+        items = []
+        for c in group:
+            if c not in cols:
+                continue
+            v = str(rec[c]).strip()
+            if v or show_empty:
+                items.append((shown_names[c], v, c in _P1F_WIDE))
+        if items:
+            out.append((icon, title, items))
+    return out
+
+def _p1f_head(rec):
+    get = lambda c: str(rec[c]).strip() if c in rec.index else ""
+    return get("Student Name") or "—", get("Subject") or "—", get("Current Year") or "—"
+
+def p1f_screen_html(rec, cols, shown_names, show_empty):
+    esc = _html_escape_lib.escape
+    name, subject, curyear = _p1f_head(rec)
+    initials = "".join(w[0] for w in name.split()[:2]).upper() or "—"
+    css = (
+        "<style>.p1f-hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(135deg,#3B0A14,#7A2335);"
+        "border-radius:18px;padding:22px 26px;margin:8px 0 16px;border-bottom:5px solid #D4A84B;}"
+        ".p1f-av{width:74px;height:74px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
+        ".p1f-nm{color:#FFF6DC;font-size:34px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
+        ".p1f-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}"
+        ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:14px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
+        ".p1f-chip.ok{background:#DCF3E3;color:#14532D;}"
+        ".p1f-sec{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:12px 16px 16px;margin-bottom:14px;}"
+        ".p1f-t{font-size:15px;font-weight:800;color:#B8862B;border-bottom:2px solid rgba(212,168,75,.45);padding-bottom:6px;margin-bottom:10px;}"
+        ".p1f-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 18px;}"
+        ".p1f-w{grid-column:1/-1;}"
+        ".p1f-l{font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.4px;}"
+        ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}</style>")
+    body = (f"<div class='p1f-hd'><div class='p1f-av'>{esc(initials)}</div><div><div class='p1f-nm'>{esc(name)}</div>"
+            f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
+            f"<span class='p1f-chip ok'>Current Year: {esc(curyear)}</span></div></div></div>")
+    for icon, title, items in _p1f_sections(rec, cols, shown_names, show_empty):
+        fields = "".join(
+            f"<div class='{'p1f-w' if wide else ''}'><div class='p1f-l'>{esc(l)}</div>"
+            f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>" for l, v, wide in items)
+        body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div><div class='p1f-grid'>{fields}</div></div>"
+    return css + body
+
+def p1f_print_html(rec, cols, shown_names, show_empty):
+    """Card wala design (screen jaisa) — Print / PDF me bhi wahi, ek A4 page me fit."""
+    name = _p1f_head(rec)[0]
+    extra = (
+        "*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+        "body{font-family:Arial,'Noto Sans','Noto Sans Devanagari','Nirmala UI',sans-serif;color:#111;background:#fff;margin:0;padding:6px}"
+        ".bar{text-align:center;margin-bottom:6px}.bar button{padding:10px 26px;border:0;border-radius:30px;background:#5A1422;color:#FFF6DC;font-size:15px;font-weight:700;cursor:pointer}"
+        ".col,.sig{display:none}"
+        "@page{size:A4 portrait;margin:8mm}"
+        "@media print{body{padding:0}.bar{display:none}"
+        "#pg{width:900px;zoom:var(--z,.68);margin:0 auto}"
+        ".col{display:block;text-align:center;font-size:19px;font-weight:800;color:#5A1422}"
+        ".p1f-hd{padding:14px 22px;margin:8px 0 10px}.p1f-sec{padding:7px 14px 9px;margin-bottom:8px;break-inside:avoid}"
+        ".p1f-t{padding-bottom:3px;margin-bottom:6px}.p1f-grid{grid-template-columns:repeat(3,1fr);gap:6px 18px}"
+        ".sig{display:flex;justify-content:space-between;margin-top:36px;font-size:15px;font-weight:700;break-inside:avoid}"
+        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}}")
+    js = ("<script>function fit(){var p=document.getElementById('pg'),m=document.createElement('style');"
+          "var c=p.cloneNode(true);c.removeAttribute('id');c.id='pm';"
+          "var r='';for(var s of document.styleSheets){for(var x of s.cssRules){if(x.media&&x.media.mediaText=='print'){for(var y of x.cssRules)r+=y.cssText}}}"
+          "var f=document.createElement('iframe');f.style.cssText='position:absolute;left:-9999px;width:900px;height:10px';document.body.appendChild(f);"
+          "var d=f.contentDocument;d.open();d.write('<!DOCTYPE html><style>'+document.querySelector('style').textContent+r.replace(/zoom:[^;}]+;?/g,'')+'</style>'+p.outerHTML);d.close();"
+          "var h=d.getElementById('pg').offsetHeight;f.remove();"
+          "document.documentElement.style.setProperty('--z',Math.min(0.81,1040/h).toFixed(3));}"
+          "window.addEventListener('load',fit);window.addEventListener('beforeprint',fit);</script>")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{extra}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / Save as PDF</button></div><div id='pg'>"
+            "<div class='col'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+            f"{p1f_screen_html(rec, cols, shown_names, show_empty)}"
+            "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
+            f"</div>{js}</body></html>")
+
 def render_p1_master_list():
     """P1 — poori Master Database ki list (sirf dekhne ke liye) + search.
     1) Upar ka search box: naam / application no. / roll no. / mobile — kuch bhi likho (kai shabd likhne par sabhi shabd milne chahiye).
@@ -4405,53 +4501,13 @@ def render_p1_master_list():
                 pick = _cand.index[0]
             rec = _cand.loc[pick]
             show_empty = st.checkbox("Khali fields bhi dikhayein", value=True, key="p1m_show_empty")
-            esc = _html_escape_lib.escape
-            st.markdown(
-                "<style>.p1f-hd{background:linear-gradient(135deg,#4F111C,#6E1F2F);color:#F4E7C8;border-radius:14px;padding:12px 18px;margin:6px 0 12px 0;}"
-                ".p1f-hd .n{font-family:'Newsreader',serif;font-size:22px;font-weight:700;}.p1f-hd .s{font-size:12.5px;opacity:.8;}"
-                ".p1f-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 14px;}"
-                ".p1f-f{border:1px solid rgba(128,128,128,.30);border-radius:10px;padding:6px 12px;background:rgba(128,128,128,.06);}"
-                ".p1f-l{font-size:11px;font-weight:600;opacity:.65;}.p1f-v{font-size:14.5px;font-weight:600;word-break:break-word;min-height:20px;}"
-                ".p1f-v.e{opacity:.35;font-weight:400;}</style>"
-                f"<div class='p1f-hd'><div class='n'>{esc(str(rec[_nm]) or '—')}</div>"
-                f"<div class='s'>{esc(' · '.join(str(rec[c]) for c in (_ap, _rl, 'Status') if c and c in rec.index and str(rec[c]))) }</div></div>",
-                unsafe_allow_html=True)
-            cells = []
-            for c in cols:
-                v = str(rec[c]).strip()
-                if not v and not show_empty:
-                    continue
-                cells.append(f"<div class='p1f-f'><div class='p1f-l'>{esc(shown_names[c])}</div>"
-                             f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>")
-            st.markdown(f"<div class='p1f-grid'>{''.join(cells)}</div>", unsafe_allow_html=True)
-
-            # ---- 🖨️ Print / PDF: yahi form A4 page me (browser ke Print dialog me "Save as PDF" chunkar PDF bhi ban jata hai) ----
-            with st.expander("🖨️ Print / PDF", expanded=False):
-                _pf = [(shown_names[c], str(rec[c]).strip()) for c in cols if (str(rec[c]).strip() or show_empty)]
-                _rows = ""
-                for _i in range(0, len(_pf), 2):
-                    _pair = _pf[_i:_i + 2]
-                    _rows += "<tr>" + "".join(f"<th>{esc(l)}</th><td>{esc(v) or '&nbsp;'}</td>" for l, v in _pair)
-                    if len(_pair) == 1:
-                        _rows += "<th></th><td></td>"
-                    _rows += "</tr>"
-                _ph = (
-                    "<!DOCTYPE html><html><head><meta charset='utf-8'><style>"
-                    "@page{size:A4 portrait;margin:12mm}body{font-family:'Segoe UI','Noto Sans Devanagari','Nirmala UI',Arial,sans-serif;color:#111;margin:0;padding:8px}"
-                    ".bar{text-align:right;margin-bottom:8px}.bar button{padding:8px 18px;border:0;border-radius:8px;background:#4F111C;color:#F4E7C8;font-size:14px;font-weight:600;cursor:pointer}"
-                    ".h1{text-align:center;font-size:17px;font-weight:700;margin:0}.h2{text-align:center;font-size:14px;font-weight:600;margin:3px 0 10px 0;text-decoration:underline}"
-                    "table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border:1px solid #444;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}"
-                    "th{background:#f1e6e8;width:17%;font-weight:600}td{width:33%}"
-                    ".sig{display:flex;justify-content:space-between;margin-top:46px;font-size:12.5px}"
-                    "@media print{.bar{display:none}}</style></head><body>"
-                    "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / Save as PDF</button></div>"
-                    "<div class='h1'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
-                    f"<div class='h2'>STUDENT DETAILS FORM — {esc(str(rec[_nm]))}</div>"
-                    f"<table>{_rows}</table>"
-                    "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
-                    "</body></html>")
-                st.caption("Neeche ka button dabayein → Print dialog me **Destination: Save as PDF** chunein to PDF ban jayegi, ya seedha printer chunein.")
-                components.html(_ph, height=max(520, 150 + 36 * ((len(_pf) + 1) // 2)), scrolling=True)
+            # ---- Screen aur Print/PDF dono ka ek hi design ----
+            _ph = p1f_print_html(rec, cols, shown_names, show_empty)
+            components.html(_ph, height=1180, scrolling=True)
+            st.download_button("⬇️ Print file (HTML) download", _ph.encode("utf-8"),
+                               file_name=f"Student_{re.sub(r'[^A-Za-z0-9]+', '_', str(rec[_nm])).strip('_') or 'Details'}.html",
+                               mime="text/html", key="p1m_print_dl")
+            st.caption("Upar **Print / Save as PDF** button dabayein. Button kaam na kare to file download karke browser me kholein.")
 
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
