@@ -1870,6 +1870,16 @@ def _p8_total(p, v):
 def p8_scope(subject, sem, session):
     return " | ".join(" ".join(str(x).split()) for x in (subject, sem, session))
 
+def p8_default_max(subject):
+    """Course ke hisaab se default max marks: (type, Project File, Viva-Voce).
+    B.A. LL.B. (BALLB) => 10 + 10 = 20 | LL.M. (LLM) => 30 + 20 = 50 | baaki => 30 + 20."""
+    s = re.sub(r"[^A-Z]", "", str(subject).upper())      # "B.A. LL.B." => "BALLB", "LL.M." => "LLM"
+    if "BALLB" in s:
+        return "BALLB", 10, 10
+    if "LLM" in s:
+        return "LLM", 30, 20
+    return "DEFAULT", 30, 20
+
 def p8_load():
     if not os.path.exists(P8_MARKS_FILE) or os.path.getsize(P8_MARKS_FILE) == 0:
         return pd.DataFrame(columns=P8_COLS)
@@ -7746,9 +7756,19 @@ body.blankmode #marksSet { display:none; }
                         p8_sem if p8_sem != "— सभी —" else "",
                         (f"(SESSION: {p8_session})" if p8_session != "— सभी —" else "")] if x)
                     p8_class = st.text_input("🎓 Class line (jaise LL.M. II Semester (SESSION: 2025-26)):", value=_auto_cls, key=f"p8_class_{_sh}")
+                    # 🎯 Course dekh kar Max Marks apne-aap: BALLB => 10 + 10 | LLM => 30 + 20 (chahe to yahin badal sakte hain)
+                    _p8_subs = [p8_subject] if p8_subject != "— सभी —" else sorted({str(x).strip() for x in p8_f["Subject"].fillna("") if str(x).strip()})
+                    _p8_types = {p8_default_max(_x)[0] for _x in _p8_subs} or {"DEFAULT"}
+                    if len(_p8_types) == 1:
+                        _p8_ct = next(iter(_p8_types))
+                        _, _p8_dp, _p8_dv = p8_default_max({"BALLB": "BALLB", "LLM": "LLM"}.get(_p8_ct, ""))
+                    else:
+                        _p8_ct, _p8_dp, _p8_dv = "MIX", 30, 20
+                        st.warning("⚠️ अलग-अलग course एक साथ चुने हैं (BALLB/LLM) — कृपया Subject चुनें, ताकि सही Max Marks लगें।")
+                    st.caption(f"🎯 Course: {_p8_ct} → Project {_p8_dp} + Viva {_p8_dv} = {_p8_dp + _p8_dv} (auto)")
                     _m1, _m2, _m3 = st.columns(3)
-                    p8_max_p = int(_m1.number_input("Project File — Max Marks", min_value=1, max_value=200, value=30, step=1, key="p8_max_p"))
-                    p8_max_v = int(_m2.number_input("Viva-Voce — Max Marks", min_value=1, max_value=200, value=20, step=1, key="p8_max_v"))
+                    p8_max_p = int(_m1.number_input("Project File — Max Marks", min_value=1, max_value=200, value=_p8_dp, step=1, key=f"p8_max_p_{_p8_ct}"))
+                    p8_max_v = int(_m2.number_input("Viva-Voce — Max Marks", min_value=1, max_value=200, value=_p8_dv, step=1, key=f"p8_max_v_{_p8_ct}"))
                     p8_font = int(_m3.number_input("Print font size (px)", min_value=9, max_value=22, value=14, step=1, key="p8_font"))
 
                 if p8_f.empty:
