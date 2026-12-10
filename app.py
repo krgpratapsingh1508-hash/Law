@@ -3700,7 +3700,7 @@ def _p1_render_list_tab(key):
 
         # 🗑️ Danger zone
         with st.expander("🗑️ Danger zone"):
-            ok = st.checkbox("Haan, main confirm karta/karti hoon", key=f"p1_cfm_{key}_{ver}")
+            ok = confirm_select("Haan, main confirm karta/karti hoon (Confirmation chunein):", key=f"p1_cfm_sel_{key}_{ver}")
             if st.button("⚠️ SAARE items hatayein (poori list khali)", use_container_width=True, disabled=not ok or not items, key=f"p1_clr_{key}"):
                 _p1_commit(key, [], f"{title}: clear all")
                 _p1_flash(f"{title} khali kar di gayi. (History se Restore ho sakti hai)", "🗑️")
@@ -3735,7 +3735,7 @@ def _p1_render_backup_tab():
                 st.rerun()
 
         st.markdown("<div class='p1-sec' style='margin-top:14px'>♻️ Default par reset</div>", unsafe_allow_html=True)
-        ok = st.checkbox("Confirm: File Types / Years / Sessions default par laayein (custom lists safe rahengi)", key=f"p1_rstcfm_{ss.get('p1_ver', 0)}")
+        ok = confirm_select("Confirm: File Types / Years / Sessions default par laayein (custom lists safe rahengi)", key=f"p1_rstcfm_sel_{ss.get('p1_ver', 0)}")
         if st.button("Reset to defaults", disabled=not ok, use_container_width=True, key="p1_reset_btn"):
             nl = json.loads(json.dumps(lists))
             for k, v in DEFAULT_DYNAMIC_LISTS.items():
@@ -6961,7 +6961,7 @@ else:
                         else:
                             st.caption("ऊपर से download की हुई 'CCE Mark Backup' Excel यहाँ upload करें — हर sheet के marks Application No. + Semester + Paper से अपने-आप सही जगह भर जाएँगे (foil खोलते ही दिखेंगे)।")
                             _rs_file = st.file_uploader("📤 CCE Mark Backup (.xlsx) upload karein", type=["xlsx"], key="p7_cce_restore_file")
-                            _rs_over = st.checkbox("Pehle se saved marks ko bhi upload wale marks se badal do (nahi chunenge to sirf khali jagah bharegi)", value=False, key="p7_cce_restore_over")
+                            _rs_over = confirm_select("Pehle se saved marks ko bhi upload wale marks se badal do? (Confirmation = badal do; Not Confirmation = sirf khali jagah bharegi)", key="p7_cce_restore_over_sel")
                             if _rs_file is not None:
                                 try:
                                     _rs_parsed = cce_restore_parse(_rs_file.getvalue(), str(st.session_state.get("p7_session_pick", "") or "").strip())
