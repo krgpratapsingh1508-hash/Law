@@ -9810,9 +9810,12 @@ body.blankmode #marksSet { display:none; }
                     try:
                         p15_inner_filename = f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx"
                         _p15_ph_sig = _photo_folder_sig()
-                        # 🔑 ZIP par password nahi hai; download ke liye password dena padta hai
-                        _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
-                        if _p15_dl_pass == P15_ZIP_PASSWORD:
+                        # 🔑 ZIP par password nahi hai; download ke liye password dena padta hai.
+                        # Sahi password ke baad password box hat jaata hai; download ke baad dobara lock ho jaata hai.
+                        def _p15_zip_relock():
+                            st.session_state["p15_zip_unlocked"] = False
+                            st.session_state.pop("p15_zip_download_pass", None)
+                        if st.session_state.get("p15_zip_unlocked"):
                             p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
                             p15_zip_bytes = _p15_zip_with_photos(p15_excel_bytes, p15_inner_filename, _p15_ph_sig,
                                                                  os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0)
@@ -9822,13 +9825,20 @@ body.blankmode #marksSet { display:none; }
                                 file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
                                 mime="application/zip",
                                 use_container_width=True,
-                                key="p15_master_db_download_excel_btn"
+                                key="p15_master_db_download_excel_btn",
+                                on_click=_p15_zip_relock
                             )
-                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos) और `master_database_backup.csv`। ZIP खोलने के लिए पासवर्ड नहीं लगता।")
-                        elif _p15_dl_pass:
-                            st.error("❌ गलत पासवर्ड — ZIP डाउनलोड लॉक है।")
+                            st.button("🔒 वापस लॉक करें", key="p15_zip_relock_btn", on_click=_p15_zip_relock)
+                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos) और `master_database_backup.csv`। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
                         else:
-                            st.info(f"🔒 डाउनलोड बटन देखने के लिए पासवर्ड डालें। ({len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos तैयार हैं)")
+                            _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
+                            if _p15_dl_pass == P15_ZIP_PASSWORD:
+                                st.session_state["p15_zip_unlocked"] = True
+                                st.rerun()
+                            elif _p15_dl_pass:
+                                st.error("❌ गलत पासवर्ड — ZIP डाउनलोड लॉक है।")
+                            else:
+                                st.info(f"🔒 डाउनलोड बटन देखने के लिए पासवर्ड डालें। ({len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos तैयार हैं)")
                     except Exception as p15_xl_err:
                         st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
 
