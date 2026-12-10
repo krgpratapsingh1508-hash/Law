@@ -1404,7 +1404,7 @@ DEFAULT_PANELS = {
 }
 
 DEFAULT_COLUMNS = [
-    "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
+    "Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
     "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
     "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
@@ -1711,6 +1711,10 @@ def _load_live_data_cached():
         for col in DEFAULT_COLUMNS:
             if col not in df.columns: df[col] = ""
         df = df.fillna("").reset_index(drop=True)
+        # 🎓 Academic Year = Master DB ke "Admission Year" me sabse bada (latest) saal. Har row me wahi aata hai, apne aap nikalta hai.
+        _ay_num = pd.to_numeric(df["Admission Year"], errors="coerce").dropna()
+        df["Academic Year"] = str(int(_ay_num.max())) if not _ay_num.empty else ""
+        df = df[[c for c in DEFAULT_COLUMNS if c in df.columns] + [c for c in df.columns if c not in DEFAULT_COLUMNS]]
         # 🔁 Panel renumbering: Admission panel ab P3 hai -> purane rows ka "Target Panel Visibility" P2 se P3 kar do (ek baar file me bhi save)
         _tpv = df["Target Panel Visibility"].astype(str).str.strip()
         if (_tpv == "P2").any():
@@ -4138,7 +4142,7 @@ def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
     for i, k in enumerate(cur[key_col].map(_upd_n).tolist()):
         if k:
             pos_map.setdefault(k, []).append(i)
-    cols = [c for c in up.columns if c not in (key_col, "_k")]
+    cols = [c for c in up.columns if c not in (key_col, "_k", "Academic Year")]    # Academic Year auto-calculated hai
     changes, new_rows = [], []
     n_upd = n_same = n_skip_new = 0
     for r in up.to_dict(orient="records"):
@@ -4685,7 +4689,7 @@ _P1F_SECTIONS = [
     ("📞", "Contact Details", ["Mobile Number", "Email ID", "Address"]),
     ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status", "Minor Subjects",
                                 "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects"]),
-    ("🗂️", "Admission Details", ["Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
+    ("🗂️", "Admission Details", ["Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
                                   "Application Number", "Admission Date"]),
     ("🆔", "ID Numbers", ["Unique ID", "Roll No.", "Enrollment No.", "Application Enrollment No.", "Student Abc Id"]),
     ("💳", "Fees & Scholarship", ["Admssion & Enrollment Fees", "Payment Date", "Scholarship Name"]),
@@ -7010,11 +7014,20 @@ else:
                     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                     st.subheader("🔍 Advanced Matrix Filters System")
                 
-                    col_p2_1, col_p2_2, col_p2_3, col_p2_4, col_p2_5 = st.columns(5)
-                
+                    col_p2_0, col_p2_1, col_p2_2, col_p2_3, col_p2_4, col_p2_5 = st.columns(6)
+
+                    # 🎓 Academic Year scroll — Admission Year ke left me (Master DB ke "Academic Year" column se)
+                    if "Academic Year" not in p2_authorized_db.columns:
+                        p2_authorized_db["Academic Year"] = ""
+                    with col_p2_0:
+                        ay_list = ["All Academic Years"] + sorted([a for a in p2_authorized_db["Academic Year"].unique() if a and a.lower() != "nan"])
+                        p2_filter_ay = st.selectbox("1. Select Academic Year:", options=ay_list, key="p2_scroll_filter_academic_year_v1")
+                    if p2_filter_ay != "All Academic Years":
+                        p2_authorized_db = p2_authorized_db[p2_authorized_db["Academic Year"] == p2_filter_ay].copy()
+
                     with col_p2_1:
                         year_list = ["All Years"] + sorted([y for y in p2_authorized_db["Admission Year"].unique() if y and y.lower() != "nan"])
-                        p2_filter_year = st.selectbox("1. Select Admission Year:", options=year_list, key="p2_scroll_filter_year_v18")
+                        p2_filter_year = st.selectbox("2. Select Admission Year:", options=year_list, key="p2_scroll_filter_year_v18")
                 
                     temp_db_after_year = p2_authorized_db.copy()
                     if p2_filter_year != "All Years":
@@ -7027,7 +7040,7 @@ else:
                         else:
                             ugpg_seen = []
                         ugpg_list = ["All"] + ugpg_seen
-                        p2_filter_ugpg = st.selectbox("2. Select Under Graduate/Post Graduate:", options=ugpg_list, key="p2_scroll_filter_ugpg_v18")
+                        p2_filter_ugpg = st.selectbox("3. Select Under Graduate/Post Graduate:", options=ugpg_list, key="p2_scroll_filter_ugpg_v18")
 
                     temp_db_for_sub = temp_db_after_year.copy()
                     if p2_filter_ugpg != "All" and "Eligibility Name" in temp_db_for_sub.columns:
@@ -7035,7 +7048,7 @@ else:
 
                     with col_p2_3:
                         subject_list = ["All Subjects"] + sorted([s for s in temp_db_for_sub["Subject"].unique() if s and s.lower() != "nan"])
-                        p2_filter_subject = st.selectbox("3. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
+                        p2_filter_subject = st.selectbox("4. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
                 
                     with col_p2_4:
                         # 🟢 Fix: "Subject" ko yahan se hata diya gaya hai kyunki uska apna dedicated
@@ -7045,7 +7058,7 @@ else:
                         # baaki dusre columns hi dikhayega).
                         ignore_cols = ["Target Panel Visibility", "Uploaded File Name", "Uploaded File Type", "Subject"]
                         available_cols = [c for c in p2_authorized_db.columns if c not in ignore_cols]
-                        p2_selected_col = st.selectbox("4. Select Column Filter Target:", options=available_cols, key="p2_scroll_filter_column_name_v18")
+                        p2_selected_col = st.selectbox("5. Select Column Filter Target:", options=available_cols, key="p2_scroll_filter_column_name_v18")
                 
                     dependent_db = p2_authorized_db.copy()
                     if p2_filter_year != "All Years":
@@ -7058,7 +7071,7 @@ else:
                     with col_p2_5:
                         raw_vals = dependent_db[p2_selected_col].unique()
                         val_list = ["All Values"] + sorted([v for v in raw_vals if v and v.lower() != "nan"])
-                        p2_selected_val = st.selectbox(f"5. Filter Value for '{p2_selected_col}':", options=val_list, key="p2_scroll_filter_value_data_v18")
+                        p2_selected_val = st.selectbox(f"6. Filter Value for '{p2_selected_col}':", options=val_list, key="p2_scroll_filter_value_data_v18")
                 
                     # Payment Date Range Filter
                     st.markdown("---")
