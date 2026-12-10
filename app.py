@@ -2021,6 +2021,7 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
     page_h = 277 * 96 / 25.4 - 28           # A4 (10mm margin) px me, minus .page padding
     head_h = 3 * 1.15 * f * 1.16 + 12 + 4.2 * line_h + 14   # 3 heading lines + table header (max 4 lines) + margin
     head_h += extra_head_lines * (1.05 * f * 1.16 + 2)   # Paper name wali extra heading line
+    head_h += 40                                          # 🏛️ header: 2 line naam + baayein logo
     foot_h = 8 + line_h * 0.85 + 6          # "Page x of y"
     sig_h = 46 + 6 + line_h + 4 + 10        # signature block
     body_h = (page_h - head_h - foot_h) * (0.93 if f <= 18 else 0.85)   # safety (browser/PDF farak ke liye)
@@ -2050,6 +2051,46 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
         pages.append(cur)
     return pages or [[]]
 
+def _p8_logo_uri():
+    """P8 header ke baayein taraf ka 'institute logo.jpg' (nahi mila to '')."""
+    try:
+        f = _institute_logo_file()
+        return _photo_thumb_uri(f, os.path.getmtime(f), 200) if f else ""
+    except Exception:
+        return ""
+
+def _p8_header_html(inst_line):
+    """Sabse upar 'Institute of Law', uske neeche 'Govt. Kamla Raja Girls PG (Auto.) College, Gwalior' (poora naam), baayein taraf institute logo."""
+    esc = _html_escape_lib.escape
+    t = str(inst_line or "").strip()
+    m = re.match(r"(?i)^\s*institute of law\s*,\s*(.+)$", t)
+    lines = ["Institute of Law", m.group(1).strip()] if m else [t]
+    lg = _p8_logo_uri()
+    img = f'<img class="lg8" src="{lg}" alt="">' if lg else ''
+    sp = '<div class="sp8"></div>' if lg else ''
+    return f'<div class="hd8">{img}<div class="ht8">' + "".join(f'<div class="h1">{esc(x)}</div>' for x in lines) + f'</div>{sp}</div>'
+
+def p8_sign_pages(inst_line, date_line, class_line, rows, font_px=14, per_page=16,
+                  left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
+    """📝 Student Sign. List: S. No. | Roll No. | Name | Father Name | Signature (marks nahi) — P7 ki Sign. List jaisi, rows unchi."""
+    esc = _html_escape_lib.escape
+    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
+    pages = []
+    for pi, chunk in enumerate(chunks, 1):
+        body = "".join(f'<tr><td class="c">{r["sno"]}</td><td class="c">{esc(r["roll"])}</td>'
+                       f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td><td></td></tr>' for r in chunk)
+        pages.append(
+            '<div class="page sg">' + _p8_header_html(inst_line)
+            + f'<div class="h2">Project &amp; Viva-Voce &mdash; Student Sign. List{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
+            f'<div class="h2">{esc(class_line)}</div>'
+            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            + '<table><thead><tr><th style="width:7%">S. No.</th><th style="width:14%">Roll No.</th>'
+            '<th style="width:26%">Name</th><th style="width:26%">Father Name</th><th style="width:27%">Signature</th></tr></thead>'
+            f'<tbody>{body}</tbody></table>'
+            + (f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>' if pi == len(chunks) else '')
+            + f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
+    return "".join(pages)
+
 def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=14, per_page=None,
                   left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """Photo jaisa A4 list: Institute / Project & Viva-Voce (date) / Class line, fir
@@ -2069,7 +2110,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
                         f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
         pages.append(
             '<div class="page">'
-            f'<div class="h1">{esc(inst_line)}</div>'
+            + _p8_header_html(inst_line) +
             f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
             f'<div class="h2">{esc(class_line)}</div>'
             + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
@@ -2089,6 +2130,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
         "td.c,th{text-align:center;}td.b{font-weight:700;}td.ab{text-align:center;color:#c00;font-weight:600;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
+        ".hd8{display:flex;align-items:center;gap:12px;}.hd8 .lg8{width:58px;height:58px;object-fit:contain;flex:none;}.hd8 .sp8{width:58px;flex:none;}.hd8 .ht8{flex:1;}"
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;}"
         ".bar button{padding:5px 12px;margin-left:6px;cursor:pointer;}"
         "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}}"
@@ -2112,6 +2154,7 @@ def p8_foil_css(font_px=14):
         "td.c,th{text-align:center;}td.b{font-weight:700;}.ab{color:#c00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
+        ".hd8{display:flex;align-items:center;gap:12px;}.hd8 .lg8{width:58px;height:58px;object-fit:contain;flex:none;}.hd8 .sp8{width:58px;flex:none;}.hd8 .ht8{flex:1;}"
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;font-size:14px;}"
         ".bar button{padding:5px 12px;margin:2px 0 2px 6px;cursor:pointer;}.bar button:disabled{opacity:.45;cursor:not-allowed;}"
         "#statusLbl{margin-right:8px;font-weight:600;}#modeLbl{margin-right:8px;}"
@@ -2119,6 +2162,8 @@ def p8_foil_css(font_px=14):
         "td.over{background:#ffd6d6;}"
         "#blankSet{display:none;}body.blankmode #blankSet{display:block;}body.blankmode #marksSet{display:none;}"
         "#blankSet td{height:24px;}"
+        "#signSet{display:none;}body.signmode #signSet{display:block;}body.signmode #marksSet,body.signmode #blankSet{display:none;}"
+        ".sg td{height:40px;}"
         "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}td.over{background:none;}}"
     )
 
@@ -2145,7 +2190,7 @@ def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
                         f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
         pages.append(
             '<div class="page">'
-            f'<div class="h1">{esc(inst_line)}</div>'
+            + _p8_header_html(inst_line) +
             f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
             f'<div class="h2">{esc(class_line)}</div>'
             + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
@@ -2174,6 +2219,7 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
   <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
   <button id="blankBtn" type="button">📄 Blank List</button>
+  <button id="signBtn" type="button">📝 Sign. List</button>
   <button id="saveBtn" type="button">💾 Save to Database</button>
   <button id="uploadBtn" type="button">📤 Upload Image</button>
   <input id="imgInput" type="file" accept="image/*" style="display:none">
@@ -2181,12 +2227,14 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
 </div>
 <div id="marksSet"></div>
 <div id="blankSet"></div>
+<div id="signSet"></div>
 </div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, blanking = false, lastFillNonce = null;
   var MAXP = 0, MAXV = 0;
   var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
   var blankBtn = document.getElementById('blankBtn'), saveBtn = document.getElementById('saveBtn');
+  var signBtn = document.getElementById('signBtn'), signing = false;
   var statusLbl = document.getElementById('statusLbl');
   var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
 
@@ -2261,11 +2309,21 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
 
   function setBlank(on) {
     if (on && editing) { setMode(false); }
+    if (on && signing) { setSign(false); }
     blanking = on;
     document.body.classList.toggle('blankmode', on);
     blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
-    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on;
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on; signBtn.disabled = on;
     lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+  }
+  function setSign(on) {
+    if (on && editing) { setMode(false); }
+    if (on && blanking) { setBlank(false); }
+    signing = on;
+    document.body.classList.toggle('signmode', on);
+    signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on; blankBtn.disabled = on;
+    lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
   }
   function setMode(on) {
     editing = on;
@@ -2278,6 +2336,7 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
   }
   btn.addEventListener('click', function() { setMode(!editing); });
   blankBtn.addEventListener('click', function() { setBlank(!blanking); });
+  signBtn.addEventListener('click', function() { setSign(!signing); });
   document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
   window.addEventListener('beforeprint', function() { if (editing) { setMode(false); } });
 
@@ -2294,6 +2353,7 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
   function build(a) {
     document.getElementById('marksSet').innerHTML = a.marks_html;
     document.getElementById('blankSet').innerHTML = a.blank_html;
+    document.getElementById('signSet').innerHTML = a.sign_html || '';
     MAXP = a.max_p; MAXV = a.max_v;
     cells = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
     cells.forEach(function(td, i) {
@@ -2311,7 +2371,7 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
     editing = false;
     document.body.classList.remove('entry');
     btn.textContent = '✏️ Data Entry Mode';
-    lbl.textContent = blanking ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
+    lbl.textContent = blanking ? 'Mode: 📄 Blank List' : (signing ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready');
   }
 
   function onRender(a) {
@@ -2350,11 +2410,11 @@ def _p8_get_foil_component():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p8_foil_component_v1")
+            _d = os.path.join(_root, "_p8_foil_component_v2")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_P8_FOIL_SHELL_HTML))
-            return components.declare_component("p8_foil_marks_component_v1", path=_d)
+            return components.declare_component("p8_foil_marks_component_v2", path=_d)
         except Exception:
             continue
     return None
@@ -8905,7 +8965,7 @@ body.blankmode #marksSet { display:none; }
 
                 with st.expander("⚙️ Heading / Max Marks / Date (print list ke liye)", expanded=False):
                     _s1, _s2 = st.columns(2)
-                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. KRG PG (Auto.) College, Gwalior", key="p8_inst")
+                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior", key="p8_inst")
                     p8_date = _s2.text_input("📆 Exam Date (jaise 14-05-2026):", key=f"p8_date_{_sh}")
                     _auto_cls = " ".join(x for x in [
                         p8_subject if p8_subject != "— सभी —" else "",
@@ -8979,14 +9039,15 @@ body.blankmode #marksSet { display:none; }
                     _p8_css = p8_foil_css(p8_font)
                     _p8_pages = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, paper_line=p8_paper)
                     _p8_blank = p8_foil_pages(p8_inst, p8_date, p8_class, p8_rows, p8_max_p, p8_max_v, p8_font, blank=True, paper_line=p8_paper)
+                    _p8_sign = p8_sign_pages(p8_inst, p8_date, p8_class, p8_rows, p8_font, paper_line=p8_paper)
                     _p8_data_sig = _p8_hl.md5(("|".join(p8_keys) + "##" + p8_scope_key.upper() + f"##{p8_max_p}/{p8_max_v}").encode("utf-8")).hexdigest()[:12]
-                    _p8_dom_sig = _p8_hl.md5((_p8_css + _p8_pages + _p8_blank).encode("utf-8")).hexdigest()[:12]
+                    _p8_dom_sig = _p8_hl.md5((_p8_css + _p8_pages + _p8_blank + _p8_sign).encode("utf-8")).hexdigest()[:12]
                     _p8_comp = _p8_get_foil_component()
                     if _p8_comp is None:
                         st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
                     else:
                         _p8_ret = _p8_comp(
-                            css=_p8_css, marks_html=_p8_pages, blank_html=_p8_blank,
+                            css=_p8_css, marks_html=_p8_pages, blank_html=_p8_blank, sign_html=_p8_sign,
                             max_p=int(p8_max_p), max_v=int(p8_max_v), data_sig=_p8_data_sig, dom_sig=_p8_dom_sig,
                             can_save=bool(p8_can_edit), status=st.session_state.get("p8_status", ""),
                             fill=(st.session_state.get("p8_fill") if (st.session_state.get("p8_fill") or {}).get("sig") == _p8_data_sig else None),
