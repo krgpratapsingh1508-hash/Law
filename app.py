@@ -2091,7 +2091,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;}"
         ".bar button{padding:5px 12px;margin-left:6px;cursor:pointer;}"
-        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;}}"
+        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}}"
     )
     return ('<!DOCTYPE html><html><head><meta charset="utf-8"><style>' + css + '</style></head><body>'
             '<div class="bar"><span class="exam" style="display:none">Project and Viva-Voce</span>'
@@ -2119,7 +2119,7 @@ def p8_foil_css(font_px=14):
         "td.over{background:#ffd6d6;}"
         "#blankSet{display:none;}body.blankmode #blankSet{display:block;}body.blankmode #marksSet{display:none;}"
         "#blankSet td{height:24px;}"
-        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}.page{max-width:none;margin:0;}td.over{background:none;}}"
+        "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}html,body{overflow:visible !important;height:auto !important;}#sw{height:auto !important;overflow:visible !important;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}td.over{background:none;}}"
     )
 
 
@@ -7614,7 +7614,7 @@ else:
                                     th {{ background-color: #f2f2f2; font-weight: bold; }}
                                     .pgno {{ text-align: center; font-size: 11px; font-weight: bold; margin-top: 8px; }}
                                     @page {{ size: A4; margin: 10mm; }}
-                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; }} }}
+                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; position: relative; min-height: 270mm; padding-bottom: 12mm; }} .pgno {{ position: absolute; left: 0; right: 0; bottom: 4mm; margin: 0; }} }}
                                 </style>
                             </head>
                             <body>
@@ -7688,7 +7688,7 @@ else:
                                     th {{ background-color: #f2f2f2; font-weight: bold; }}
                                     .pgno {{ text-align: center; font-size: 11px; font-weight: bold; margin-top: 8px; }}
                                     @page {{ size: A4; margin: 10mm; }}
-                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; }} }}
+                                    @media print {{ .bar {{ display: none; }} body {{ margin: 0; }} .wrapper {{ margin: 0 auto; position: relative; min-height: 270mm; padding-bottom: 12mm; }} .pgno {{ position: absolute; left: 0; right: 0; bottom: 4mm; margin: 0; }} }}
                                 </style>
                             </head>
                             <body>
@@ -7850,7 +7850,7 @@ else:
                                 td.l {{ text-align:left; }}
                                 .pgno {{ text-align:center; font-size:11px; font-weight:bold; margin-top:8px; }}
                                 @page {{ size: A4; margin: 10mm; }}
-                                @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ margin:0; }} }}
+                                @media print {{ .bar {{ display:none; }} body {{ margin:0; }} .page {{ margin:0; position:relative; box-sizing:border-box; min-height:272mm; padding-bottom:10mm; }} .pgno {{ position:absolute; left:0; right:0; bottom:3mm; margin:0; }} }}
                               </style>
                             </head>
                             <body>
