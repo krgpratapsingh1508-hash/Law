@@ -1399,7 +1399,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P14": "CL / OL Application", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P14": "Leave Application", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -1594,6 +1594,7 @@ def _load_panel_names_cached():
             for _pk, _pv in DEFAULT_PANELS.items():
                 if isinstance(_pn, dict) and _pk not in _pn: _pn[_pk] = _pv
             if isinstance(_pn, dict) and _pn.get("P8") == "Project & Viva-Voce panel": _pn["P8"] = DEFAULT_PANELS["P8"]
+            if isinstance(_pn, dict) and _pn.get("P14") in ("CL / OL Application", "Leave application"): _pn["P14"] = DEFAULT_PANELS["P14"]
             return _pn
         except: return DEFAULT_PANELS.copy()
     return DEFAULT_PANELS.copy()
@@ -5155,9 +5156,43 @@ def _p14_dmy(s):
     t = pd.to_datetime(s, errors="coerce")
     return t.strftime("%d-%m-%Y") if pd.notna(t) else str(s)
 
+def _p14_cl_letter_html(rec, cfg):
+    """CL (आकस्मिक अवकाश) ka Hindi application — Word wale format jaisa: double border, 'प्रति,' se 'भवदीय' tak."""
+    esc = _html_escape_lib.escape
+    _d = lambda x: (lambda t: t.strftime("%d/%m/%Y") if pd.notna(t) else str(x))(pd.to_datetime(x, errors="coerce"))
+    one_day = str(rec["From Date"]) == str(rec["To Date"])
+    fr, to = _d(rec["From Date"]), _d(rec["To Date"])
+    on_dt = f"दिनांक <b>{fr}</b> को" if one_day else f"दिनांक <b>{fr}</b> से <b>{to}</b> तक"
+    of_dt = f"दिनांक <b>{fr}</b> का" if one_day else f"दिनांक <b>{fr}</b> से <b>{to}</b> तक ({esc(rec['Days'])} दिन) का"
+    name = esc(rec["Applicant Name"])
+    desig = str(rec["Designation"]).strip() or "अतिथि विद्वान"
+    reason = str(rec["Reason"]).strip()
+    why = f"{esc(reason)} के" if reason else "अतिआवश्यक कार्य होने"
+    sig2 = esc(desig) + (f" ({esc(rec['Department'])})" if str(rec["Department"]).strip() else "")
+    css = ("*{box-sizing:border-box}body{font-family:'Noto Sans Devanagari','Nirmala UI',Mangal,Arial,sans-serif;color:#111;background:#fff;margin:0;padding:8px}"
+           ".bar{text-align:center;margin-bottom:8px}.bar button{padding:9px 28px;border:0;border-radius:24px;background:#5A1422;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
+           ".pg{max-width:780px;margin:0 auto;border:3px double #333;padding:14mm 12mm;min-height:150mm;font-size:16px;line-height:1.9}"
+           ".ad{margin-left:34px}.sb{margin:12px 0}.sg{display:flex;justify-content:space-between;margin-top:42px}.sg .r{text-align:left}"
+           "p{margin:8px 0;text-align:justify}"
+           "@page{size:A4 portrait;margin:10mm}@media print{.bar{display:none}body{padding:0}.pg{max-width:none}}")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{css}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div><div class='pg'>"
+            f"<div>प्रति,</div><div class='ad'>{esc(cfg['authority'])}<br>शा.के.आर.जी. महाविद्यालय<br>ग्वालियर, मध्यप्रदेश</div>"
+            "<div class='sb'>विषय :- आकस्मिक अवकाश स्वीकृत करने बावत्।</div>"
+            "<div>महोदय,</div>"
+            f"<p>उपरोक्त विषयान्तर्गत निवेदन है कि मैं (<b>{name}</b>) महाविद्यालय के विधि संस्थान में {esc(desig)} के रूप में कार्यरत हूँ। "
+            f"{on_dt} {why} कारण मैं कार्यालय में उपस्थित होने में असमर्थ हूँ।</p>"
+            f"<p>अतः माननीय प्राचार्य महोदय से विनम्रतापूर्वक निवेदन है कि मुझे {of_dt} आकस्मिक अवकाश प्रदान करने की कृपा करें। "
+            "इस कार्य हेतु मैं आपका आभारी रहूँगा।</p><p>धन्यवाद</p>"
+            f"<div class='sg'><div>स्थान: ग्वालियर<br>दिनांक: {_d(rec['Application Date'])}</div>"
+            f"<div class='r'>भवदीय<br><b>{name}</b><br>{sig2}</div></div>"
+            "</div></body></html>")
+
 def _p14_letter_html(rec, cfg):
     """A4 par chhapne layak Hindi application (Principal ke naam) + anushansa / aadesh ka box."""
     esc = _html_escape_lib.escape
+    if str(rec["Leave Type"]).upper() == "CL":
+        return _p14_cl_letter_html(rec, cfg)
     lname = _p14_leave_name(rec["Leave Type"], cfg)
     dept = f", {esc(rec['Department'])}" if str(rec["Department"]).strip() else ""
     addr = (f"<p>अवकाश अवधि में मेरा पता / संपर्क: {esc(rec['Address During Leave'])}</p>"
@@ -5190,7 +5225,7 @@ def _p14_letter_html(rec, cfg):
 def render_p14_leave():
     cfg = _p14_settings()
     df = _p14_load()
-    st.header(f"🗓️ {get_panel_title('P14')} (CL / OL Application)")
+    st.header(f"🗓️ {get_panel_title('P14')}")
     tabs = st.tabs(["📝 Naya Application", "📋 Register", "⚙️ Settings"])
 
     # ---------- 1. Naya application ----------
