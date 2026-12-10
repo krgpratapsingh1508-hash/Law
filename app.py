@@ -1383,7 +1383,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P14": "CL / OL Application", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -4878,6 +4878,202 @@ def _p1_render_photo_tab():
             st.success(f"✅ {_msg[0]} photos save ho gayi.")
             if _msg[1]:
                 st.warning("Ye files kisi student se match nahi hui / save nahi hui: " + ", ".join(_msg[1][:30]))
+
+
+# ==========================================================
+# 🗓️ P14: CL / OL Application (Leave application banana, register, status, print)
+# ==========================================================
+P14_FILE = "leave_applications.csv"
+P14_SETTINGS_FILE = "p14_settings.json"
+P14_COLS = ["App No.", "Application Date", "Applicant Name", "Designation", "Department", "Leave Type",
+            "From Date", "To Date", "Days", "Reason", "Address During Leave", "Status", "Remark", "Created At"]
+P14_STATUS = ["Pending", "Approved", "Rejected"]
+
+def _p14_settings():
+    d = {"ol_label": "Other Leave",
+         "institute": "Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior",
+         "authority": "प्राचार्य महोदय"}
+    try:
+        with open(P14_SETTINGS_FILE, "r", encoding="utf-8") as fh:
+            d.update({k: v for k, v in json.load(fh).items() if k in d and str(v).strip()})
+    except Exception:
+        pass
+    return d
+
+def _p14_save_settings(d):
+    with open(P14_SETTINGS_FILE, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+
+def _p14_load():
+    try:
+        df = pd.read_csv(P14_FILE, dtype=str, encoding="utf-8-sig").fillna("")
+    except Exception:
+        df = pd.DataFrame(columns=P14_COLS)
+    for c in P14_COLS:
+        if c not in df.columns:
+            df[c] = ""
+    return df[P14_COLS].copy()
+
+def _p14_save(df):
+    df[P14_COLS].to_csv(P14_FILE, index=False, encoding="utf-8-sig")
+
+def _p14_leave_name(code, cfg):
+    return "Casual Leave (CL)" if str(code).upper() == "CL" else f"{cfg['ol_label']} (OL)"
+
+def _p14_dmy(s):
+    t = pd.to_datetime(s, errors="coerce")
+    return t.strftime("%d-%m-%Y") if pd.notna(t) else str(s)
+
+def _p14_letter_html(rec, cfg):
+    """A4 par chhapne layak Hindi application (Principal ke naam) + anushansa / aadesh ka box."""
+    esc = _html_escape_lib.escape
+    lname = _p14_leave_name(rec["Leave Type"], cfg)
+    dept = f", {esc(rec['Department'])}" if str(rec["Department"]).strip() else ""
+    addr = (f"<p>अवकाश अवधि में मेरा पता / संपर्क: {esc(rec['Address During Leave'])}</p>"
+            if str(rec["Address During Leave"]).strip() else "")
+    one_day = str(rec["From Date"]) == str(rec["To Date"])
+    period = (f"दिनांक <b>{_p14_dmy(rec['From Date'])}</b>" if one_day else
+              f"दिनांक <b>{_p14_dmy(rec['From Date'])}</b> से <b>{_p14_dmy(rec['To Date'])}</b> तक")
+    css = ("*{box-sizing:border-box}body{font-family:'Noto Sans Devanagari','Nirmala UI',Arial,sans-serif;color:#111;background:#fff;margin:0;padding:8px}"
+           ".bar{text-align:center;margin-bottom:8px}.bar button{padding:9px 28px;border:0;border-radius:24px;background:#5A1422;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
+           ".pg{max-width:780px;margin:0 auto;border:1px solid #bbb;padding:18mm 16mm;min-height:270mm;position:relative;font-size:16px;line-height:1.75}"
+           ".in{text-align:center;font-weight:800;font-size:19px;color:#5A1422}.ref{display:flex;justify-content:space-between;font-size:14px;margin:6px 0 14px}"
+           ".sb{font-weight:700;margin:14px 0 10px}.sg{margin-top:36px;margin-left:55%;text-align:left;font-weight:600}"
+           ".bx{position:absolute;left:16mm;right:16mm;bottom:14mm;border:1px solid #000;padding:8px 12px;font-size:14px;line-height:1.6}"
+           ".bx .r{display:flex;justify-content:space-between;margin-top:26px;font-weight:600}"
+           "@page{size:A4 portrait;margin:10mm}@media print{.bar{display:none}body{padding:0}.pg{border:0;max-width:none;min-height:272mm;padding:10mm 8mm}.bx{left:8mm;right:8mm;bottom:8mm}}")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{css}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div><div class='pg'>"
+            f"<div class='in'>{esc(cfg['institute'])}</div>"
+            f"<div class='ref'><span>आवेदन क्र.: {esc(rec['App No.'])}</span><span>दिनांक: {_p14_dmy(rec['Application Date'])}</span></div>"
+            f"<p>सेवा में,<br>{esc(cfg['authority'])},<br>{esc(cfg['institute'])}.</p>"
+            f"<div class='sb'>विषय: {esc(lname)} हेतु आवेदन।</div>"
+            f"<p>महोदय / महोदया,<br>सविनय निवेदन है कि मुझे {period} (कुल <b>{esc(rec['Days'])}</b> दिन) का <b>{esc(lname)}</b> प्रदान करने की कृपा करें।</p>"
+            f"<p>कारण: {esc(rec['Reason'])}</p>{addr}<p>अतः आपसे निवेदन है कि उक्त अवकाश स्वीकृत करने की कृपा करें।</p>"
+            f"<div class='sg'>भवदीय / भवदीया,<br><br>{esc(rec['Applicant Name'])}<br>{esc(rec['Designation'])}{dept}</div>"
+            "<div class='bx'><b>कार्यालयीन टीप</b><br>अनुशंसा (विभागाध्यक्ष): ..........................................................<br>"
+            "आदेश: &nbsp;स्वीकृत / अस्वीकृत &nbsp;&nbsp;&nbsp; दिनांक: ....................."
+            "<div class='r'><span>विभागाध्यक्ष</span><span>लिपिक / प्रभारी</span><span>प्राचार्य</span></div></div>"
+            "</div></body></html>")
+
+def render_p14_leave():
+    cfg = _p14_settings()
+    df = _p14_load()
+    st.header(f"🗓️ {get_panel_title('P14')} (CL / OL Application)")
+    tabs = st.tabs(["📝 Naya Application", "📋 Register", "⚙️ Settings"])
+
+    # ---------- 1. Naya application ----------
+    with tabs[0]:
+        c1, c2, c3 = st.columns(3)
+        name = c1.text_input("👤 Applicant ka naam", key="p14_name")
+        desig = c2.text_input("🏷️ Designation", key="p14_desig", placeholder="Jaise: Assistant Professor")
+        dept = c3.text_input("🏛️ Department / Subject", key="p14_dept")
+        d1, d2, d3, d4 = st.columns(4)
+        ltype = d1.selectbox("Leave Type", ["CL", "OL"], format_func=lambda c: _p14_leave_name(c, cfg), key="p14_type")
+        f_dt = d2.date_input("📅 From Date", value=pd.Timestamp.now().date(), key="p14_from", format="DD/MM/YYYY")
+        t_dt = d3.date_input("📅 To Date", value=pd.Timestamp.now().date(), key="p14_to", format="DD/MM/YYYY")
+        a_dt = d4.date_input("🗒️ Application Date", value=pd.Timestamp.now().date(), key="p14_adate", format="DD/MM/YYYY")
+        days = (t_dt - f_dt).days + 1
+        if days < 1:
+            st.error("To Date, From Date se pehle nahi ho sakti.")
+        else:
+            st.caption(f"Kul din: **{days}**")
+        reason = st.text_area("✍️ Avkash ka kaaran", key="p14_reason", height=90)
+        addr = st.text_input("📍 Avkash avadhi me pata / sampark (optional)", key="p14_addr")
+        if st.button("💾 Save karein aur Application banayein", type="primary", key="p14_save_btn"):
+            if not name.strip():
+                st.error("Applicant ka naam likhein.")
+            elif days < 1:
+                st.error("Dates sahi karein.")
+            elif not reason.strip():
+                st.error("Avkash ka kaaran likhein.")
+            else:
+                _yr = str(a_dt.year)
+                _nums = pd.to_numeric(df["App No."].str.extract(r"-(\d+)$")[0], errors="coerce").dropna()
+                app_no = f"LV-{_yr}-{int(_nums.max() + 1) if len(_nums) else 1:03d}"
+                new = {"App No.": app_no, "Application Date": a_dt.isoformat(), "Applicant Name": name.strip(),
+                       "Designation": desig.strip(), "Department": dept.strip(), "Leave Type": ltype,
+                       "From Date": f_dt.isoformat(), "To Date": t_dt.isoformat(), "Days": str(days),
+                       "Reason": reason.strip(), "Address During Leave": addr.strip(), "Status": "Pending", "Remark": "",
+                       "Created At": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")}
+                _p14_save(pd.concat([df, pd.DataFrame([new])], ignore_index=True))
+                st.session_state["p14_last"] = app_no
+                st.rerun()
+        _last = st.session_state.get("p14_last")
+        if _last and (df["App No."] == _last).any():
+            st.success(f"✅ Application save ho gayi: {_last}")
+            components.html(_p14_letter_html(df[df["App No."] == _last].iloc[0], cfg), height=1100, scrolling=True)
+
+    # ---------- 2. Register ----------
+    with tabs[1]:
+        if df.empty:
+            st.info("Abhi koi application nahi hai.")
+        else:
+            f1, f2, f3 = st.columns(3)
+            ft = f1.selectbox("Leave Type", ["All", "CL", "OL"], key="p14_f_type")
+            fs = f2.selectbox("Status", ["All"] + P14_STATUS, key="p14_f_status")
+            fq = f3.text_input("🔎 Naam / App No.", key="p14_f_q")
+            v = df.copy()
+            if ft != "All": v = v[v["Leave Type"] == ft]
+            if fs != "All": v = v[v["Status"] == fs]
+            if fq.strip(): v = v[(v["Applicant Name"] + " " + v["App No."]).str.casefold().str.contains(fq.strip().casefold(), regex=False)]
+            show = v.copy()
+            for c in ("Application Date", "From Date", "To Date"):
+                show[c] = show[c].map(_p14_dmy)
+            st.dataframe(show.drop(columns=["Created At"]), use_container_width=True, hide_index=True)
+            st.download_button("⬇️ Register CSV", df.to_csv(index=False).encode("utf-8-sig"),
+                               file_name="leave_applications.csv", mime="text/csv", key="p14_dl_csv")
+
+            st.markdown("##### 🔧 Ek application chunein (print / status / delete)")
+            if v.empty:
+                st.info("Is filter me koi application nahi.")
+            else:
+                pick = st.selectbox("Application", list(v["App No."]), key="p14_pick",
+                                    format_func=lambda a: " | ".join([a, v.loc[v["App No."] == a, "Applicant Name"].iloc[0],
+                                                                      v.loc[v["App No."] == a, "Leave Type"].iloc[0]]))
+                rec = df[df["App No."] == pick].iloc[0]
+                s1, s2 = st.columns([1, 2])
+                new_status = s1.selectbox("Status", P14_STATUS, index=P14_STATUS.index(rec["Status"]) if rec["Status"] in P14_STATUS else 0,
+                                          key=f"p14_status_{pick}")
+                new_remark = s2.text_input("Remark", value=rec["Remark"], key=f"p14_remark_{pick}")
+                if st.button("💾 Status save karein", key=f"p14_status_save_{pick}"):
+                    df.loc[df["App No."] == pick, ["Status", "Remark"]] = [new_status, new_remark.strip()]
+                    _p14_save(df)
+                    st.success("Status update ho gaya.")
+                    st.rerun()
+                with st.expander("🖨️ Application dekhein / Print", expanded=False):
+                    components.html(_p14_letter_html(rec, cfg), height=1100, scrolling=True)
+                if confirm_select("Delete ki pushti chunein:", key=f"p14_del_ok_{pick}") and st.button("🗑️ Ye application delete karein", key=f"p14_del_{pick}"):
+                    _p14_save(df[df["App No."] != pick])
+                    st.session_state.pop("p14_last", None)
+                    st.rerun()
+
+            st.markdown("##### 📊 Saal-wise Summary (sirf Approved)")
+            ap = df[df["Status"] == "Approved"].copy()
+            if ap.empty:
+                st.caption("Abhi koi Approved application nahi.")
+            else:
+                ap["Year"] = pd.to_datetime(ap["From Date"], errors="coerce").dt.year.astype("Int64").astype(str)
+                ap["Days"] = pd.to_numeric(ap["Days"], errors="coerce").fillna(0).astype(int)
+                yr = st.selectbox("Saal", sorted(ap["Year"].unique(), reverse=True), key="p14_sum_year")
+                piv = ap[ap["Year"] == yr].pivot_table(index="Applicant Name", columns="Leave Type", values="Days", aggfunc="sum", fill_value=0)
+                for c in ("CL", "OL"):
+                    if c not in piv.columns: piv[c] = 0
+                piv = piv[["CL", "OL"]]
+                piv["Total"] = piv.sum(axis=1)
+                st.dataframe(piv.reset_index(), use_container_width=True, hide_index=True)
+
+    # ---------- 3. Settings ----------
+    with tabs[2]:
+        st.caption("Application me aane wale naam / line yahan se badlein.")
+        ol = st.text_input("OL ka poora naam (CL = Casual Leave)", value=cfg["ol_label"], key="p14_set_ol")
+        inst = st.text_input("Institute ka naam (application ke upar)", value=cfg["institute"], key="p14_set_inst")
+        auth = st.text_input("Kisko sambodhit (Sewa me)", value=cfg["authority"], key="p14_set_auth")
+        if st.button("💾 Settings save karein", key="p14_set_save"):
+            _p14_save_settings({"ol_label": ol.strip() or cfg["ol_label"], "institute": inst.strip() or cfg["institute"],
+                                "authority": auth.strip() or cfg["authority"]})
+            st.success("Settings save ho gayi.")
+            st.rerun()
 
 
 def render_p1_list_manager():
@@ -8875,6 +9071,12 @@ body.blankmode #marksSet { display:none; }
                                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                        key=f"p8_dl_{_sh}", use_container_width=True)
                 st.markdown("", unsafe_allow_html=True)
+
+        # ----------------------------------------------------------------------
+        # P14: CL / OL APPLICATION (Leave application + register)
+        # ----------------------------------------------------------------------
+        elif current_panel_id == "P14":
+            render_p14_leave()
 
         # ----------------------------------------------------------------------
         # P15: PANEL ADMIN (15 PANELS SUPREME ENGINE & NOTICE BOARD MANAGER)
