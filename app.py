@@ -6707,8 +6707,6 @@ else:
             """,
             unsafe_allow_html=True
         )
-        # 🗂️ P2 ke sub-panels (S2.1 / S2.2) — ab ek hi navigation list me, P2 ke THEEK niche
-        _P3_SUBS = ["↳ S3.1 : Document Submit Status", "↳ S3.2 : Admission & Payment Tracker"]
         # 🗂️ P7 ke 8 sub-panels (S7.1 se S7.8) — har ek ek Foil Format (F1 se F7) hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
             "↳ S7.1 : F1 - University Blank Foil": "University Official Blank Foil Sheets (Side-by-Side)",
@@ -6723,14 +6721,12 @@ else:
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
         _cur_nav = st.session_state.get("main_nav_choice") or (active_tabs_names[0] if active_tabs_names else "")
-        _cur_pid = "P3" if _cur_nav in _P3_SUBS else ("P7" if _cur_nav in _P7_SUBS else str(_cur_nav).split(" : ")[0])
+        _cur_pid = "P7" if _cur_nav in _P7_SUBS else str(_cur_nav).split(" : ")[0]
         _nav_options = []
         for _t in active_tabs_names:
             _nav_options.append(_t)
             _tid = _t.split(" : ")[0]
-            if _tid == "P3" and _cur_pid == "P3":
-                _nav_options.extend(_P3_SUBS)
-            elif _tid == "P7" and _cur_pid == "P7":
+            if _tid == "P7" and _cur_pid == "P7":
                 _nav_options.extend(_P7_SUBS)
 
         st.sidebar.markdown(
@@ -6741,11 +6737,7 @@ else:
         )
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
 
-        if selected_tab_ui in _P3_SUBS:
-            # S3.1 / S3.2 chuna -> panel P3 hi hai, sub-panel yaad rakho
-            current_panel_id = "P3"
-            st.session_state["p2_sub_panel_choice"] = selected_tab_ui
-        elif selected_tab_ui in _P7_SUBS:
+        if selected_tab_ui in _P7_SUBS:
             # S7.1..S7.7 chuna -> panel P7 hi hai, sub-panel (Foil Format) yaad rakho
             current_panel_id = "P7"
             st.session_state["p7_sub_panel_choice"] = selected_tab_ui
@@ -6770,229 +6762,11 @@ else:
             #    (Sirf Dropout / Passout status wale students pehle ki tarah bahar rahenge.)
             p2_authorized_db = exclude_inactive_students(live_db).copy()
 
-            # 🆕 2.1 "Save" ke baad (rerun ke baad) result message dikhao
-            _p21_move_msg = st.session_state.pop("p21_move_msg", None)
-            if _p21_move_msg:
-                st.success(_p21_move_msg)
             
             if p2_authorized_db.empty: 
                 st.warning("⚠️ मास्टर डेटाबेस वर्तमान में खाली है, इसलिए P3 में दिखाने के लिए कोई डेटा उपलब्ध नहीं है।")
             else:
-                # ==============================================================
-                # 🗂️ P2 ke andar 2 sub-panel: 2.1 (Document Submit Status) aur 2.2 (purana poora P2)
-                # ==============================================================
-                # ⚡ st.tabs me dono tab ka code har baar chalta hai (2.2 ka bhi, jo bhaari hai) — isliye radio: sirf chuna hua sub-panel chalta hai
-                # 🧭 Sub-panel ab sidebar me (P2 ke niche) chuna jaata hai
-                _p2_sub = st.session_state.get("p2_sub_panel_choice", _P3_SUBS[0])
-                if _p2_sub not in _P3_SUBS:
-                    _p2_sub = _P3_SUBS[0]
-
-                # ==============================================================
-                # 📄 2.1 — P2 ki list + "Document Submit Status" column + har row ke left me Submit / Not Submit Document button
-                # ==============================================================
-                if _p2_sub == _P3_SUBS[0]:
-                    st.subheader("📄 2.1 Document Submit Status")
-                    st.caption("हर छात्र के बाईं ओर ✅ Submit / ❌ Not Submit Document बटन दबाएँ — स्थिति सीधे मुख्य डेटाबेस में सेव हो जाएगी।")
-
-                    _P21_COL = "Document Submit Status"
-                    # 🔄 Save ke baad row-buttons ke keys badal jate hain, taaki purane click/focus ki halat kisi dusre student ke button par na chipke
-                    _p21_kv = int(st.session_state.get("p21_key_ver", 0))
-
-                    def _p21_set_status(row_idx, new_status):
-                        """Ek student ki Document Submit Status ko database me turant save karta hai."""
-                        _fresh_db = load_live_data()
-                        if _P21_COL not in _fresh_db.columns:
-                            _fresh_db[_P21_COL] = ""
-                        if row_idx in _fresh_db.index:
-                            _fresh_db.at[row_idx, _P21_COL] = new_status
-                            save_live_data(_fresh_db)
-
-                    p21_db = p2_authorized_db.copy()      # index = live_db ka asli index (isi se save hoga)
-                    if _P21_COL not in p21_db.columns:
-                        p21_db[_P21_COL] = ""
-                    for _c in ["Admission Year", "Subject", "Student Name", "Father Name", "Admission Application Number", _P21_COL]:
-                        if _c not in p21_db.columns:
-                            p21_db[_c] = ""
-                        p21_db[_c] = p21_db[_c].fillna("").astype(str).str.strip()
-
-                    # 🆕 Jo students 2.1 me Save ho chuke wo sirf 2.1 ki list se hatenge (database, 2.2 aur P15 me jaise the waise rahenge).
-                    #    Koi naya column nahi — Save ki gayi list ek chhoti JSON file me rehti hai.
-                    _P21_SAVED_FILE = "p21_saved_students.json"
-
-                    def _p21_key(_name, _father, _app):
-                        return f"{str(_app).strip()}|{str(_name).strip()}|{str(_father).strip()}".lower()
-
-                    def _p21_load_saved():
-                        """{student-key: saved status} — purani list wali file ho to sabko 'Submit' maana jayega."""
-                        try:
-                            with open(_P21_SAVED_FILE, "r", encoding="utf-8") as _f:
-                                _d = json.load(_f)
-                            if isinstance(_d, list):
-                                return {str(_k): "Submit" for _k in _d}
-                            return {str(_k): str(_v) for _k, _v in dict(_d).items()}
-                        except Exception:
-                            return {}
-
-                    def _p21_write_saved(_d):
-                        with open(_P21_SAVED_FILE, "w", encoding="utf-8") as _f:
-                            json.dump(_d, _f, ensure_ascii=False, indent=2)
-
-                    # Status ko pehle saaf karo (sirf "Submit" / "Not Submit Document", warna khaali)
-                    p21_db[_P21_COL] = p21_db[_P21_COL].apply(lambda v: v if v in ("Submit", "Not Submit Document") else "")
-
-                    _p21_saved = _p21_load_saved()
-                    if _p21_saved and not p21_db.empty:
-                        _keys_now = p21_db.apply(lambda _r: _p21_key(_r["Student Name"], _r["Father Name"],
-                                                                    _r["Admission Application Number"]), axis=1)
-                        _saved_status = _keys_now.map(_p21_saved)                      # NaN = Save nahi hua
-                        # 🙈 Sirf "Submit" wali rows hide hongi — "Not Submit Document" wali row Save ke baad bhi list me rahegi
-                        _hide_mask = _saved_status.notna() & (_saved_status == p21_db[_P21_COL]) & (p21_db[_P21_COL] == "Submit")
-                        # 🔁 Save ke baad jis student ka status badal gaya / hat gaya (P15 me), uski purani Save-entry hata do —
-                        #    wo 2.1 me wapas dikhega aur dobara Save dabane par hi hatega
-                        _stale = set(_keys_now[_saved_status.notna() & ~_hide_mask])
-                        if _stale:
-                            _p21_saved = {_k: _v for _k, _v in _p21_saved.items() if _k not in _stale}
-                            try:
-                                _p21_write_saved(_p21_saved)
-                            except Exception:
-                                pass
-                        p21_db = p21_db[~_hide_mask]
-
-                    p21_view = p21_db.copy()
-
-                    # ---- 🔎 P15 jaisa inline column-search: header ke theek neeche har column ka search box
-                    #      (widget values session_state me pehle se hoti hain, isliye filter list/count/pagination se PEHLE lag jata hai)
-                    _cf_defs = [("p21_cf_name", "Student Name"), ("p21_cf_father", "Father Name"),
-                                ("p21_cf_app", "Admission Application Number"), ("p21_cf_subj", "Subject"),
-                                ("p21_cf_status", _P21_COL)]
-
-                    def _p21_clear_cf():
-                        for _k, _ in _cf_defs:
-                            st.session_state[_k] = ""
-
-                    _cf_active = False
-                    for _k, _col in _cf_defs:
-                        _q = str(st.session_state.get(_k, "") or "").strip().lower()
-                        if _q:
-                            _cf_active = True
-                            p21_view = p21_view[p21_view[_col].str.lower().str.contains(_q, regex=False)]
-
-                    _n_sub = int((p21_view[_P21_COL] == "Submit").sum())
-                    _n_not = int((p21_view[_P21_COL] == "Not Submit Document").sum())
-                    _n_unm = int((p21_view[_P21_COL] == "").sum())
-                    st.write(f"कुल छात्र: **{len(p21_view)}**  |  ✅ Submit: **{_n_sub}**  |  ❎ Not Submit Document: **{_n_not}**  |  ⏳ Not Marked: **{_n_unm}**")
-                    if _cf_active:
-                        st.button("🧹 सर्च साफ़ करें", key="p21_cf_clear", on_click=_p21_clear_cf)
-
-                    # ---- 💾 Save: jin students ka "Document Submit Status" 'Submit' hai unki poori row 2.1 ki list se hat jayegi.
-                    #      "Not Submit Document" aur khaali (Not Marked) wale students list me rahenge.
-                    _n_ready_p21 = int((p21_db[_P21_COL] == "Submit").sum())
-                    # 🙈 Button tabhi dikhega jab kam se kam ek student ka status aaya ho; Save ke baad wo rows hat jati hain, isliye button bhi hide ho jata hai
-                    if _n_ready_p21 > 0 and st.button(f"💾 Save ({_n_ready_p21} rows 2.1 se hategi)",
-                                 key="p21_save_hide_submit_btn", type="primary",
-                                 help="Jinka Document Submit Status 'Submit' hai, unki poori row 2.1 se hata deta hai. 'Not Submit Document' wali rows list me rahengi (2.2 aur P15 me sab pehle jaisa rahega)."):
-                        _marked_rows = p21_db[p21_db[_P21_COL] == "Submit"]
-                        _p21_new = {_p21_key(_r["Student Name"], _r["Father Name"], _r["Admission Application Number"]): _r[_P21_COL]
-                                    for _, _r in _marked_rows.iterrows()}
-                        _p21_write_saved({**_p21_load_saved(), **_p21_new})
-                        st.session_state["p21_key_ver"] = _p21_kv + 1
-                        st.session_state["p21_move_msg"] = f"✅ {len(_p21_new)} Submit students save ho gaye aur unki row 2.1 ki list se hata di gayi। ❎ Not Submit Document wali rows list me hi rahengi।"
-                        st.rerun()
-
-                    # 🔀 List Order Selector — 2.2 jaisa hi Sort Order system ab 2.1 me bhi
-                    #    (sirf list ka dikhne wala order badalta hai; har row ka asli index wahi rehta hai,
-                    #     isliye ✅ / ❎ aur Save usi student par lagte hain jo screen par dikh raha hai)
-                    p21_sort_order_choice = st.selectbox(
-                        "🔀 लिस्ट किस क्रम में करें (Sort Order):",
-                        options=[
-                            "डिफ़ॉल्ट क्रम (जैसा डेटा है)",
-                            "Student Name (अल्फाबेटिक A-Z क्रम में)",
-                            "Subject → Student Name (पहले Subject, फिर नाम अनुसार A-Z)"
-                        ],
-                        key="p21_sort_order_choice"
-                    )
-                    if not p21_view.empty:
-                        if p21_sort_order_choice.startswith("Subject"):
-                            # 🔤 पहले Subject के अल्फाबेटिक क्रम में, फिर उसी Subject के अंदर Student Name A-Z
-                            p21_view = p21_view.assign(
-                                _sk1=p21_view["Subject"].astype(str).str.strip().str.upper(),
-                                _sk2=p21_view["Student Name"].astype(str).str.strip().str.upper()
-                            ).sort_values(by=["_sk1", "_sk2"], ascending=[True, True], kind="mergesort"
-                            ).drop(columns=["_sk1", "_sk2"])
-                        elif p21_sort_order_choice.startswith("Student Name"):
-                            # 🔤 Alphabetical (A-Z) क्रम — Student Name के आधार पर
-                            p21_view = p21_view.assign(
-                                _sk=p21_view["Student Name"].astype(str).str.strip().str.upper()
-                            ).sort_values(by=["_sk"], ascending=[True], kind="mergesort"
-                            ).drop(columns=["_sk"])
-                        # "डिफ़ॉल्ट क्रम" चुनने पर कोई sort नहीं — डेटा जैसा है वैसा ही क्रम रहेगा
-
-                    # ---- pagination (buttons zyada hone se page heavy na ho)
-                    _start = 0
-                    p21_page_df = p21_view.iloc[0:0]
-                    if not p21_view.empty:
-                        pg1, pg2 = st.columns(2)
-                        with pg1:
-                            p21_page_size = st.selectbox("एक पेज पर कितनी rows:", [5, 10, 25, 50, 100], key="p21_page_size")
-                        _total_pages = max(1, (len(p21_view) + p21_page_size - 1) // p21_page_size)
-                        # filter lagne par pages kam ho jaayein to page number automatically 1 par
-                        if int(st.session_state.get("p21_page_no", 1)) > _total_pages:
-                            st.session_state["p21_page_no"] = 1
-                        with pg2:
-                            p21_page_no = st.number_input(f"पेज नंबर (1 – {_total_pages}):", min_value=1, max_value=_total_pages,
-                                                          value=1, step=1, key="p21_page_no")
-                        _start = (int(p21_page_no) - 1) * p21_page_size
-                        p21_page_df = p21_view.iloc[_start:_start + p21_page_size]
-
-                    # ---- header row
-                    _W = [0.7, 0.7, 0.6, 2.3, 2.1, 1.9, 2.3, 1.8]
-                    st.markdown(
-                        "<style>"
-                        "[class*='st-key-p21_btn_'] button{min-height:1.9rem !important;height:1.9rem !important;"
-                        "padding:0 .55rem !important;font-size:.95rem !important;line-height:1 !important;"
-                        "border-radius:6px !important;width:auto !important;}"
-                        "[class*='st-key-p21_btn_'] button p{font-size:.95rem !important;margin:0 !important;}"
-                        "[class*='st-key-p21_btn_'] button[kind='secondary']:focus:not(:hover):not(:active){"
-                        "border-color:rgba(49,51,63,.2) !important;color:inherit !important;box-shadow:none !important;outline:none !important;}"
-                        "</style>",
-                        unsafe_allow_html=True)
-                    st.caption("✅ = Submit   |   ❎ = Not Submit Document")
-                    _h = st.columns(_W)
-                    for _hc, _lbl in zip(_h, ["✅", "❎", "S. No.", "Student Name", "Father Name",
-                                              "Application No.", "Subject", _P21_COL]):
-                        _hc.markdown(f"**{_lbl}**")
-
-                    # ---- search-box row (header aur pehli data-row ke beech) — hamesha dikhti hai, taaki khaali result me bhi saaf kar sakein
-                    _fr = st.columns(_W)
-                    for _ci, (_k, _col) in zip([3, 4, 5, 6, 7], _cf_defs):
-                        _fr[_ci].text_input(_col, key=_k, placeholder="🔎 खोजें...", label_visibility="collapsed")
-                    st.markdown("---")
-
-                    if p21_view.empty:
-                        st.info("इन फ़िल्टर्स के अनुसार कोई छात्र नहीं मिला।")
-                    else:
-                        _pretty = {"Submit": "✅ Submit", "Not Submit Document": "❎ Not Submit Document", "": "—"}
-                        for _n, (_ridx, _r) in enumerate(p21_page_df.iterrows(), start=_start + 1):
-                            _ridx = int(_ridx)
-                            _cur = _r[_P21_COL]
-                            _c = st.columns(_W)
-                            _c[0].button("✅", key=f"p21_btn_sub_{_ridx}_v{_p21_kv}", help="Submit",
-                                         type="secondary",   # 🔕 laal (selected) look hata diya — abhi ka status sabse right wale column me likha dikhta hai,
-                                         on_click=_p21_set_status, args=(_ridx, "Submit"))
-                            _c[1].button("❎", key=f"p21_btn_not_{_ridx}_v{_p21_kv}", help="Not Submit Document",
-                                         type="secondary",
-                                         on_click=_p21_set_status, args=(_ridx, "Not Submit Document"))
-                            _c[2].write(_n)
-                            _c[3].write(_r["Student Name"])
-                            _c[4].write(_r["Father Name"])
-                            _c[5].write(_r["Admission Application Number"])
-                            _c[6].write(_r["Subject"])
-                            _c[7].write(_pretty[_cur])
-
-                # ==============================================================
-                # 🎓 2.2 — P2 me jo kuch pehle se tha, wo sab bilkul waisa hi (sirf ek level andar)
-                # ==============================================================
-                if _p2_sub == _P3_SUBS[1]:
+                if True:  # S3.2 ab seedha P3 hai (sub-panel nahi)
                     # 🟢 Fix: "Student Abc Id" ko galti se "Student Abc ld" (typo) mein rename kar diya jaata tha,
                     # jisse yeh column aage 'Student Abc Id' naam se dhoondhne par nahi milta tha aur khaali dikhta tha.
                     column_mapping_fixes = {
