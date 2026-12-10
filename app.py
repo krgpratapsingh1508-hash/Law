@@ -2147,7 +2147,7 @@ def p8_sign_pages(inst_line, date_line, class_line, rows, font_px=14, per_page=1
                   left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """📝 Student Sign. List: S. No. | Roll No. | Name | Father Name | Signature (marks nahi) — P7 ki Sign. List jaisi, rows unchi."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page, _p8_head_px(font_px, inst_line, date_line, class_line, paper_line), min_row_px=51, sig_block=False)
+    chunks = _p8_paginate(rows, font_px, per_page, _p8_head_px(font_px, inst_line, date_line, class_line, paper_line), min_row_px=51, sig_block=True)
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = "".join(f'<tr><td class="c">{r["sno"]}</td><td class="c">{esc(r["roll"])}</td>'
@@ -2158,6 +2158,7 @@ def p8_sign_pages(inst_line, date_line, class_line, rows, font_px=14, per_page=1
             + '<table><thead><tr><th style="width:7%">S. No.</th><th style="width:14%">Roll No.</th>'
             '<th style="width:26%">Name</th><th style="width:26%">Father Name</th><th style="width:27%">Signature</th></tr></thead>'
             f'<tbody>{body}</tbody></table>'
+            + (f'<div class="sig"><span>{esc(left_sig)}</span><span>{esc(right_sig)}</span></div>' if pi == len(chunks) else '')
             + f'<div class="pg">Page {pi} of {len(chunks)}</div></div>')
     return "".join(pages)
 
