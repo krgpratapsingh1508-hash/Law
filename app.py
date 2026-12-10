@@ -1382,15 +1382,6 @@ DEFAULT_CREDENTIALS = {
     "p8_project": {"password": "prj8123", "role": "p8_role", "label": "🎓 P8: Project & Viva-Voce panel"},
 }
 
-# 🏛️ College ka poora naam — har jagah yahi
-COLLEGE_FULL_NAME = "Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)"
-COLLEGE_FULL_NAME_UP = COLLEGE_FULL_NAME.upper()
-
-def _college_fix(txt):
-    """Text me college ka koi bhi chhota/purana naam (KRG, Kamla Raja ..., PG (Auto.) ...) ho to poora naam kar do."""
-    return re.sub(r"(?i)\bGovt\.?\s*(K\.?\s*R\.?\s*G\.?|Kamla\s*-?\s*Raja(\s+Girls)?)\s*(PG|P\.G\.|Post[- ]?Graduate)?\s*(\(Auto\.?\)|Autonomous)?\s*College(\s*,\s*Gwalior)?(\s*\(M\.?\s*P\.?\))?",
-                  COLLEGE_FULL_NAME, str(txt))
-
 DEFAULT_PANELS = {
     "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P14": "CL / OL Application", "P15": "Panel admin"
 }
@@ -2020,7 +2011,7 @@ def p8_excel_bytes(inst_line, date_line, class_line, rows, max_p, max_v, left_si
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     bio = BytesIO(); wb.save(bio); return bio.getvalue()
 
-def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
+def _p8_paginate(rows, font_px, per_page=None, header_px=None, min_row_px=0):
     """A4 page ki bachi hui jagah ke hisaab se rows baantta hai (koi fixed 20 nahi).
     Jitni rows page me aa sakti hain utni aati hain; lambe naam (2 line) ho to kam, chhote ho to zyada.
     Aakhri page par Internal/External signature ki jagah bhi bachai jaati hai."""
@@ -2028,9 +2019,7 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
     line_h = f * 1.16                       # ek line ki ooonchai (px)
     pad = 5 * 2 + 1                         # td padding upar-neeche + border
     page_h = 277 * 96 / 25.4 - 28           # A4 (10mm margin) px me, minus .page padding
-    head_h = 3 * 1.15 * f * 1.16 + 12 + 4.2 * line_h + 14   # 3 heading lines + table header (max 4 lines) + margin
-    head_h += extra_head_lines * (1.05 * f * 1.16 + 2)   # Paper name wali extra heading line
-    head_h += 62                                          # 🏛️ header: 2 line naam + baayein logo (78px)
+    head_h = (header_px or _p8_head_px(f)) + 12 + 4.2 * line_h + 14 + 20   # upar ka header + table header (max 4 lines) + margin
     foot_h = 8 + line_h * 0.85 + 6          # "Page x of y"
     sig_h = 46 + 6 + line_h + 4 + 10        # signature block
     body_h = (page_h - head_h - foot_h) * (0.93 if f <= 18 else 0.85)   # safety (browser/PDF farak ke liye)
@@ -2043,10 +2032,10 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
         return sum(_aw.get(c, 650) for c in str(txt)) / 1000.0 * f
     def lines(txt, pct):
         avail = max(20.0, text_w * pct / 100.0 - 12)
-        return max(1, -(-int(_w(txt) * 1.08) // int(avail)))   # 8% word-wrap ka margin
+        return max(1, -(-int(_w(txt) * 1.18) // int(avail)))   # 18% word-wrap ka margin
     def row_h(r):
         n = max(lines(r.get("name", ""), 22), lines(r.get("father", ""), 25), lines(r.get("roll", ""), 13))
-        return n * line_h + pad
+        return max(n * line_h + pad, min_row_px)   # Sign. List ki unchi rows ka bhi hisaab
     pages, cur, used = [], [], 0.0
     for r in rows:
         h = row_h(r)
@@ -2061,40 +2050,101 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
     return pages or [[]]
 
 def _p8_logo_uri():
-    """P8 header ke baayein taraf ka 'institute logo.jpg' (nahi mila to '')."""
+    """P8 header ke baayein taraf ka 'institute logo.jpg' (safed kinara kaat kar; nahi mila to '')."""
     try:
         f = _institute_logo_file()
-        return _photo_thumb_uri(f, os.path.getmtime(f), 200) if f else ""
+        return _p8_trimmed_logo(f, os.path.getmtime(f)) if f else ""
     except Exception:
         return ""
 
-def _p8_header_html(inst_line):
-    """Sabse upar 'Institute of Law', uske neeche 'Govt. Kamla Raja Girls PG (Auto.) College, Gwalior' (poora naam), baayein taraf institute logo."""
-    esc = _html_escape_lib.escape
+@st.cache_data(show_spinner=False)
+def _p8_trimmed_logo(path, mtime, size=360):
+    """Logo ke chaaron taraf ki khali (safed) jagah hata kar square banata hai, taaki header me logo poora bada dikhe."""
+    from PIL import Image, ImageOps, ImageChops
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
+    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+    bg.alpha_composite(im)
+    im = bg.convert("RGB")
+    diff = ImageChops.difference(im, Image.new("RGB", im.size, (255, 255, 255))).convert("L")
+    box = diff.point(lambda v: 255 if v > 24 else 0).getbbox()
+    if box:
+        im = im.crop(box)
+    im = ImageOps.pad(im, (size, size), color=(255, 255, 255))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+# header ki har line: (font size em, line-height)
+_P8_HD = {"n1": (1.55, 1.2), "n2": (1.12, 1.25), "t1": (1.16, 1.3), "t2": (1.04, 1.3)}
+
+def _p8_inst_lines(inst_line):
     t = str(inst_line or "").strip()
     m = re.match(r"(?i)^\s*institute of law\s*,\s*(.+)$", t)
     lines = ["Institute of Law", m.group(1).strip()] if m else [t]
     # purana chhota naam ("Govt. KRG PG ...") ho to poora naam likho
-    lines = [_college_fix(x) for x in lines]
+    return [re.sub(r"(?i)\bGovt\.?\s*K\.?\s*R\.?\s*G\.?\s*(PG|P\.G\.)", "Govt. Kamla Raja Girls PG", x) for x in lines]
+
+def _p8_head_layout(font_px, inst_line="", date_line="", class_line="", paper_line=""):
+    """Header ki lines, logo ka size aur kul unchai (px). Logo ka size text ki unchai ke hisaab se banta hai."""
+    f = float(font_px)
+    names = _p8_inst_lines(inst_line)
+    items = [("n1", names[0])] + [("n2", x) for x in names[1:]]
+    items.append(("t1", "Project & Viva-Voce" + (f" ({date_line})" if date_line else "")))
+    items += [("t2", str(x).strip()) for x in (class_line, paper_line) if str(x or "").strip()]
+    logo, text_h = 6.0 * f, 0.0
+    for _ in range(2):   # logo bada hone par text ki jagah ghatti hai, isliye do baar hisaab
+        logo = min(max(text_h, 6.0 * f), 112.0)
+        avail = max(200.0, 680.0 - 2 * (logo + 14))
+        text_h = 0.0
+        for k, txt in items:
+            size, lh = _P8_HD[k]
+            rows_n = max(1, -(-int(len(txt) * 0.58 * size * f) // int(avail)))
+            text_h += rows_n * size * f * lh
+        text_h += 9   # naam aur Project line ke beech ki rekha
+    logo = int(round(min(max(text_h, 6.0 * f), 112.0)))
+    total = max(text_h, logo) + 8 + 4   # neeche padding + double line
+    return names, items, logo, total
+
+def _p8_head_px(font_px, inst_line="Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior",
+                date_line="00-00-0000", class_line="Class", paper_line=""):
+    return _p8_head_layout(font_px, inst_line, date_line, class_line, paper_line)[3]
+
+def _p8_header_html(inst_line, date_line="", class_line="", paper_line="", font_px=14, title="Project & Viva-Voce"):
+    """List ke upar ka poora header: baayein logo, beech me Institute / College / Project & Viva-Voce / Class / Paper, neeche double line."""
+    esc = _html_escape_lib.escape
+    names, items, logo, _ = _p8_head_layout(font_px, inst_line, date_line, class_line, paper_line)
+    parts = []
+    for i, (k, txt) in enumerate(items):
+        if k == "t1":
+            txt = title + (f" ({date_line})" if date_line else "")
+            parts.append('<div class="rule8"></div>')
+        parts.append(f'<div class="{k}">{esc(txt)}</div>')
     lg = _p8_logo_uri()
-    img = f'<img class="lg8" src="{lg}" alt="">' if lg else ''
-    sp = '<div class="sp8"></div>' if lg else ''
-    return f'<div class="hd8">{img}<div class="ht8">' + "".join(f'<div class="h1">{esc(x)}</div>' for x in lines) + f'</div>{sp}</div>'
+    box = f'width:{logo}px;height:{logo}px'
+    img = f'<img class="lg8" src="{lg}" alt="" style="{box}">' if lg else ''
+    sp = f'<div class="sp8" style="width:{logo}px"></div>' if lg else ''
+    return f'<div class="hd8">{img}<div class="ht8">' + "".join(parts) + f'</div>{sp}</div>'
+
+def _p8_header_css():
+    return (
+        ".hd8{display:flex;align-items:center;justify-content:center;gap:14px;padding-bottom:8px;border-bottom:4px double #000;}"
+        ".hd8 .lg8{object-fit:contain;flex:none;}.hd8 .sp8{flex:none;}.hd8 .ht8{flex:1 1 auto;min-width:0;text-align:center;font-weight:700;}"
+        + "".join(f".hd8 .{k}{{font-size:{v[0]}em;line-height:{v[1]};}}" for k, v in _P8_HD.items())
+        + ".hd8 .n1{text-transform:uppercase;}.hd8 .rule8{width:60%;margin:4px auto;border-top:1px solid #000;}"
+    )
 
 def p8_sign_pages(inst_line, date_line, class_line, rows, font_px=14, per_page=16,
                   left_sig="Internal Examiner", right_sig="External Examiner", paper_line=""):
     """📝 Student Sign. List: S. No. | Roll No. | Name | Father Name | Signature (marks nahi) — P7 ki Sign. List jaisi, rows unchi."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
+    chunks = _p8_paginate(rows, font_px, per_page, _p8_head_px(font_px, inst_line, date_line, class_line, paper_line), min_row_px=51)
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = "".join(f'<tr><td class="c">{r["sno"]}</td><td class="c">{esc(r["roll"])}</td>'
                        f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td><td></td></tr>' for r in chunk)
         pages.append(
-            '<div class="page sg">' + _p8_header_html(inst_line)
-            + f'<div class="h2">Project &amp; Viva-Voce &mdash; Student Sign. List{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
-            f'<div class="h2">{esc(class_line)}</div>'
-            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            '<div class="page sg">'
+            + _p8_header_html(inst_line, date_line, class_line, paper_line, font_px, "Project & Viva-Voce \u2014 Student Sign. List")
             + '<table><thead><tr><th style="width:7%">S. No.</th><th style="width:14%">Roll No.</th>'
             '<th style="width:26%">Name</th><th style="width:26%">Father Name</th><th style="width:27%">Signature</th></tr></thead>'
             f'<tbody>{body}</tbody></table>'
@@ -2108,7 +2158,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
     S. No. | Roll No. | Name | Father Name | Project File | Viva-Voce | Total Marks.
     Har page par jitni rows A4 me aa sakein utni (fixed 20 nahi); per_page dene par wo upper limit ban jaati hai."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
+    chunks = _p8_paginate(rows, font_px, per_page, _p8_head_px(font_px, inst_line, date_line, class_line, paper_line))
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = []
@@ -2121,10 +2171,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
                         f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
         pages.append(
             '<div class="page">'
-            + _p8_header_html(inst_line) +
-            f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
-            f'<div class="h2">{esc(class_line)}</div>'
-            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            + _p8_header_html(inst_line, date_line, class_line, paper_line, font_px)
             + '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
             '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
             f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
@@ -2141,7 +2188,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
         "td.c,th{text-align:center;}td.b{font-weight:700;}td.ab{text-align:center;color:#c00;font-weight:600;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
-        ".hd8{display:flex;align-items:center;justify-content:center;gap:16px;}.hd8 .lg8{width:78px;height:78px;object-fit:contain;flex:none;}.hd8 .sp8{display:none;}.hd8 .ht8{flex:0 1 auto;text-align:center;}"
+        + _p8_header_css() +
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;}"
         ".bar button{padding:5px 12px;margin-left:6px;cursor:pointer;}"
         "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}}"
@@ -2165,7 +2212,7 @@ def p8_foil_css(font_px=14):
         "td.c,th{text-align:center;}td.b{font-weight:700;}.ab{color:#c00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
-        ".hd8{display:flex;align-items:center;justify-content:center;gap:16px;}.hd8 .lg8{width:78px;height:78px;object-fit:contain;flex:none;}.hd8 .sp8{display:none;}.hd8 .ht8{flex:0 1 auto;text-align:center;}"
+        + _p8_header_css() +
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;font-size:14px;}"
         ".bar button{padding:5px 12px;margin:2px 0 2px 6px;cursor:pointer;}.bar button:disabled{opacity:.45;cursor:not-allowed;}"
         "#statusLbl{margin-right:8px;font-weight:600;}#modeLbl{margin-right:8px;}"
@@ -2184,7 +2231,7 @@ def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
     """Foil ke pages (sirf <div class="page">...). blank=False: Project/Viva ke khane editable (td.ed) + Total;
     blank=True: wahi list par marks ke khane khali (haath se bharne ke liye)."""
     esc = _html_escape_lib.escape
-    chunks = _p8_paginate(rows, font_px, per_page, 1 if str(paper_line or "").strip() else 0)
+    chunks = _p8_paginate(rows, font_px, per_page, _p8_head_px(font_px, inst_line, date_line, class_line, paper_line))
     pages = []
     for pi, chunk in enumerate(chunks, 1):
         body = []
@@ -2201,10 +2248,7 @@ def p8_foil_pages(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
                         f'<td>{esc(r["name"])}</td><td>{esc(r["father"])}</td>{marks}</tr>')
         pages.append(
             '<div class="page">'
-            + _p8_header_html(inst_line) +
-            f'<div class="h2">Project &amp; Viva-Voce{(" (" + esc(date_line) + ")") if date_line else ""}</div>'
-            f'<div class="h2">{esc(class_line)}</div>'
-            + (f'<div class="h2">{esc(str(paper_line).strip())}</div>' if str(paper_line or "").strip() else '')
+            + _p8_header_html(inst_line, date_line, class_line, paper_line, font_px)
             + '<table><thead><tr><th style="width:6%">S. No.</th><th style="width:13%">Roll No.</th>'
             '<th style="width:22%">Name</th><th style="width:25%">Father Name</th>'
             f'<th style="width:12%">Project File<br>({max_p} Marks)</th><th style="width:11%">Viva-Voce<br>({max_v} Marks)</th>'
@@ -2488,7 +2532,7 @@ def _p8_ocr_image(data_url):
 # Marks save hote hi ye file apne aap ban/update ho jaati hai.
 # ==========================================================
 CCE_BACKUP_DIR = "cce_mark_backups"
-CCE_BACKUP_COLLEGE = "GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
+CCE_BACKUP_COLLEGE = "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
 CCE_ROSTER_FILE = "cce_backup_roster.csv"
 CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Student Name", "Father Name", "Mother Name", "Unique ID", "Roll No.", "Order"]
 
@@ -4723,8 +4767,7 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
             + (f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
-            + "<div class='col0'>Institute of Law</div>"
-            f"<div class='col'>{COLLEGE_FULL_NAME}</div>"
+            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior</div>"
             "<div class='col2'>STUDENT DETAILS FORM</div>"
             + ("</div><div class='sp'></div></div>" if logo else "")
             + 
@@ -4973,14 +5016,13 @@ P14_STATUS = ["Pending", "Approved", "Rejected"]
 
 def _p14_settings():
     d = {"ol_label": "Other Leave",
-         "institute": "Institute of Law, Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)",
+         "institute": "Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior",
          "authority": "प्राचार्य महोदय"}
     try:
         with open(P14_SETTINGS_FILE, "r", encoding="utf-8") as fh:
             d.update({k: v for k, v in json.load(fh).items() if k in d and str(v).strip()})
     except Exception:
         pass
-    d["institute"] = _college_fix(d["institute"])     # purana chhota naam save ho to bhi poora naam
     return d
 
 def _p14_save_settings(d):
@@ -6250,7 +6292,7 @@ else:
 
                         col_tb1, col_tb2, col_tb3, col_tb4, col_tb5 = st.columns(5)
                         with col_tb1:
-                            custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)", key="p2_custom_head_line_1_final_fixed")
+                            custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="GOVT. KAMLARAJA GIRLS POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)", key="p2_custom_head_line_1_final_fixed")
                         with col_tb2:
                             custom_header_ugpg = st.text_input("2. Select Under Graduate/Post Graduate:", value=default_header_ugpg, key="p2_custom_head_line_ugpg_final_fixed")
                         with col_tb3:
@@ -6264,7 +6306,7 @@ else:
                     else:
                         st.caption("🙈 यह सेक्शन फ़िलहाल छुपा हुआ है। (Unhide करने पर पिछली सेटिंग बनी रहेगी)")
 
-                    custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)")
+                    custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)")
                     custom_header_ugpg = st.session_state.get("p2_custom_head_line_ugpg_final_fixed", default_header_ugpg)
                     custom_header_2 = st.session_state.get("p2_custom_head_line_2_final_fixed", "ADMISSION CONTROL & FEES PAYMENT REPORT SHEET")
                     custom_header_3 = st.session_state.get("p2_custom_head_line_3_final_fixed", default_header_3)
@@ -7321,7 +7363,7 @@ else:
                                             <div>Bundle No.....................</div>
                                         </div>
                                         <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
-                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
                                         </div>
                                         <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
                                             <span>Examination :- CCE</span>
@@ -7376,7 +7418,7 @@ else:
                                             <div>Bundle No.....................</div>
                                         </div>
                                         <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
-                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
                                         </div>
                                         <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
                                             <span>Examination :- CCE</span>
@@ -7665,7 +7707,7 @@ else:
                                 return (
                                     "<div class='blk'>"
                                     "<div class='meta'><div>Paper Code...................</div><div>Bundle No.....................</div></div>"
-                                    "<div class='clg'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+                                    "<div class='clg'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
                                     f"<div class='ir'><span>Examination :- <b class='h-exam'></b></span><span>{_u_right_span}</span></div>"
                                     "<div class='ir'><span>Subject: <b class='h-subj'></b></span><span>Paper: <b class='h-paper'></b></span></div>"
                                     "<div class='ir'><span>Maximum Marks: <b class='h-max'></b></span><span>Min Pass Marks: <b class='h-min'></b></span></div>"
@@ -7841,7 +7883,7 @@ else:
                                 _chunk = records_list[_ps:_ps + f2_rows_per_page]
                                 f2_pages_html += f"""
                                 <div class="wrapper">
-                                    <div class="title">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="title">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>
                                     <div class="meta-row">
                                         <span>Examination: CCE</span>
                                         <span>SCOPE: {chosen_option.upper()} ({target_db_year.upper()})</span>
@@ -7913,7 +7955,7 @@ else:
                                 _chunk = records_list[_ps:_ps + f3_rows_per_page]
                                 f3_pages_html += f"""
                                 <div class="wrapper">
-                                    <div class="center-txt">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="center-txt">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
                                     <div class="center-txt" style="font-size: 13px;">Scope: {chosen_option.upper()} | Mapped Year: {target_db_year}</div>
                                     <div class="border-bottom">CCE List (Internal Evaluation Master Log)</div>
                                     <table>
@@ -8049,7 +8091,7 @@ else:
                                 )
                                 t = f"""
                                 <div class="{_cls}">
-                                <div class="c1">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                <div class="c1">GOVT. KAMLARAJA GIRLS POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
                                 <div class="c2">{_esc(sig_class_line)}</div>
                                 <div class="c2">{_esc(sig_title_line)}</div>
                                 <table class="sg">
@@ -8304,7 +8346,7 @@ else:
                                     st.success(st.session_state.pop("p7_f5_flash"))
 
                                 _f5_head = (
-                                    '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                    '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
                                     f'<div class="meta" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f5_exam_h}</span><span><b>Session:</b> {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
                                 )
@@ -8528,7 +8570,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ P-1..P-%d ke marks F5 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
 
                             _f6_head = (
-                                '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f6_exam}</span><span><b>Session:</b> {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
@@ -8676,7 +8718,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
-                                '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f7_exam}</span><span><b>Session:</b> {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
@@ -8978,8 +9020,7 @@ body.blankmode #marksSet { display:none; }
 
                 with st.expander("⚙️ Heading / Max Marks / Date (print list ke liye)", expanded=False):
                     _s1, _s2 = st.columns(2)
-                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)", key="p8_inst")
-                    p8_inst = _college_fix(p8_inst)
+                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior", key="p8_inst")
                     p8_date = _s2.text_input("📆 Exam Date (jaise 14-05-2026):", key=f"p8_date_{_sh}")
                     _auto_cls = " ".join(x for x in [
                         p8_subject if p8_subject != "— सभी —" else "",
