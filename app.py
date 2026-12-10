@@ -3899,13 +3899,15 @@ def _photo_folder_sig():
     return tuple(out)
 
 @st.cache_data(show_spinner=False, max_entries=3)
-def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=()):
+def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(), p14_sig=()):
     """Excel + saari student photos + Master DB CSV copy — ek hi password-protected ZIP me (cache: photo/DB badle tabhi dobara banta hai)."""
     extra = [("student_photos/" + n, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
     if os.path.exists(DB_FILE):
         extra.append(("master_database_backup.csv", DB_FILE))
     # 📝 P7 ki CCE Mark Backup Excel files (session-wise) — upload par wapas P7 marks me bhar jaati hain
     extra += [("cce_mark_backups/" + n, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
+    # 🗓️ P14 Leave Application: record + naam/designation/department ki scroll lists + settings
+    extra += [("p14_data/" + n, n) for n, _, _ in p14_sig]
     return make_password_protected_zip(excel_bytes, inner_name, "", extra_files=extra)   # ZIP par password nahi; download par password lagta hai
 
 def photos_restore_from_zip(data):
@@ -3941,6 +3943,45 @@ def p15_cce_sig():
         except Exception:
             pass
     return tuple(out)
+
+def p15_p14_sig():
+    out = []
+    for _p in (P14_FILE, P14_LISTS_FILE, P14_SETTINGS_FILE):
+        if os.path.exists(_p):
+            out.append((_p, int(os.path.getmtime(_p)), os.path.getsize(_p)))
+    return tuple(out)
+
+def p15_restore_p14_from_zip(data):
+    """ZIP ke andar p14_data/ (leave_applications.csv, p14_lists.json, p14_settings.json) ko P14 me wapas rakho. Return records count (None = zip me P14 data nahi)."""
+    try:
+        import pyzipper as _zf
+        _open = lambda b: _zf.AESZipFile(io.BytesIO(b))
+    except Exception:
+        import zipfile as _zf
+        _open = lambda b: _zf.ZipFile(io.BytesIO(b))
+    n = None
+    with _open(data) as z:
+        try:
+            z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
+        except Exception:
+            pass
+        for info in z.infolist():
+            _fn = info.filename.replace("\\", "/")
+            if info.is_dir() or "p14_data/" not in _fn:
+                continue
+            base = os.path.basename(_fn)
+            raw = z.read(info)
+            if base == P14_FILE:
+                _d = pd.read_csv(io.BytesIO(raw), dtype=str, encoding="utf-8-sig").fillna("")
+                for _c in P14_COLS:
+                    if _c not in _d.columns: _d[_c] = ""
+                _p14_save(_d[P14_COLS])
+                n = len(_d)
+            elif base in (P14_LISTS_FILE, P14_SETTINGS_FILE):
+                json.loads(raw.decode("utf-8"))   # sahi JSON ho tabhi likho
+                with open(base, "wb") as fh:
+                    fh.write(raw)
+    return n
 
 def p15_restore_cce_from_zip(data):
     """ZIP ke andar cce_mark_backups/*.xlsx ho to unke marks P7 ke CCE Marks Database me bhar do (purane marks badal jaate hain).
@@ -5136,6 +5177,42 @@ def _p14_save_settings(d):
     with open(P14_SETTINGS_FILE, "w", encoding="utf-8") as fh:
         json.dump(d, fh, ensure_ascii=False, indent=2)
 
+P14_LISTS_FILE = "p14_lists.json"
+_P14_NEW = "➕ Naya jodein (type karein)"
+_P14_NONE = "— chunein —"
+
+def _p14_lists(df=None):
+    """Naam / Designation / Department ki scroll lists: saved file + ab tak ke saare records se (kabhi gum nahi hoti)."""
+    out = {"names": [], "desigs": [], "depts": []}
+    try:
+        with open(P14_LISTS_FILE, "r", encoding="utf-8") as fh:
+            _j = json.load(fh)
+        for k in out:
+            out[k] = [str(x).strip() for x in _j.get(k, []) if str(x).strip()]
+    except Exception:
+        pass
+    if df is not None and not df.empty:
+        for k, c in (("names", "Applicant Name"), ("desigs", "Designation"), ("depts", "Department")):
+            out[k] += [str(x).strip() for x in df[c].tolist() if str(x).strip()]
+    return {k: sorted(dict.fromkeys(v), key=lambda x: x.casefold()) for k, v in out.items()}
+
+def _p14_add_to_lists(name, desig, dept):
+    cur = _p14_lists()
+    for k, v in (("names", name), ("desigs", desig), ("depts", dept)):
+        v = str(v).strip()
+        if v and v not in cur[k]:
+            cur[k].append(v)
+    with open(P14_LISTS_FILE, "w", encoding="utf-8") as fh:
+        json.dump(cur, fh, ensure_ascii=False, indent=2)
+
+def _p14_pick(col, label, key, options, placeholder=""):
+    """Scroll list (saved options) + 'Naya jodein' — naya chunne par type karne ka box aata hai. Value return karta hai."""
+    opts = [_P14_NONE] + list(options) + [_P14_NEW]
+    sel = col.selectbox(label, opts, key=key + "_sel")
+    if sel == _P14_NEW:
+        return col.text_input("✍️ Naya likhein", key=key + "_new", placeholder=placeholder).strip()
+    return "" if sel == _P14_NONE else sel
+
 def _p14_load():
     try:
         df = pd.read_csv(P14_FILE, dtype=str, encoding="utf-8-sig").fillna("")
@@ -5226,14 +5303,26 @@ def render_p14_leave():
     cfg = _p14_settings()
     df = _p14_load()
     st.header(f"🗓️ {get_panel_title('P14')}")
-    tabs = st.tabs(["📝 Naya Application", "📋 Register", "⚙️ Settings"])
+    tabs = st.tabs(["📝 Naya Application", "📋 Record", "⚙️ Settings"])
+    _pl = _p14_lists(df)
 
     # ---------- 1. Naya application ----------
     with tabs[0]:
         c1, c2, c3 = st.columns(3)
-        name = c1.text_input("👤 Applicant ka naam", key="p14_name")
-        desig = c2.text_input("🏷️ Designation", key="p14_desig", placeholder="Jaise: Assistant Professor")
-        dept = c3.text_input("🏛️ Department / Subject", key="p14_dept")
+        def _p14_autofill():   # naam chunte hi uski pichhli designation / department chun do
+            _n = st.session_state.get("p14_name_sel")
+            _m = df[df["Applicant Name"] == _n]
+            if _n and not _m.empty:
+                _r = _m.iloc[-1]
+                if _r["Designation"] in _pl["desigs"]: st.session_state["p14_desig_sel"] = _r["Designation"]
+                if _r["Department"] in _pl["depts"]: st.session_state["p14_dept_sel"] = _r["Department"]
+        _ncol = c1
+        _nopts = [_P14_NONE] + _pl["names"] + [_P14_NEW]
+        _nsel = _ncol.selectbox("👤 Applicant ka naam", _nopts, key="p14_name_sel", on_change=_p14_autofill)
+        name = (_ncol.text_input("✍️ Naya likhein", key="p14_name_new").strip() if _nsel == _P14_NEW
+                else ("" if _nsel == _P14_NONE else _nsel))
+        desig = _p14_pick(c2, "🏷️ Designation", "p14_desig", _pl["desigs"], "Jaise: अतिथि विद्वान")
+        dept = _p14_pick(c3, "🏛️ Department / Subject", "p14_dept", _pl["depts"], "Jaise: विधि")
         d1, d2, d3, d4 = st.columns(4)
         ltype = d1.selectbox("Leave Type", ["CL", "OL"], format_func=lambda c: _p14_leave_name(c, cfg), key="p14_type")
         f_dt = d2.date_input("📅 From Date", value=pd.Timestamp.now().date(), key="p14_from", format="DD/MM/YYYY")
@@ -5263,6 +5352,7 @@ def render_p14_leave():
                        "Reason": reason.strip(), "Address During Leave": addr.strip(), "Status": "Pending", "Remark": "",
                        "Created At": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")}
                 _p14_save(pd.concat([df, pd.DataFrame([new])], ignore_index=True))
+                _p14_add_to_lists(name, desig, dept)
                 st.session_state["p14_last"] = app_no
                 st.rerun()
         _last = st.session_state.get("p14_last")
@@ -9710,7 +9800,14 @@ body.blankmode #marksSet { display:none; }
                                                 _p15_cce_msg = f" P7 CCE marks: {_cf} Excel se {_cm} entries restore ho gayin."
                                         except Exception as _p15_cce_err:
                                             st.warning(f"P7 CCE marks restore nahi ho paye: {_p15_cce_err}")
-                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg
+                                        _p15_p14_msg = ""
+                                        try:
+                                            _p14n = p15_restore_p14_from_zip(uploaded_master_file.getvalue())
+                                            if _p14n is not None:
+                                                _p15_p14_msg = f" P14 Leave Application: {_p14n} records (aur naam/designation/department lists) restore ho gayin."
+                                        except Exception as _p15_p14_err:
+                                            st.warning(f"P14 data restore nahi ho paya: {_p15_p14_err}")
+                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg + _p15_p14_msg
                                         
                                         # 🔒 सुरक्षित रीसेट मैकेनिज्म: काउंटर बदलते ही विजेट फ्रेश रीबूट हो जाएगा और पुराना डेटा मिट जाएगा
                                         st.session_state.p15_uploader_reset_counter += 1
@@ -9904,7 +10001,7 @@ body.blankmode #marksSet { display:none; }
                                 pass
                             p15_zip_bytes = _p15_zip_with_photos(p15_excel_bytes, p15_inner_filename, _p15_ph_sig,
                                                                  os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0,
-                                                                 p15_cce_sig())
+                                                                 p15_cce_sig(), p15_p14_sig())
                             st.download_button(
                                 label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
                                 data=p15_zip_bytes,
@@ -9915,7 +10012,7 @@ body.blankmode #marksSet { display:none; }
                                 on_click=_p15_zip_relock
                             )
                             st.button("🔒 वापस लॉक करें", key="p15_zip_relock_btn", on_click=_p15_zip_relock)
-                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos), `master_database_backup.csv` और `cce_mark_backups/` (P7 की CCE Mark Backup Excel)। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
+                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos), `master_database_backup.csv` और `cce_mark_backups/` (P7 की CCE Mark Backup Excel) और `p14_data/` (P14 Leave Application का Record)। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
                         else:
                             _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
                             if _p15_dl_pass == P15_ZIP_PASSWORD:
