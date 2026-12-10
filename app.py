@@ -6762,8 +6762,9 @@ else:
         elif current_panel_id == "P3":
             st.header(f"🎓 {get_panel_title('P3')} (Admission Control & Payment Tracker)")
             
-            # 🔍 Isolated Firewall Query Filter Rule
-            p2_authorized_db = exclude_inactive_students(live_db[live_db["Target Panel Visibility"] == "P3"]).copy()
+            # 🗄️ P3 ka data seedha Master Database (live_db) se aata hai — "Target Panel Visibility" ka koi filter nahi.
+            #    (Sirf Dropout / Passout status wale students pehle ki tarah bahar rahenge.)
+            p2_authorized_db = exclude_inactive_students(live_db).copy()
 
             # 🆕 2.1 "Save" ke baad (rerun ke baad) result message dikhao
             _p21_move_msg = st.session_state.pop("p21_move_msg", None)
@@ -6771,7 +6772,7 @@ else:
                 st.success(_p21_move_msg)
             
             if p2_authorized_db.empty: 
-                st.warning("⚠️ डेटाबेस वर्तमान में खाली है या इस पैनल के लिए कोई अधिकृत स्वीकृत (Approved) डेटा उपलब्ध नहीं है।")
+                st.warning("⚠️ मास्टर डेटाबेस वर्तमान में खाली है, इसलिए P3 में दिखाने के लिए कोई डेटा उपलब्ध नहीं है।")
             else:
                 # ==============================================================
                 # 🗂️ P2 ke andar 2 sub-panel: 2.1 (Document Submit Status) aur 2.2 (purana poora P2)
