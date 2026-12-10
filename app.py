@@ -5692,6 +5692,234 @@ def _p9_validate_and_clean(ed, cfg):
                 ed.at[i, s] = "AB"
     return ed, errs
 
+# ----------------------------------------------------------
+# 📁 P9 (File Upload mode): taiyaar Result file (Excel / CSV) upload karke list banana
+#    Columns: S.No., Applicant ID, Roll No., Enroll No., Student Name, Father Name, Mother Name,
+#             Caste, Mob No., OBT/TOT, PER/AGPA, Result
+# ----------------------------------------------------------
+P9U_FILE = "p9_upload.csv"
+P9U_COLS = ["Applicant ID", "Roll No.", "Enroll No.", "Student Name", "Father Name", "Mother Name",
+            "Caste", "Mob No.", "OBT/TOT", "PER/AGPA", "Result", "Remark"]
+_P9U_ALIAS = {
+    "applicantid": "Applicant ID", "applicationid": "Applicant ID", "applicationno": "Applicant ID", "applicantno": "Applicant ID",
+    "rollno": "Roll No.", "rollnumber": "Roll No.", "roll": "Roll No.",
+    "enrollno": "Enroll No.", "enrollmentno": "Enroll No.", "enrollmentnumber": "Enroll No.", "enrolno": "Enroll No.", "enrollmentid": "Enroll No.",
+    "studentname": "Student Name", "name": "Student Name", "candidatename": "Student Name", "nameofstudent": "Student Name",
+    "fathername": "Father Name", "fathersname": "Father Name",
+    "mothername": "Mother Name", "mothersname": "Mother Name",
+    "caste": "Caste", "category": "Caste",
+    "mobno": "Mob No.", "mobileno": "Mob No.", "mobile": "Mob No.", "mobilenumber": "Mob No.", "contactno": "Mob No.",
+    "obttot": "OBT/TOT", "obtmarks": "OBT/TOT", "obttotal": "OBT/TOT",
+    "peragpa": "PER/AGPA", "per": "PER/AGPA", "percentage": "PER/AGPA", "agpa": "PER/AGPA",
+    "result": "Result", "status": "Result",
+    "remark": "Remark", "remarks": "Remark",
+}
+
+def _p9u_norm(x):
+    return re.sub(r"[^a-z0-9]", "", str(x).lower())
+
+def _p9u_clean_df(df):
+    df = df.fillna("").astype(str).apply(lambda c: c.str.strip())
+    for c in ("Applicant ID", "Roll No.", "Enroll No.", "Mob No."):
+        df[c] = df[c].str.replace(r"^(\d+)\.0$", r"\1", regex=True)
+    df = df[~(df == "").all(axis=1)]
+    return df.reset_index(drop=True)
+
+def _p9u_read(upl):
+    """Uploaded Excel/CSV se Student list nikalo (title rows ho to bhi header row khud dhundh leta hai)."""
+    nm = str(getattr(upl, "name", "")).lower()
+    if nm.endswith(".csv"):
+        raw = pd.read_csv(upl, header=None, dtype=str, encoding="utf-8-sig", keep_default_na=False)
+    else:
+        raw = pd.read_excel(upl, header=None, dtype=str, engine="openpyxl" if nm.endswith((".xlsx", ".xlsm")) else None)
+    raw = raw.fillna("")
+    hdr = None
+    for i in range(min(30, len(raw))):
+        hits = {_P9U_ALIAS[_p9u_norm(c)] for c in raw.iloc[i] if _p9u_norm(c) in _P9U_ALIAS}
+        if "Student Name" in hits and len(hits) >= 3:
+            hdr = i
+            break
+    if hdr is None:
+        return None, "File me 'Student Name' wali header row nahi mili. Columns: Applicant ID, Roll No., Enroll No., Student Name, Father Name, Mother Name, Caste, Mob No., OBT/TOT, PER/AGPA, Result."
+    colmap = {}
+    for j, c in enumerate(raw.iloc[hdr]):
+        t = _P9U_ALIAS.get(_p9u_norm(c))
+        if t and t not in colmap.values():
+            colmap[j] = t
+    body = raw.iloc[hdr + 1:, list(colmap.keys())].copy()
+    body.columns = [colmap[j] for j in colmap.keys()]
+    for c in P9U_COLS:
+        if c not in body.columns:
+            body[c] = ""
+    body = _p9u_clean_df(body[P9U_COLS])
+    body = body[body["Student Name"] != ""].reset_index(drop=True)
+    return body, ""
+
+def _p9u_load():
+    try:
+        df = pd.read_csv(P9U_FILE, dtype=str, encoding="utf-8-sig").fillna("")
+    except Exception:
+        df = pd.DataFrame(columns=P9U_COLS)
+    for c in P9U_COLS:
+        if c not in df.columns:
+            df[c] = ""
+    return df[P9U_COLS].copy().reset_index(drop=True)
+
+def _p9u_num(v):
+    m = re.match(r"\s*([0-9]+(?:\.[0-9]+)?)", str(v))
+    return float(m.group(1)) if m else None
+
+def _p9u_is_pass(v):
+    t = str(v).strip().casefold()
+    return t.startswith("pass") or t in ("p", "उत्तीर्ण")
+
+P9U_SHOW = ["S. No.", "Applicant ID", "Roll No.", "Enroll No.", "Student Name", "Father Name", "Mother Name",
+            "Caste", "Mob No.", "OBT/TOT", "PER/AGPA", "Result", "Division", "Rank"]
+
+def _p9u_compute(df, cfg):
+    out = df.copy().reset_index(drop=True)
+    out.insert(0, "S. No.", range(1, len(out) + 1))
+    if out.empty:
+        out["Division"] = ""; out["Rank"] = ""
+        return out
+    passm = out["Result"].map(_p9u_is_pass)
+    obt = out["OBT/TOT"].map(_p9u_num).where(passm)
+    rk = obt.rank(method="min", ascending=False)
+    out["Rank"] = [str(int(x)) if pd.notna(x) else "" for x in rk]
+    first, second = float(cfg["first"]), float(cfg["second"])
+    def _div(p, ok):
+        x = _p9u_num(p)
+        if not ok or x is None or x <= 10:      # <=10 ho to AGPA maana jata hai, Division nahi nikalta
+            return ""
+        return "First" if x >= first else ("Second" if x >= second else "Third")
+    out["Division"] = [_div(p, ok) for p, ok in zip(out["PER/AGPA"], passm)]
+    return out
+
+def _p9u_summary(res):
+    n = len(res)
+    if n == 0:
+        return {"n": 0, "pass": 0, "pass_pct": "-", "by": "-", "topper": "-"}
+    n_pass = int(res["Result"].map(_p9u_is_pass).sum())
+    vc = res["Result"].replace("", "(khaali)").str.strip().str.title().value_counts()
+    top = res[res["Rank"] == "1"]
+    return {"n": n, "pass": n_pass, "pass_pct": f"{n_pass / n * 100:.2f}%",
+            "by": " | ".join(f"{k}: {v}" for k, v in vc.items()),
+            "topper": ", ".join(top["Student Name"].tolist()) if not top.empty else "-"}
+
+def _p9u_excel(v, cfg, show_remark):
+    cols = P9U_SHOW + (["Remark"] if show_remark else [])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        v[cols].to_excel(w, index=False, sheet_name="Result", startrow=4)
+        ws = w.sheets["Result"]
+        from openpyxl.styles import Font
+        ws["A1"] = cfg["institute"]; ws["A1"].font = Font(bold=True, size=13)
+        ws["A2"] = cfg["exam"] or "Examination Result"; ws["A2"].font = Font(bold=True)
+        ws["A3"] = " | ".join(x for x in (cfg["course"], cfg["session"]) if str(x).strip())
+        for c in ws[5]:
+            c.font = Font(bold=True)
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = min(34, max(8, max(len(str(c.value or "")) for c in col[4:]) + 2))
+    return buf.getvalue()
+
+def _p9u_html(v, cfg, show_remark, sm):
+    esc = _html_escape_lib.escape
+    cols = P9U_SHOW + (["Remark"] if show_remark else [])
+    head = "".join(f"<th>{esc(c)}</th>" for c in cols)
+    body = "".join("<tr>" + "".join(f"<td class='{'l' if c in ('Student Name', 'Father Name', 'Mother Name', 'Remark') else ''}'>{esc(str(r[c]))}</td>" for c in cols) + "</tr>"
+                   for _, r in v.iterrows())
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{_P9_CSS}@page{{size:A4 landscape;margin:8mm}}@media print{{.bar{{display:none}}body{{padding:0}}}}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div>"
+            f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>"
+            f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
+            f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+            f"<div class='sm'>कुल: {sm['n']} &nbsp;|&nbsp; Pass: {sm['pass']} &nbsp;|&nbsp; Pass %: {sm['pass_pct']} &nbsp;|&nbsp; {esc(sm['by'])}</div>"
+            "<div class='sig'><span>तैयार करने वाले</span><span>परीक्षा प्रभारी</span><span>प्राचार्य</span></div></body></html>")
+
+def _p9u_render(cfg, locked):
+    ss = st.session_state
+    ver = ss.get("p9u_ver", 0)
+    df = _p9u_load()
+    t1, t2 = st.tabs(["📁 File Upload / Entry", "📊 Result List"])
+    with t1:
+        st.caption("Taiyaar Result file (Excel / CSV) upload karein. Columns: **Applicant ID, Roll No., Enroll No., Student Name, Father Name, Mother Name, Caste, Mob No., OBT/TOT, PER/AGPA, Result**. S. No. apne-aap lagta hai; file me title / khaali rows ho to bhi chalega.")
+        if not locked:
+            upl = st.file_uploader("📤 Result file chunein", type=["xlsx", "xlsm", "xls", "csv"], key=f"p9u_file_{ver}")
+            mode = st.radio("Import ka tareeka", ["Purani list hatakar nayi list banayein", "Purani list me jodein"], horizontal=True, key="p9u_mode")
+            if upl is not None and st.button("⬆️ File se import karein", type="primary", key="p9u_import"):
+                try:
+                    new, err = _p9u_read(upl)
+                except Exception as e:
+                    new, err = None, f"File padhne me samasya: {e}"
+                if new is None:
+                    st.error("❌ " + err)
+                elif new.empty:
+                    st.warning("File me koi student nahi mila.")
+                else:
+                    out = new if mode.startswith("Purani list hatakar") else pd.concat([df, new], ignore_index=True)
+                    out[P9U_COLS].to_csv(P9U_FILE, index=False, encoding="utf-8-sig")
+                    ss["p9u_ver"] = ver + 1
+                    ss["p9u_flash"] = f"✅ {len(new)} students import ho gaye (ab list me kul {len(out)})."
+                    st.rerun()
+        if ss.get("p9u_flash"):
+            st.success(ss.pop("p9u_flash"))
+        base = df if not df.empty else pd.DataFrame([[""] * len(df.columns)] * 5, columns=df.columns)
+        ed = st.data_editor(base, use_container_width=True, hide_index=True, disabled=locked,
+                            num_rows="fixed" if locked else "dynamic", key=f"p9u_editor_{ver}")
+        if not locked:
+            b1, b2 = st.columns(2)
+            if b1.button("💾 Save list", type="primary", key="p9u_save", use_container_width=True):
+                clean = _p9u_clean_df(ed)
+                if (clean["Student Name"] == "").any():
+                    st.error("❌ Har row me Student Name likhein (naam ke bina row save nahi hogi).")
+                else:
+                    clean[P9U_COLS].to_csv(P9U_FILE, index=False, encoding="utf-8-sig")
+                    ss["p9u_ver"] = ver + 1
+                    ss["p9u_flash"] = f"✅ {len(clean)} students save ho gaye."
+                    st.rerun()
+            with b2:
+                _c = st.checkbox("Poori list hatane ki pushti karein", key="p9u_del_conf")
+                if st.button("🗑️ Poori list hatayein", key="p9u_del", disabled=not _c, use_container_width=True):
+                    try:
+                        os.remove(P9U_FILE)
+                    except Exception:
+                        pass
+                    ss["p9u_ver"] = ver + 1
+                    st.rerun()
+    res = _p9u_compute(df, cfg)
+    with t2:
+        if res.empty:
+            st.info("Abhi list khaali hai. Pehle file upload karke import karein.")
+        else:
+            sm = _p9u_summary(res)
+            m = st.columns(3)
+            m[0].metric("Kul students", sm["n"]); m[1].metric("Pass", sm["pass"]); m[2].metric("Pass %", sm["pass_pct"])
+            st.caption(f"Result: {sm['by']} &nbsp;|&nbsp; 🏆 Topper: **{sm['topper']}**")
+            f1, f2, f3 = st.columns([3, 2, 2])
+            q = f1.text_input("🔎 Search (naam / roll no. / enroll no.)", key="p9u_q").strip().casefold()
+            fr = f2.selectbox("Result", ["All"] + sorted(set(res["Result"].replace("", "(khaali)"))), key="p9u_fres")
+            so = f3.selectbox("Sort", ["Entry order", "Rank"], key="p9u_sort")
+            show_remark = st.checkbox("📝 Remark print / Excel me dikhayein", key="p9u_show_remark")
+            v = res.copy()
+            if q:
+                v = v[(v["Student Name"] + " " + v["Roll No."] + " " + v["Enroll No."]).str.casefold().str.contains(q, regex=False)]
+            if fr != "All":
+                v = v[v["Result"].replace("", "(khaali)") == fr]
+            if so == "Rank":
+                v = v.assign(_k=v["Rank"].apply(lambda x: int(x) if x else 10 ** 9)).sort_values(["_k", "S. No."]).drop(columns="_k")
+            st.dataframe(v[P9U_SHOW + ["Remark"]], use_container_width=True, hide_index=True)
+            d1, d2 = st.columns(2)
+            d1.download_button("📥 Excel (.xlsx) Download", data=_p9u_excel(v, cfg, show_remark),
+                               file_name=f"exam_result_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               key="p9u_dl", use_container_width=True)
+            if d2.button("🖨️ Print / PDF list banayein", key="p9u_print_btn", use_container_width=True):
+                ss["p9u_print"] = True
+            if ss.get("p9u_print"):
+                components.html(_p9u_html(v, cfg, show_remark, sm), height=800, scrolling=True)
+            st.caption("ℹ️ Rank sirf Pass students ko (OBT ke hisaab se) milta hai. Division tab nikalta hai jab PER/AGPA percentage ho (10 se zyada); AGPA hone par Division khaali rehta hai. Division ke % (First / Second) paper-wise mode ki Settings me badle ja sakte hain.")
+
+
 def render_p9_result():
     cfg = _p9_cfg()
     ss = st.session_state
@@ -5703,6 +5931,10 @@ def render_p9_result():
         _p9_save_cfg(cfg)
         st.rerun()
     lk2.caption("🔒 Lock hone par marks / naam edit aur delete band rehte hain." if locked else "Lock karne par list edit / delete nahi ho sakegi.")
+    _src = st.radio("Data kahan se?", ["📁 Result file upload (Excel / CSV)", "✍️ Paper-wise marks entry"], horizontal=True, key="p9_src")
+    if _src.startswith("📁"):
+        _p9u_render(cfg, locked)
+        return
     tabs = st.tabs(["✍️ Marks Entry", "📊 Result List", "🧾 Marksheet", "⚙️ Settings"])
     df = _p9_load(cfg)
     ver = ss.get("p9_ver", 0)
