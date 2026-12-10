@@ -5878,7 +5878,7 @@ def _p9u_render(cfg, locked):
                     ss["p9u_flash"] = f"✅ {len(clean)} students save ho gaye."
                     st.rerun()
             with b2:
-                _c = st.checkbox("Poori list hatane ki pushti karein", key="p9u_del_conf")
+                _c = confirm_select("Poori list hatane ki pushti chunein:", key="p9u_del_conf_sel")
                 if st.button("🗑️ Poori list hatayein", key="p9u_del", disabled=not _c, use_container_width=True):
                     try:
                         os.remove(P9U_FILE)
@@ -5960,7 +5960,7 @@ def render_p9_result():
                     ss["p9_flash"] = f"✅ {len(clean)} students ke marks save ho gaye."
                     st.rerun()
             with sv2:
-                _conf = st.checkbox("Saara result data hatane ki pushti karein", key="p9_del_conf")
+                _conf = confirm_select("Saara result data hatane ki pushti chunein:", key="p9_del_conf_sel")
                 if st.button("🗑️ Saara data hatayein", key="p9_del_btn", disabled=not _conf, use_container_width=True):
                     try:
                         os.remove(P9_FILE)
