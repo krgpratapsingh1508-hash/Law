@@ -4612,7 +4612,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
         body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div><div class='p1f-grid'>{fields}</div></div>"
     return css + body
 
-def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
+def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
     """Card design + alag PDF aur Print button. Poora form (signature samet) ek hi A4 page par."""
     name = _p1f_head(rec)[0]
     fname = "Student_" + (re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "Details") + ".pdf"
@@ -4625,6 +4625,8 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
         ".col0{text-align:center;font-size:21px;font-weight:900;color:#5A1422;line-height:1.25;margin-bottom:2px}"
         ".col{text-align:center;font-size:19px;font-weight:800;color:#5A1422}"
         ".col2{text-align:center;font-size:15px;font-weight:700;color:#8A6414;margin-bottom:2px}"
+        ".hdr{display:flex;align-items:center;gap:14px;margin-bottom:6px}.hdr .lg{width:84px;height:84px;object-fit:contain;flex:none}"
+        ".hdr .sp{width:84px;flex:none}.hdr .ht{flex:1}"
         ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
         ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
         "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
@@ -4649,8 +4651,11 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo=""):
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{css}</style></head><body>"
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
-            "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior</div>"
+            + (f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
+            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior</div>"
             "<div class='col2'>STUDENT DETAILS FORM</div>"
+            + ("</div><div class='sp'></div></div>" if logo else "")
+            + 
             f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo)}"
             "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
             f"</div><img id='pi' alt=''>{js}</body></html>")
@@ -4776,7 +4781,12 @@ def render_p1_master_list():
                 st.caption("✅ Is student ki photo Master Database me hai: " + os.path.basename(_pf))
             else:
                 st.caption("📷 Is student ki photo abhi nahi lagi (ya folder se hat gayi) — upar se photo lagayein; tab tak form me naam ke initials dikhte hain.")
-            _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri)
+            _lg_f = _institute_logo_file()      # 🏛️ form ke header me college ke naam ke saath "institute logo.jpg"
+            try:
+                _lg_uri = _photo_thumb_uri(_lg_f, os.path.getmtime(_lg_f), 200) if _lg_f else ""
+            except Exception:
+                _lg_uri = ""
+            _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri, _lg_uri)
             components.html(_ph, height=1180, scrolling=True)
 
     out = view[cols].rename(columns=shown_names)
