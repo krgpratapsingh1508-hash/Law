@@ -5181,29 +5181,42 @@ P14_LISTS_FILE = "p14_lists.json"
 _P14_NEW = "➕ Naya jodein (type karein)"
 _P14_NONE = "— chunein —"
 
-def _p14_lists(df=None):
-    """Naam / Designation / Department ki scroll lists: saved file + ab tak ke saare records se (kabhi gum nahi hoti)."""
-    out = {"names": [], "desigs": [], "depts": []}
+def _p14_store():
+    """Saved data (sirf Naam / Designation / Department / Kaaran): {names, desigs, depts, reasons, people[{name,desig,dept}]}."""
+    out = {"names": [], "desigs": [], "depts": [], "reasons": [], "people": []}
     try:
         with open(P14_LISTS_FILE, "r", encoding="utf-8") as fh:
             _j = json.load(fh)
-        for k in out:
+        for k in ("names", "desigs", "depts", "reasons"):
             out[k] = [str(x).strip() for x in _j.get(k, []) if str(x).strip()]
+        out["people"] = [p for p in _j.get("people", []) if isinstance(p, dict) and str(p.get("name", "")).strip()]
     except Exception:
         pass
+    return out
+
+def _p14_store_save(d):
+    with open(P14_LISTS_FILE, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+
+def _p14_lists(df=None):
+    """Scroll lists: saved data + (purane records ho to unse bhi)."""
+    out = _p14_store()
+    out.pop("people", None)
     if df is not None and not df.empty:
-        for k, c in (("names", "Applicant Name"), ("desigs", "Designation"), ("depts", "Department")):
+        for k, c in (("names", "Applicant Name"), ("desigs", "Designation"), ("depts", "Department"), ("reasons", "Reason")):
             out[k] += [str(x).strip() for x in df[c].tolist() if str(x).strip()]
     return {k: sorted(dict.fromkeys(v), key=lambda x: x.casefold()) for k, v in out.items()}
 
-def _p14_add_to_lists(name, desig, dept):
-    cur = _p14_lists()
-    for k, v in (("names", name), ("desigs", desig), ("depts", dept)):
+def _p14_add_to_lists(name, desig, dept, reason=""):
+    cur = _p14_store()
+    for k, v in (("names", name), ("desigs", desig), ("depts", dept), ("reasons", reason)):
         v = str(v).strip()
         if v and v not in cur[k]:
             cur[k].append(v)
-    with open(P14_LISTS_FILE, "w", encoding="utf-8") as fh:
-        json.dump(cur, fh, ensure_ascii=False, indent=2)
+    if str(name).strip():
+        cur["people"] = [p for p in cur["people"] if p.get("name") != str(name).strip()] + \
+                        [{"name": str(name).strip(), "desig": str(desig).strip(), "dept": str(dept).strip()}]
+    _p14_store_save(cur)
 
 def _p14_pick(col, label, key, options, placeholder=""):
     """Scroll list (saved options) + 'Naya jodein' — naya chunne par type karne ka box aata hai. Value return karta hai."""
@@ -5311,15 +5324,13 @@ def render_p14_leave():
         c1, c2, c3 = st.columns(3)
         def _p14_autofill():   # naam chunte hi uski pichhli designation / department chun do
             _n = st.session_state.get("p14_name_sel")
-            _m = df[df["Applicant Name"] == _n]
-            if _n and not _m.empty:
-                _r = _m.iloc[-1]
-                if _r["Designation"] in _pl["desigs"]: st.session_state["p14_desig_sel"] = _r["Designation"]
-                if _r["Department"] in _pl["depts"]: st.session_state["p14_dept_sel"] = _r["Department"]
-        _ncol = c1
+            _m = [p for p in _p14_store()["people"] if p.get("name") == _n]
+            if _n and _m:
+                if _m[-1].get("desig") in _pl["desigs"]: st.session_state["p14_desig_sel"] = _m[-1]["desig"]
+                if _m[-1].get("dept") in _pl["depts"]: st.session_state["p14_dept_sel"] = _m[-1]["dept"]
         _nopts = [_P14_NONE] + _pl["names"] + [_P14_NEW]
-        _nsel = _ncol.selectbox("👤 Applicant ka naam", _nopts, key="p14_name_sel", on_change=_p14_autofill)
-        name = (_ncol.text_input("✍️ Naya likhein", key="p14_name_new").strip() if _nsel == _P14_NEW
+        _nsel = c1.selectbox("👤 Applicant ka naam", _nopts, key="p14_name_sel", on_change=_p14_autofill)
+        name = (c1.text_input("✍️ Naya likhein", key="p14_name_new").strip() if _nsel == _P14_NEW
                 else ("" if _nsel == _P14_NONE else _nsel))
         desig = _p14_pick(c2, "🏷️ Designation", "p14_desig", _pl["desigs"], "Jaise: अतिथि विद्वान")
         dept = _p14_pick(c3, "🏛️ Department / Subject", "p14_dept", _pl["depts"], "Jaise: विधि")
@@ -5333,9 +5344,12 @@ def render_p14_leave():
             st.error("To Date, From Date se pehle nahi ho sakti.")
         else:
             st.caption(f"Kul din: **{days}**")
-        reason = st.text_area("✍️ Avkash ka kaaran", key="p14_reason", height=90)
+        _rsel = st.selectbox("✍️ Avkash ka kaaran", [_P14_NONE] + _pl["reasons"] + [_P14_NEW], key="p14_reason_sel")
+        reason = (st.text_area("✍️ Naya kaaran likhein", key="p14_reason_new", height=90).strip() if _rsel == _P14_NEW
+                  else ("" if _rsel == _P14_NONE else _rsel))
         addr = st.text_input("📍 Avkash avadhi me pata / sampark (optional)", key="p14_addr")
-        if st.button("💾 Save karein aur Application banayein", type="primary", key="p14_save_btn"):
+        st.caption("💾 Save karne par sirf Naam, Designation, Department/Subject aur Kaaran yaad rakhe jaate hain (dates / poori application save nahi hoti).")
+        if st.button("💾 Naam / Designation / Department / Kaaran save karein aur Application banayein", type="primary", key="p14_save_btn"):
             if not name.strip():
                 st.error("Applicant ka naam likhein.")
             elif days < 1:
@@ -5343,28 +5357,46 @@ def render_p14_leave():
             elif not reason.strip():
                 st.error("Avkash ka kaaran likhein.")
             else:
-                _yr = str(a_dt.year)
-                _nums = pd.to_numeric(df["App No."].str.extract(r"-(\d+)$")[0], errors="coerce").dropna()
-                app_no = f"LV-{_yr}-{int(_nums.max() + 1) if len(_nums) else 1:03d}"
-                new = {"App No.": app_no, "Application Date": a_dt.isoformat(), "Applicant Name": name.strip(),
-                       "Designation": desig.strip(), "Department": dept.strip(), "Leave Type": ltype,
-                       "From Date": f_dt.isoformat(), "To Date": t_dt.isoformat(), "Days": str(days),
-                       "Reason": reason.strip(), "Address During Leave": addr.strip(), "Status": "Pending", "Remark": "",
-                       "Created At": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")}
-                _p14_save(pd.concat([df, pd.DataFrame([new])], ignore_index=True))
-                _p14_add_to_lists(name, desig, dept)
-                st.session_state["p14_last"] = app_no
+                _p14_add_to_lists(name, desig, dept, reason)
+                st.session_state["p14_last_rec"] = {
+                    "App No.": "", "Application Date": a_dt.isoformat(), "Applicant Name": name.strip(),
+                    "Designation": desig.strip(), "Department": dept.strip(), "Leave Type": ltype,
+                    "From Date": f_dt.isoformat(), "To Date": t_dt.isoformat(), "Days": str(days),
+                    "Reason": reason.strip(), "Address During Leave": addr.strip(), "Status": "", "Remark": "", "Created At": ""}
                 st.rerun()
-        _last = st.session_state.get("p14_last")
-        if _last and (df["App No."] == _last).any():
-            st.success(f"✅ Application save ho gayi: {_last}")
-            components.html(_p14_letter_html(df[df["App No."] == _last].iloc[0], cfg), height=1100, scrolling=True)
+        _lr = st.session_state.get("p14_last_rec")
+        if _lr:
+            st.success("✅ Naam / Designation / Department / Kaaran save ho gaye. Application neeche taiyaar hai (print kar lein).")
+            components.html(_p14_letter_html(pd.Series(_lr), cfg), height=1100, scrolling=True)
+
 
     # ---------- 2. Register ----------
     with tabs[1]:
-        if df.empty:
-            st.info("Abhi koi application nahi hai.")
+        _st = _p14_store()
+        st.markdown("##### 💾 Saved Record (sirf Naam / Designation / Department / Kaaran)")
+        if _st["people"]:
+            st.dataframe(pd.DataFrame([{"Naam": p.get("name", ""), "Designation": p.get("desig", ""),
+                                        "Department / Subject": p.get("dept", "")} for p in _st["people"]]),
+                         use_container_width=True, hide_index=True)
         else:
+            st.caption("Abhi koi naam save nahi hai.")
+        if _st["reasons"]:
+            st.markdown("**Avkash ke kaaran:** " + " • ".join(_st["reasons"]))
+        _kinds = {"Naam": "names", "Designation": "desigs", "Department / Subject": "depts", "Avkash ka kaaran": "reasons"}
+        if any(_st[k] for k in _kinds.values()):
+            with st.expander("🗑️ Saved data me se hatayein", expanded=False):
+                _dk = st.selectbox("Kya hatana hai?", list(_kinds), key="p14_rec_del_kind")
+                _dv = st.selectbox("Chunein", _st[_kinds[_dk]] or ["—"], key="p14_rec_del_val")
+                if confirm_select("Delete ki pushti chunein:", key="p14_rec_del_ok") and st.button("🗑️ Hata do", key="p14_rec_del_btn"):
+                    _st[_kinds[_dk]] = [x for x in _st[_kinds[_dk]] if x != _dv]
+                    if _dk == "Naam":
+                        _st["people"] = [p for p in _st["people"] if p.get("name") != _dv]
+                    _p14_store_save(_st)
+                    st.rerun()
+        if not df.empty:
+            st.markdown("---")
+            st.markdown("##### 📋 Purane saved applications")
+        if not df.empty:
             f1, f2, f3 = st.columns(3)
             ft = f1.selectbox("Leave Type", ["All", "CL", "OL"], key="p14_f_type")
             fs = f2.selectbox("Status", ["All"] + P14_STATUS, key="p14_f_status")
