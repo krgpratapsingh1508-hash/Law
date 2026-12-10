@@ -3597,6 +3597,8 @@ def _p1_render_backup_tab():
         csv_bytes = pd.DataFrame(long_rows, columns=["List", "Position", "Value"]).to_csv(index=False).encode("utf-8-sig")
         st.download_button("⬇️ CSV (Excel me khulega)", data=csv_bytes, file_name="p1_lists.csv", mime="text/csv",
                            use_container_width=True, key="p1_dl_csv")
+        st.markdown("<div class='p1-sec' style='margin-top:14px'>📷 Student Photos</div>", unsafe_allow_html=True)
+        _p1_render_photo_backup_ui("p1_bk_ph")
 
         st.markdown("<div class='p1-sec' style='margin-top:14px'>📥 Import JSON</div>", unsafe_allow_html=True)
         up = st.file_uploader("Backup JSON chunein", type=["json"], key=f"p1_import_{ss.get('p1_ver', 0)}")
@@ -3708,6 +3710,68 @@ def _upd_make_backup(src_file, folder, prefix):
     import shutil
     shutil.copy2(src_file, p)
     return p
+
+# ---------- 📷 Student photos ka ZIP backup / restore ----------
+_PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+
+def photos_backup_zip_bytes():
+    """student_photos/ ki saari photos + Master Database ki CSV copy ek ZIP me. Return (zip_bytes, photo_count)."""
+    import zipfile as _zf
+    buf = io.BytesIO()
+    n = 0
+    with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED) as z:
+        if os.path.isdir(STUDENT_PHOTO_DIR):
+            for fn in sorted(os.listdir(STUDENT_PHOTO_DIR)):
+                fp = os.path.join(STUDENT_PHOTO_DIR, fn)
+                if os.path.isfile(fp) and fn.lower().endswith(_PHOTO_EXTS):
+                    z.write(fp, "student_photos/" + fn)
+                    n += 1
+        if n and os.path.exists(DB_FILE):
+            z.write(DB_FILE, "master_database.csv")
+    return buf.getvalue(), n
+
+def photos_restore_from_zip(data):
+    """ZIP ke andar ki photos student_photos/ me wapas rakho (same naam ki photo badal jayegi). Return restored count."""
+    import zipfile as _zf
+    os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
+    n = 0
+    with _zf.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            name = os.path.basename(info.filename)
+            if info.is_dir() or not name or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024:
+                continue
+            with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
+                fh.write(z.read(info))
+            n += 1
+    return n
+
+def _p1_render_photo_backup_ui(pfx):
+    ss = st.session_state
+    st.markdown("**📷 Student Photos ka Backup (ZIP)**")
+    _now = len([f for f in os.listdir(STUDENT_PHOTO_DIR) if f.lower().endswith(_PHOTO_EXTS)]) if os.path.isdir(STUDENT_PHOTO_DIR) else 0
+    st.caption(f"Abhi {_now} photos folder me hain. ZIP me saari photos aur Master Database ki CSV copy rakhi jaati hai.")
+    b1, b2 = st.columns(2)
+    if b1.button("📦 Photos ka ZIP banayein", key=f"{pfx}_mk", use_container_width=True):
+        _zb, _zn = photos_backup_zip_bytes()
+        if _zn:
+            ss[f"{pfx}_zip"] = (_zb, _zn, pd.Timestamp.now().strftime("%Y%m%d_%H%M"))
+        else:
+            ss.pop(f"{pfx}_zip", None)
+            st.warning("Abhi koi student photo nahi hai.")
+    _z = ss.get(f"{pfx}_zip")
+    if _z:
+        b2.download_button(f"⬇️ Download ZIP ({_z[1]} photos)", _z[0], file_name=f"Student_Photos_Backup_{_z[2]}.zip",
+                           mime="application/zip", key=f"{pfx}_dl", use_container_width=True)
+    _up = st.file_uploader("♻️ Photos wapas laayein (Backup ZIP upload karein)", type=["zip"], key=f"{pfx}_up")
+    if _up is not None:
+        st.warning("Restore par ZIP ki photos folder me aayengi; same naam ki photo badal jayegi.")
+        if confirm_select("Photos restore ki pushti chunein:", key=f"{pfx}_ok") and st.button("♻️ Photos restore karo", type="primary", key=f"{pfx}_go"):
+            try:
+                _rn = photos_restore_from_zip(_up.getvalue())
+                _sn = student_photo_sync_from_folder()
+                st.success(f"✅ {_rn} photos wapas aa gayi" + (f" aur {_sn} students ke 'Student Photo' column me darj hui." if _sn else "."))
+            except Exception as e:
+                st.error(f"Restore fail hua: {e}")
 
 def _upd_table(df, height=380):
     """P15 jaisa table: header ke neeche, pehli row se pehle har column ka search box (table ke andar), S.No. 1 se."""
@@ -3931,6 +3995,8 @@ def _p1_render_master_file_update():
                     st.rerun()
                 except Exception as e:
                     st.error(f"Restore fail hua: {e}")
+        st.markdown("---")
+        _p1_render_photo_backup_ui("p1_upd_ph")
 
 # ---------- CCE MARKS update ----------
 def cce_update_plan(parsed, mode):
