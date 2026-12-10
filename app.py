@@ -3898,11 +3898,13 @@ def _photo_folder_sig():
     return tuple(out)
 
 @st.cache_data(show_spinner=False, max_entries=3)
-def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime):
+def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=()):
     """Excel + saari student photos + Master DB CSV copy — ek hi password-protected ZIP me (cache: photo/DB badle tabhi dobara banta hai)."""
     extra = [("student_photos/" + n, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
     if os.path.exists(DB_FILE):
         extra.append(("master_database_backup.csv", DB_FILE))
+    # 📝 P7 ki CCE Mark Backup Excel files (session-wise) — upload par wapas P7 marks me bhar jaati hain
+    extra += [("cce_mark_backups/" + n, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
     return make_password_protected_zip(excel_bytes, inner_name, "", extra_files=extra)   # ZIP par password nahi; download par password lagta hai
 
 def photos_restore_from_zip(data):
@@ -3929,6 +3931,40 @@ def photos_restore_from_zip(data):
             n += 1
     return n
 
+def p15_cce_sig():
+    """cce_mark_backups/ ki Excel files ki (naam, mtime, size) list — ZIP cache ke liye."""
+    out = []
+    for _s, _p in cce_backup_files():
+        try:
+            out.append((os.path.basename(_p), int(os.path.getmtime(_p)), os.path.getsize(_p)))
+        except Exception:
+            pass
+    return tuple(out)
+
+def p15_restore_cce_from_zip(data):
+    """ZIP ke andar cce_mark_backups/*.xlsx ho to unke marks P7 ke CCE Marks Database me bhar do (purane marks badal jaate hain).
+    Return (sheets, marks, files)."""
+    try:
+        import pyzipper as _zf
+        _open = lambda b: _zf.AESZipFile(io.BytesIO(b))
+    except Exception:
+        import zipfile as _zf
+        _open = lambda b: _zf.ZipFile(io.BytesIO(b))
+    n_sh = n_mk = n_fl = 0
+    with _open(data) as z:
+        try:
+            z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
+        except Exception:
+            pass
+        for info in z.infolist():
+            _fn = info.filename.replace("\\", "/")
+            if info.is_dir() or "cce_mark_backups/" not in _fn or not _fn.lower().endswith(".xlsx") or os.path.basename(_fn).startswith("~$"):
+                continue
+            parsed = cce_restore_parse(z.read(info), "")
+            _sh, _mk, _sk = cce_restore_apply(parsed, True)
+            n_sh += _sh; n_mk += _mk; n_fl += 1
+    return n_sh, n_mk, n_fl
+
 class _P15BytesUpload:
     """Zip ke andar ki file ko uploaded-file jaisa dikhane wala chhota wrapper (read_uploaded_file_as_csv_df ke liye)."""
     def __init__(self, name, data):
@@ -3950,7 +3986,7 @@ def p15_read_master_zip(data):
             z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
         except Exception:
             pass
-        files = [i for i in z.infolist() if not i.is_dir() and "student_photos/" not in i.filename.replace("\\", "/")]
+        files = [i for i in z.infolist() if not i.is_dir() and "student_photos/" not in i.filename.replace("\\", "/") and "cce_mark_backups/" not in i.filename.replace("\\", "/")]
         def _pick(pred):
             return next((i for i in files if pred(os.path.basename(i.filename).lower())), None)
         info = (_pick(lambda n: n in ("master_database_backup.csv", "master_database.csv"))
@@ -9631,7 +9667,15 @@ body.blankmode #marksSet { display:none; }
                                             student_photo_sync_from_folder()
                                         except Exception:
                                             pass
-                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin."
+                                        # 📝 ZIP ke andar ki P7 CCE Mark Backup Excel se marks wapas P7 me
+                                        _p15_cce_msg = ""
+                                        try:
+                                            _cs, _cm, _cf = p15_restore_cce_from_zip(uploaded_master_file.getvalue())
+                                            if _cf:
+                                                _p15_cce_msg = f" P7 CCE marks: {_cf} Excel se {_cm} entries restore ho gayin."
+                                        except Exception as _p15_cce_err:
+                                            st.warning(f"P7 CCE marks restore nahi ho paye: {_p15_cce_err}")
+                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg
                                         
                                         # 🔒 सुरक्षित रीसेट मैकेनिज्म: काउंटर बदलते ही विजेट फ्रेश रीबूट हो जाएगा और पुराना डेटा मिट जाएगा
                                         st.session_state.p15_uploader_reset_counter += 1
@@ -9817,8 +9861,15 @@ body.blankmode #marksSet { display:none; }
                             st.session_state.pop("p15_zip_download_pass", None)
                         if st.session_state.get("p15_zip_unlocked"):
                             p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
+                            try:   # P7 ki sabhi sessions ki CCE Mark Backup Excel taza bana lo (ZIP me jaayengi)
+                                _p15_cdf = cce_marks_load()
+                                for _p15_cs in cce_backup_sessions(_p15_cdf):
+                                    cce_backup_write(_p15_cs, _p15_cdf)
+                            except Exception:
+                                pass
                             p15_zip_bytes = _p15_zip_with_photos(p15_excel_bytes, p15_inner_filename, _p15_ph_sig,
-                                                                 os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0)
+                                                                 os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0,
+                                                                 p15_cce_sig())
                             st.download_button(
                                 label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
                                 data=p15_zip_bytes,
@@ -9829,7 +9880,7 @@ body.blankmode #marksSet { display:none; }
                                 on_click=_p15_zip_relock
                             )
                             st.button("🔒 वापस लॉक करें", key="p15_zip_relock_btn", on_click=_p15_zip_relock)
-                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos) और `master_database_backup.csv`। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
+                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos), `master_database_backup.csv` और `cce_mark_backups/` (P7 की CCE Mark Backup Excel)। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
                         else:
                             _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
                             if _p15_dl_pass == P15_ZIP_PASSWORD:
