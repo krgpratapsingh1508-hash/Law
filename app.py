@@ -3071,6 +3071,19 @@ def _vectorized_current_year(df, highest_admission_year):
     res = _np_fast.where(_st_n.eq("PASSOUT").to_numpy(), "Passout", res)
     return pd.Series(res, index=df.index)
 
+def with_current_year(df):
+    """Master Data par "Current Year" (aur "Year") bharta hai: Admission Year + Duration se, baaki panels wala hi niyam."""
+    if df is None or df.empty or "Admission Year" not in df.columns:
+        return df
+    years = pd.to_numeric(df["Admission Year"], errors="coerce").dropna()
+    if years.empty:
+        return df
+    df = df.copy()
+    df["Current Year"] = _vectorized_current_year(df, int(years.max()))
+    if "Year" in df.columns:
+        df["Year"] = df["Current Year"]
+    return df
+
 def exclude_inactive_students(df):
     """Status 'Dropout' / 'Passout' wale students ko kisi bhi panel (Admission, CCE, Year lists) se bahar rakhta hai.
     Ye sirf Master Database list (P1 / P15) me dikhte hain."""
@@ -3938,7 +3951,7 @@ def _upd_table(df, height=380):
     render_inline_filter_table(df.fillna("").astype(str), height=height)
 
 def _p1_render_master_view():
-    full = load_live_data().reset_index(drop=True)
+    full = with_current_year(load_live_data().reset_index(drop=True))
     st.markdown(
         "<div class='upd-banner'><div class='h'>🗄️ Master Database List</div>"
         "<div class='d'>Poori list yahan dikhti hai. Har column ke search box <b>header ke neeche, table ke andar</b> hain — type karte hi list filter hoti hai. "
@@ -4326,7 +4339,7 @@ def _upd_changes(orig, edited, cols):
 
 def _p1_render_master_edit():
     ss = st.session_state
-    full = load_live_data().reset_index(drop=True)
+    full = with_current_year(load_live_data().reset_index(drop=True))
     ver = ss.get("p1_ed_m_ver", 0)
     st.markdown(
         "<div class='upd-banner'><div class='h'>🗄️ Master Database List — dekhein aur sudharein</div>"
@@ -4365,7 +4378,7 @@ def _p1_render_master_edit():
     disp = base.copy()
     disp.insert(0, "S.No.", range(1, len(disp) + 1))    # serial 1 se shuru (P15 jaisa)
     edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed", column_config=cfg,
-                            disabled=["S.No.", "Admission Application Number"], key=f"p1_ed_m_tbl_{ver}_{sig}")
+                            disabled=["S.No.", "Admission Application Number", "Current Year"], key=f"p1_ed_m_tbl_{ver}_{sig}")
     edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, [c for c in show_cols if c != "Admission Application Number"])
     if not ch:
