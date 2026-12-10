@@ -1396,10 +1396,11 @@ DEFAULT_CREDENTIALS = {
     "p3_admission": {"password": "adm2123", "role": "p3_role", "label": "🎓 P3: Admission Control Manager"},
     "p7_cce": {"password": "cce7123", "role": "p7_role", "label": "🖨️ P7: CCE panel & Foil Sheet Generator"},
     "p8_project": {"password": "prj8123", "role": "p8_role", "label": "🎓 P8: Project File"},
+    "p9_result": {"password": "res9123", "role": "p9_role", "label": "📊 P9: Exam Result"},
 }
 
 DEFAULT_PANELS = {
-    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P14": "Leave Application", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P9": "Exam Result", "P14": "Leave Application", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -1543,6 +1544,7 @@ def load_credentials():
             with open(CRED_FILE, "r") as f: _cr = json.load(f)
             # 🎓 P8 ka login purani saved file me na ho to memory me jod do (file nahi badalti)
             if isinstance(_cr, dict) and "p8_project" not in _cr: _cr["p8_project"] = DEFAULT_CREDENTIALS["p8_project"]
+            if isinstance(_cr, dict) and "p9_result" not in _cr: _cr["p9_result"] = DEFAULT_CREDENTIALS["p9_result"]
             # 🔁 Panel renumbering (P1->P2 List Manager, P2->P3 Admission, naya P1 = Master List):
             #    purani saved file ke login (password wahi rahenge) naye panel numbers par shift kar do.
             if isinstance(_cr, dict) and "p3_admission" not in _cr:
@@ -5157,9 +5159,10 @@ def _p1_render_photo_tab():
 # ==========================================================
 P14_FILE = "leave_applications.csv"
 P14_SETTINGS_FILE = "p14_settings.json"
-P14_COLS = ["App No.", "Application Date", "Applicant Name", "Designation", "Department", "Leave Type",
+P14_COLS = ["App No.", "Application Date", "Applicant Name", "Gender", "Designation", "Department", "Leave Type",
             "From Date", "To Date", "Days", "Reason", "Address During Leave", "Status", "Remark", "Created At"]
 P14_STATUS = ["Pending", "Approved", "Rejected"]
+P14_GENDERS = ["पुरुष", "स्त्री", "अन्य"]
 
 def _p14_settings():
     d = {"ol_label": "Other Leave",
@@ -5207,7 +5210,7 @@ def _p14_lists(df=None):
             out[k] += [str(x).strip() for x in df[c].tolist() if str(x).strip()]
     return {k: sorted(dict.fromkeys(v), key=lambda x: x.casefold()) for k, v in out.items()}
 
-def _p14_add_to_lists(name, desig, dept, reason=""):
+def _p14_add_to_lists(name, desig, dept, reason="", gender=""):
     cur = _p14_store()
     for k, v in (("names", name), ("desigs", desig), ("depts", dept), ("reasons", reason)):
         v = str(v).strip()
@@ -5215,7 +5218,7 @@ def _p14_add_to_lists(name, desig, dept, reason=""):
             cur[k].append(v)
     if str(name).strip():
         cur["people"] = [p for p in cur["people"] if p.get("name") != str(name).strip()] + \
-                        [{"name": str(name).strip(), "desig": str(desig).strip(), "dept": str(dept).strip()}]
+                        [{"name": str(name).strip(), "desig": str(desig).strip(), "dept": str(dept).strip(), "gender": str(gender).strip()}]
     _p14_store_save(cur)
 
 def _p14_pick(col, label, key, options, placeholder=""):
@@ -5255,6 +5258,9 @@ def _p14_cl_letter_html(rec, cfg):
     on_dt = f"दिनांक <b>{fr}</b> को" if one_day else f"दिनांक <b>{fr}</b> से <b>{to}</b> तक"
     of_dt = f"दिनांक <b>{fr}</b> का" if one_day else f"दिनांक <b>{fr}</b> से <b>{to}</b> तक ({esc(rec['Days'])} दिन) का"
     name = esc(rec["Applicant Name"])
+    _g = str(rec.get("Gender", "")).strip()
+    rahunga = "रहूँगी" if _g == "स्त्री" else ("रहूँगा/रहूँगी" if _g == "अन्य" else "रहूँगा")
+    bhavdiya = "भवदीया" if _g == "स्त्री" else ("भवदीय/भवदीया" if _g == "अन्य" else "भवदीय")
     desig = str(rec["Designation"]).strip() or "अतिथि विद्वान"
     reason = str(rec["Reason"]).strip()
     why = f"{esc(reason)} के" if reason else "अतिआवश्यक कार्य होने"
@@ -5273,9 +5279,9 @@ def _p14_cl_letter_html(rec, cfg):
             f"<p>उपरोक्त विषयान्तर्गत निवेदन है कि मैं (<b>{name}</b>) महाविद्यालय के विधि संस्थान में {esc(desig)} के रूप में कार्यरत हूँ। "
             f"{on_dt} {why} कारण मैं कार्यालय में उपस्थित होने में असमर्थ हूँ।</p>"
             f"<p>अतः माननीय प्राचार्य महोदय से विनम्रतापूर्वक निवेदन है कि मुझे {of_dt} आकस्मिक अवकाश प्रदान करने की कृपा करें। "
-            "इस कार्य हेतु मैं आपका आभारी रहूँगा।</p><p>धन्यवाद</p>"
+            f"इस कार्य हेतु मैं आपका आभारी {rahunga}।</p><p>धन्यवाद</p>"
             f"<div class='sg'><div>स्थान: ग्वालियर<br>दिनांक: {_d(rec['Application Date'])}</div>"
-            f"<div class='r'>भवदीय<br><b>{name}</b><br>{sig2}</div></div>"
+            f"<div class='r'>{bhavdiya}<br><b>{name}</b><br>{sig2}</div></div>"
             "</div></body></html>")
 
 def _p14_letter_html(rec, cfg):
@@ -5284,6 +5290,8 @@ def _p14_letter_html(rec, cfg):
     if str(rec["Leave Type"]).upper() == "CL":
         return _p14_cl_letter_html(rec, cfg)
     lname = _p14_leave_name(rec["Leave Type"], cfg)
+    _g = str(rec.get("Gender", "")).strip()
+    bhavdiya = "भवदीया" if _g == "स्त्री" else ("भवदीय" if _g == "पुरुष" else "भवदीय / भवदीया")
     dept = f", {esc(rec['Department'])}" if str(rec["Department"]).strip() else ""
     addr = (f"<p>अवकाश अवधि में मेरा पता / संपर्क: {esc(rec['Address During Leave'])}</p>"
             if str(rec["Address During Leave"]).strip() else "")
@@ -5306,7 +5314,7 @@ def _p14_letter_html(rec, cfg):
             f"<div class='sb'>विषय: {esc(lname)} हेतु आवेदन।</div>"
             f"<p>महोदय / महोदया,<br>सविनय निवेदन है कि मुझे {period} (कुल <b>{esc(rec['Days'])}</b> दिन) का <b>{esc(lname)}</b> प्रदान करने की कृपा करें।</p>"
             f"<p>कारण: {esc(rec['Reason'])}</p>{addr}<p>अतः आपसे निवेदन है कि उक्त अवकाश स्वीकृत करने की कृपा करें।</p>"
-            f"<div class='sg'>भवदीय / भवदीया,<br><br>{esc(rec['Applicant Name'])}<br>{esc(rec['Designation'])}{dept}</div>"
+            f"<div class='sg'>{bhavdiya},<br><br>{esc(rec['Applicant Name'])}<br>{esc(rec['Designation'])}{dept}</div>"
             "<div class='bx'><b>कार्यालयीन टीप</b><br>अनुशंसा (विभागाध्यक्ष): ..........................................................<br>"
             "आदेश: &nbsp;स्वीकृत / अस्वीकृत &nbsp;&nbsp;&nbsp; दिनांक: ....................."
             "<div class='r'><span>विभागाध्यक्ष</span><span>लिपिक / प्रभारी</span><span>प्राचार्य</span></div></div>"
@@ -5321,17 +5329,19 @@ def render_p14_leave():
 
     # ---------- 1. Naya application ----------
     with tabs[0]:
-        c1, c2, c3 = st.columns(3)
+        c1, cg, c2, c3 = st.columns([2, 1, 2, 2])
         def _p14_autofill():   # naam chunte hi uski pichhli designation / department chun do
             _n = st.session_state.get("p14_name_sel")
             _m = [p for p in _p14_store()["people"] if p.get("name") == _n]
             if _n and _m:
+                if _m[-1].get("gender") in P14_GENDERS: st.session_state["p14_gender"] = _m[-1]["gender"]
                 if _m[-1].get("desig") in _pl["desigs"]: st.session_state["p14_desig_sel"] = _m[-1]["desig"]
                 if _m[-1].get("dept") in _pl["depts"]: st.session_state["p14_dept_sel"] = _m[-1]["dept"]
         _nopts = [_P14_NONE] + _pl["names"] + [_P14_NEW]
         _nsel = c1.selectbox("👤 Applicant ka naam", _nopts, key="p14_name_sel", on_change=_p14_autofill)
         name = (c1.text_input("✍️ Naya likhein", key="p14_name_new").strip() if _nsel == _P14_NEW
                 else ("" if _nsel == _P14_NONE else _nsel))
+        gender = cg.selectbox("⚧ Gender", P14_GENDERS, key="p14_gender")
         desig = _p14_pick(c2, "🏷️ Designation", "p14_desig", _pl["desigs"], "Jaise: अतिथि विद्वान")
         dept = _p14_pick(c3, "🏛️ Department / Subject", "p14_dept", _pl["depts"], "Jaise: विधि")
         d1, d2, d3, d4 = st.columns(4)
@@ -5357,9 +5367,9 @@ def render_p14_leave():
             elif not reason.strip():
                 st.error("Avkash ka kaaran likhein.")
             else:
-                _p14_add_to_lists(name, desig, dept, reason)
+                _p14_add_to_lists(name, desig, dept, reason, gender)
                 st.session_state["p14_last_rec"] = {
-                    "App No.": "", "Application Date": a_dt.isoformat(), "Applicant Name": name.strip(),
+                    "App No.": "", "Application Date": a_dt.isoformat(), "Applicant Name": name.strip(), "Gender": gender,
                     "Designation": desig.strip(), "Department": dept.strip(), "Leave Type": ltype,
                     "From Date": f_dt.isoformat(), "To Date": t_dt.isoformat(), "Days": str(days),
                     "Reason": reason.strip(), "Address During Leave": addr.strip(), "Status": "", "Remark": "", "Created At": ""}
@@ -5462,6 +5472,377 @@ def render_p14_leave():
                                 "authority": auth.strip() or cfg["authority"]})
             st.success("Settings save ho gayi.")
             st.rerun()
+
+
+# ==========================================================
+# 📊 P9: Exam Result (apni alag marks entry — P7 / P8 ke record se koi lena-dena nahi)
+# ==========================================================
+P9_FILE = "p9_results.csv"
+P9_CFG_FILE = "p9_config.json"
+P9_BASE = ["Roll No.", "Student Name", "Father Name"]
+
+def _p9_cfg():
+    d = {"institute": "Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)",
+         "exam": "", "course": "", "session": "",
+         "subjects": [{"Subject": f"Paper {i}", "Max Marks": 100, "Pass Marks": 33} for i in range(1, 5)],
+         "grades": [{"Min %": 90, "Grade": "O"}, {"Min %": 80, "Grade": "A+"}, {"Min %": 70, "Grade": "A"},
+                    {"Min %": 60, "Grade": "B+"}, {"Min %": 50, "Grade": "B"}, {"Min %": 40, "Grade": "C"},
+                    {"Min %": 0, "Grade": "D"}],
+         "first": 60, "second": 48, "locked": False}
+    try:
+        with open(P9_CFG_FILE, "r", encoding="utf-8") as fh:
+            j = json.load(fh)
+        d.update({k: v for k, v in j.items() if k in d})
+    except Exception:
+        pass
+    d["institute"] = _college_full_name(d["institute"])
+    return d
+
+def _p9_save_cfg(d):
+    with open(P9_CFG_FILE, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, ensure_ascii=False, indent=2)
+
+def _p9_cols(cfg):
+    return P9_BASE + [s["Subject"] for s in cfg["subjects"]] + ["Remark"]
+
+def _p9_load(cfg):
+    try:
+        df = pd.read_csv(P9_FILE, dtype=str, encoding="utf-8-sig").fillna("")
+    except Exception:
+        df = pd.DataFrame(columns=_p9_cols(cfg))
+    for c in _p9_cols(cfg):
+        if c not in df.columns:
+            df[c] = ""
+    return df[_p9_cols(cfg)].copy().reset_index(drop=True)
+
+def _p9_parse(v):
+    t = str(v).strip().upper()
+    if t == "":
+        return ("blank", None)
+    if t in ("AB", "A", "ABS", "ABSENT"):
+        return ("ab", None)
+    try:
+        x = float(t)
+        if x < 0 or x != x:
+            return ("bad", None)
+        return ("num", x)
+    except ValueError:
+        return ("bad", None)
+
+def _p9_fmt(x):
+    return str(int(x)) if float(x) == int(x) else f"{x:.2f}".rstrip("0").rstrip(".")
+
+def _p9_grade(pct, cfg):
+    for g in sorted(cfg["grades"], key=lambda g: -float(g["Min %"])):
+        if pct >= float(g["Min %"]):
+            return str(g["Grade"])
+    return ""
+
+def _p9_compute(df, cfg):
+    """Saved marks se: Total, Max, %, Grade, Result (Pass/Fail/Absent/Incomplete/Check), Division, Rank."""
+    subs = [s["Subject"] for s in cfg["subjects"]]
+    maxm = {s["Subject"]: float(s["Max Marks"]) for s in cfg["subjects"]}
+    passm = {s["Subject"]: float(s["Pass Marks"]) for s in cfg["subjects"]}
+    max_total = sum(maxm.values())
+    rows, totals = [], []
+    for i, r in df.iterrows():
+        total, n_ab, n_blank, n_bad, failed = 0.0, 0, 0, 0, False
+        cells = []
+        for s in subs:
+            kind, x = _p9_parse(r[s])
+            if kind == "num":
+                total += x
+                failed = failed or x < passm[s]
+                cells.append(_p9_fmt(x))
+            elif kind == "ab":
+                n_ab += 1; failed = True; cells.append("AB")
+            elif kind == "blank":
+                n_blank += 1; cells.append("")
+            else:
+                n_bad += 1; cells.append(str(r[s]))
+        if n_bad: res = "Check"
+        elif n_blank: res = "Incomplete"
+        elif n_ab == len(subs): res = "Absent"
+        elif failed: res = "Fail"
+        else: res = "Pass"
+        pct = (total / max_total * 100) if (max_total > 0 and res in ("Pass", "Fail")) else None
+        grade = {"Pass": _p9_grade(pct, cfg) if pct is not None else "", "Fail": "F", "Absent": "AB"}.get(res, "")
+        div = ""
+        if res == "Pass":
+            div = "First" if pct >= float(cfg["first"]) else ("Second" if pct >= float(cfg["second"]) else "Third")
+        row = {"S. No.": i + 1}
+        for c, v in zip(P9_BASE, [r["Roll No."], r["Student Name"], r["Father Name"]]):
+            row[c] = v
+        row.update(dict(zip(subs, cells)))
+        row.update({"Total": _p9_fmt(total) if res in ("Pass", "Fail") else "", "Max": _p9_fmt(max_total),
+                    "Percentage": f"{pct:.2f}" if pct is not None else "", "Grade": grade, "Result": res,
+                    "Division": div, "Rank": "", "Remark": r["Remark"]})
+        rows.append(row)
+        totals.append(total if res == "Pass" else None)
+    out = pd.DataFrame(rows)
+    if not out.empty:
+        s = pd.Series(totals, dtype="float64")
+        rk = s.rank(method="min", ascending=False)
+        out["Rank"] = [str(int(x)) if pd.notna(x) else "" for x in rk]
+    return out
+
+def _p9_summary(res):
+    if res.empty:
+        return {"students": 0, "appeared": 0, "pass": 0, "fail": 0, "absent": 0, "pending": 0, "pass_pct": "-", "topper": "-"}
+    n_pass = int((res["Result"] == "Pass").sum()); n_fail = int((res["Result"] == "Fail").sum())
+    app = n_pass + n_fail
+    top = res[res["Rank"] == "1"]
+    return {"students": len(res), "appeared": app, "pass": n_pass, "fail": n_fail,
+            "absent": int((res["Result"] == "Absent").sum()),
+            "pending": int(res["Result"].isin(["Incomplete", "Check"]).sum()),
+            "pass_pct": f"{n_pass / app * 100:.2f}%" if app else "-",
+            "topper": ", ".join(top["Student Name"].tolist()) if not top.empty else "-"}
+
+def _p9_list_cols(cfg, show_remark):
+    return (["S. No.", "Roll No.", "Student Name", "Father Name"] + [s["Subject"] for s in cfg["subjects"]] +
+            ["Total", "Percentage", "Grade", "Result", "Division", "Rank"] + (["Remark"] if show_remark else []))
+
+def _p9_excel(res, cfg, show_remark):
+    buf = io.BytesIO()
+    cols = _p9_list_cols(cfg, show_remark)
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        res[cols].to_excel(w, index=False, sheet_name="Result", startrow=4)
+        ws = w.sheets["Result"]
+        from openpyxl.styles import Font
+        ws["A1"] = cfg["institute"]; ws["A1"].font = Font(bold=True, size=13)
+        ws["A2"] = cfg["exam"] or "Examination Result"; ws["A2"].font = Font(bold=True)
+        ws["A3"] = " | ".join(x for x in (cfg["course"], cfg["session"]) if str(x).strip())
+        for c in ws[5]:
+            c.font = Font(bold=True)
+        for col in ws.columns:
+            ws.column_dimensions[col[0].column_letter].width = min(34, max(8, max(len(str(c.value or "")) for c in col[4:]) + 2))
+    return buf.getvalue()
+
+_P9_CSS = ("*{box-sizing:border-box}body{font-family:'Noto Sans Devanagari','Nirmala UI',Arial,sans-serif;color:#111;background:#fff;margin:0;padding:8px}"
+           ".bar{text-align:center;margin-bottom:8px}.bar button{padding:9px 28px;border:0;border-radius:24px;background:#5A1422;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
+           ".ttl{text-align:center;font-weight:800;color:#5A1422}.sub{text-align:center;font-weight:600;margin:2px 0}"
+           "table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #333;padding:4px 6px;font-size:13px;text-align:center}"
+           "th{background:#f1e6e8}td.l{text-align:left}.sm{margin-top:10px;font-size:13px}.sig{display:flex;justify-content:space-between;margin-top:46px;font-weight:600}"
+           ".pg{page-break-after:always;max-width:780px;margin:0 auto 14px;border:3px double #333;padding:12mm;min-height:130mm;font-size:15px;line-height:1.8}.pg:last-child{page-break-after:auto}"
+           ".f{color:#b00020;font-weight:700}")
+
+def _p9_list_html(res, cfg, show_remark, summ):
+    esc = _html_escape_lib.escape
+    cols = _p9_list_cols(cfg, show_remark)
+    head = "".join(f"<th>{esc(c)}</th>" for c in cols)
+    body = ""
+    for _, r in res.iterrows():
+        tds = "".join(f"<td class='{'l' if c in ('Student Name', 'Father Name', 'Remark') else ('f' if r['Result'] == 'Fail' and c == 'Result' else '')}'>{esc(str(r[c]))}</td>" for c in cols)
+        body += f"<tr>{tds}</tr>"
+    sm = (f"कुल: {summ['students']} &nbsp;|&nbsp; उपस्थित: {summ['appeared']} &nbsp;|&nbsp; Pass: {summ['pass']} &nbsp;|&nbsp; Fail: {summ['fail']} "
+          f"&nbsp;|&nbsp; Absent: {summ['absent']} &nbsp;|&nbsp; Pass %: {summ['pass_pct']} &nbsp;|&nbsp; Topper: {esc(summ['topper'])}")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{_P9_CSS}@page{{size:A4 landscape;margin:8mm}}@media print{{.bar{{display:none}}body{{padding:0}}}}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div>"
+            f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>"
+            f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
+            f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table><div class='sm'>{sm}</div>"
+            "<div class='sig'><span>तैयार करने वाले</span><span>परीक्षा प्रभारी</span><span>प्राचार्य</span></div></body></html>")
+
+def _p9_marksheet_html(rows, cfg):
+    esc = _html_escape_lib.escape
+    pages = ""
+    for r in rows:
+        trs = ""
+        for n, s in enumerate(cfg["subjects"], 1):
+            v = str(r[s["Subject"]]); kind, x = _p9_parse(v)
+            st_ = "Absent" if kind == "ab" else ("" if kind != "num" else ("Fail" if x < float(s["Pass Marks"]) else "Pass"))
+            trs += (f"<tr><td>{n}</td><td class='l'>{esc(s['Subject'])}</td><td>{_p9_fmt(float(s['Max Marks']))}</td>"
+                    f"<td>{_p9_fmt(float(s['Pass Marks']))}</td><td><b>{esc(v)}</b></td><td class='{'f' if st_ in ('Fail', 'Absent') else ''}'>{st_}</td></tr>")
+        pages += ("<div class='pg'>"
+                  f"<div class='ttl' style='font-size:17px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination')} — परिणाम पत्रक / Marksheet</div>"
+                  f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
+                  f"<p style='margin-top:14px'>Roll No.: <b>{esc(r['Roll No.'])}</b><br>Student Name: <b>{esc(r['Student Name'])}</b><br>Father's Name: <b>{esc(r['Father Name'])}</b></p>"
+                  f"<table><thead><tr><th>S.No.</th><th>Subject</th><th>Max</th><th>Pass</th><th>Obtained</th><th>Status</th></tr></thead><tbody>{trs}</tbody></table>"
+                  f"<p class='sm'>Total: <b>{esc(r['Total'])} / {esc(r['Max'])}</b> &nbsp;|&nbsp; Percentage: <b>{esc(r['Percentage'])}</b> &nbsp;|&nbsp; Grade: <b>{esc(r['Grade'])}</b><br>"
+                  f"Result: <b>{esc(r['Result'])}</b> &nbsp;|&nbsp; Division: <b>{esc(r['Division'] or '—')}</b> &nbsp;|&nbsp; Rank: <b>{esc(r['Rank'] or '—')}</b></p>"
+                  "<div class='sig'><span>तैयार करने वाले</span><span>परीक्षा प्रभारी</span><span>प्राचार्य</span></div></div>")
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{_P9_CSS}@page{{size:A4 portrait;margin:10mm}}@media print{{.bar{{display:none}}body{{padding:0}}.pg{{border:2px solid #333;margin:0 auto}}}}</style></head><body>"
+            "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div>" + pages + "</body></html>")
+
+def _p9_validate_and_clean(ed, cfg):
+    """Editor ke rows ko saaf karo. Return (clean_df, errors)."""
+    subs = [s["Subject"] for s in cfg["subjects"]]
+    maxm = {s["Subject"]: float(s["Max Marks"]) for s in cfg["subjects"]}
+    ed = ed.fillna("").astype(str).apply(lambda col: col.str.strip())
+    ed = ed[~(ed == "").all(axis=1)].reset_index(drop=True)
+    errs, seen = [], {}
+    for i, r in ed.iterrows():
+        tag = f"S. No. {i + 1} ({r['Student Name'] or r['Roll No.'] or '?'})"
+        if not r["Student Name"]:
+            errs.append(f"{tag}: Student Name likhein")
+        if r["Roll No."]:
+            if r["Roll No."] in seen:
+                errs.append(f"{tag}: Roll No. {r['Roll No.']} dobara aaya (S. No. {seen[r['Roll No.']]} par bhi hai)")
+            seen[r["Roll No."]] = i + 1
+        for s in subs:
+            kind, x = _p9_parse(r[s])
+            if kind == "bad":
+                errs.append(f"{tag}: {s} — sirf number ya AB likhein")
+            elif kind == "num":
+                if x > maxm[s]:
+                    errs.append(f"{tag}: {s} — {_p9_fmt(x)} > max {_p9_fmt(maxm[s])}")
+                else:
+                    ed.at[i, s] = _p9_fmt(x)
+            elif kind == "ab":
+                ed.at[i, s] = "AB"
+    return ed, errs
+
+def render_p9_result():
+    cfg = _p9_cfg()
+    ss = st.session_state
+    st.header(f"📊 {get_panel_title('P9')}")
+    locked = bool(cfg.get("locked"))
+    lk1, lk2 = st.columns([1, 3])
+    if lk1.button("🔓 Unlock list" if locked else "🔒 Lock list", key="p9_lock_btn", use_container_width=True):
+        cfg["locked"] = not locked
+        _p9_save_cfg(cfg)
+        st.rerun()
+    lk2.caption("🔒 Lock hone par marks / naam edit aur delete band rehte hain." if locked else "Lock karne par list edit / delete nahi ho sakegi.")
+    tabs = st.tabs(["✍️ Marks Entry", "📊 Result List", "🧾 Marksheet", "⚙️ Settings"])
+    df = _p9_load(cfg)
+    ver = ss.get("p9_ver", 0)
+
+    # ---------- 1. Marks entry ----------
+    with tabs[0]:
+        st.caption("Student ka Roll No., naam, Father ka naam aur har paper ke marks likhein (absent ho to **AB**). Excel se copy-paste bhi kar sakte hain. Total, %, Grade, Result, Division aur Rank apne-aap bante hain.")
+        base = df if not df.empty else pd.DataFrame([[""] * len(df.columns)] * 5, columns=df.columns)
+        colcfg = {s["Subject"]: st.column_config.TextColumn(f"{s['Subject']} (/{_p9_fmt(float(s['Max Marks']))})", help="Number ya AB") for s in cfg["subjects"]}
+        ed = st.data_editor(base, use_container_width=True, hide_index=True, disabled=locked,
+                            num_rows="fixed" if locked else "dynamic", column_config=colcfg, key=f"p9_editor_{ver}")
+        if not locked:
+            sv1, sv2 = st.columns([2, 2])
+            if sv1.button("💾 Save marks", type="primary", key="p9_save_btn", use_container_width=True):
+                clean, errs = _p9_validate_and_clean(ed, cfg)
+                if errs:
+                    for e in errs:
+                        st.error("❌ " + e)
+                    st.warning("ऊपर की गलतियाँ ठीक करके दोबारा Save दबाएँ (अभी कुछ सेव नहीं हुआ)।")
+                else:
+                    clean[_p9_cols(cfg)].to_csv(P9_FILE, index=False, encoding="utf-8-sig")
+                    ss["p9_ver"] = ver + 1
+                    ss["p9_flash"] = f"✅ {len(clean)} students ke marks save ho gaye."
+                    st.rerun()
+            with sv2:
+                _conf = st.checkbox("Saara result data hatane ki pushti karein", key="p9_del_conf")
+                if st.button("🗑️ Saara data hatayein", key="p9_del_btn", disabled=not _conf, use_container_width=True):
+                    try:
+                        os.remove(P9_FILE)
+                    except Exception:
+                        pass
+                    ss["p9_ver"] = ver + 1
+                    st.rerun()
+        if ss.get("p9_flash"):
+            st.success(ss.pop("p9_flash"))
+
+    res = _p9_compute(df, cfg)
+
+    # ---------- 2. Result list ----------
+    with tabs[1]:
+        if res.empty:
+            st.info("Abhi koi marks save nahi hain. Pehle 'Marks Entry' tab me marks bharkar Save karein.")
+        else:
+            sm = _p9_summary(res)
+            m = st.columns(6)
+            for col, (lbl, val) in zip(m, [("Kul", sm["students"]), ("उपस्थित", sm["appeared"]), ("Pass", sm["pass"]),
+                                           ("Fail", sm["fail"]), ("Absent", sm["absent"]), ("Pass %", sm["pass_pct"])]):
+                col.metric(lbl, val)
+            st.caption(f"🏆 Topper: **{sm['topper']}**" + (f" &nbsp;|&nbsp; ⚠️ {sm['pending']} student ke marks adhure / galat hain (Result me 'Incomplete' / 'Check')" if sm["pending"] else ""))
+            f1, f2, f3 = st.columns([3, 2, 2])
+            q = f1.text_input("🔎 Search (naam / roll no.)", key="p9_q").strip().casefold()
+            fr = f2.selectbox("Result", ["All", "Pass", "Fail", "Absent", "Incomplete", "Check"], key="p9_fres")
+            so = f3.selectbox("Sort", ["Entry order", "Rank"], key="p9_sort")
+            show_remark = st.checkbox("📝 Remark print / Excel me dikhayein", key="p9_show_remark")
+            v = res.copy()
+            if q:
+                v = v[(v["Student Name"] + " " + v["Roll No."] + " " + v["Father Name"]).str.casefold().str.contains(q, regex=False)]
+            if fr != "All":
+                v = v[v["Result"] == fr]
+            if so == "Rank":
+                v = v.assign(_k=v["Rank"].apply(lambda x: int(x) if x else 10 ** 9)).sort_values(["_k", "S. No."]).drop(columns="_k")
+            st.dataframe(v[_p9_list_cols(cfg, True)], use_container_width=True, hide_index=True)
+            d1, d2 = st.columns(2)
+            d1.download_button("📥 Excel (.xlsx) Download", data=_p9_excel(v, cfg, show_remark),
+                               file_name=f"exam_result_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               key="p9_dl_xlsx", use_container_width=True)
+            if d2.button("🖨️ Print / PDF list banayein", key="p9_print_btn", use_container_width=True):
+                ss["p9_print_list"] = True
+            if ss.get("p9_print_list"):
+                components.html(_p9_list_html(v, cfg, show_remark, sm), height=800, scrolling=True)
+
+    # ---------- 3. Marksheet ----------
+    with tabs[2]:
+        ok = res[res["Result"].isin(["Pass", "Fail", "Absent"])] if not res.empty else res
+        if ok.empty:
+            st.info("Marksheet ke liye kam se kam ek student ke poore marks save hone chahiye.")
+        else:
+            allm = st.checkbox("Sabhi students ki marksheet ek saath (print ke liye)", key="p9_ms_all")
+            if allm:
+                rows = [r for _, r in ok.iterrows()]
+            else:
+                lbl = {i: f"{r['Roll No.'] or '-'} | {r['Student Name']}" for i, r in ok.iterrows()}
+                pick = st.selectbox("Student chunein", list(lbl.keys()), format_func=lambda i: lbl[i], key="p9_ms_pick")
+                rows = [ok.loc[pick]]
+            components.html(_p9_marksheet_html(rows, cfg), height=900, scrolling=True)
+
+    # ---------- 4. Settings ----------
+    with tabs[3]:
+        cv = ss.get("p9_cfg_ver", 0)
+        s1, s2 = st.columns(2)
+        inst = s1.text_input("Institute", value=cfg["institute"], key=f"p9_inst_{cv}")
+        exam = s2.text_input("Exam ka naam (jaise: LL.B. Semester I Examination 2026)", value=cfg["exam"], key=f"p9_exam_{cv}")
+        s3, s4 = st.columns(2)
+        course = s3.text_input("Class / Course", value=cfg["course"], key=f"p9_course_{cv}")
+        session = s4.text_input("Session", value=cfg["session"], key=f"p9_session_{cv}")
+        st.markdown("##### 📚 Papers (Subject, Max Marks, Pass Marks)")
+        st.caption("⚠️ Paper ka naam badalne par us paper ke purane marks khaali ho jaate hain.")
+        sub_ed = st.data_editor(pd.DataFrame(cfg["subjects"]), num_rows="dynamic", use_container_width=True, hide_index=True,
+                                disabled=locked, key=f"p9_sub_ed_{cv}",
+                                column_config={"Max Marks": st.column_config.NumberColumn(min_value=1, step=1),
+                                               "Pass Marks": st.column_config.NumberColumn(min_value=0, step=1)})
+        g1, g2 = st.columns(2)
+        with g1:
+            st.markdown("##### 🎖️ Grade (Minimum % → Grade)")
+            gr_ed = st.data_editor(pd.DataFrame(cfg["grades"]), num_rows="dynamic", use_container_width=True, hide_index=True,
+                                   key=f"p9_gr_ed_{cv}",
+                                   column_config={"Min %": st.column_config.NumberColumn(min_value=0, max_value=100)})
+        with g2:
+            st.markdown("##### 🏅 Division (Minimum %)")
+            first = st.number_input("First Division", 0, 100, int(cfg["first"]), key=f"p9_first_{cv}")
+            second = st.number_input("Second Division", 0, 100, int(cfg["second"]), key=f"p9_second_{cv}")
+            st.caption("Isse neeche (lekin Pass) = Third Division. Fail ya Absent ko Division / Rank nahi milta.")
+        if st.button("💾 Settings save karein", type="primary", key="p9_cfg_save"):
+            subs_new = [{"Subject": str(r["Subject"]).strip(), "Max Marks": float(r["Max Marks"]), "Pass Marks": float(r["Pass Marks"])}
+                        for _, r in sub_ed.dropna(subset=["Subject", "Max Marks", "Pass Marks"]).iterrows() if str(r["Subject"]).strip()]
+            gr_new = [{"Min %": float(r["Min %"]), "Grade": str(r["Grade"]).strip()}
+                      for _, r in gr_ed.dropna(subset=["Min %", "Grade"]).iterrows() if str(r["Grade"]).strip()]
+            names = [s["Subject"] for s in subs_new]
+            if not subs_new:
+                st.error("Kam se kam ek paper chahiye.")
+            elif len(set(names)) != len(names):
+                st.error("Paper ke naam alag-alag hone chahiye.")
+            elif set(names) & set(P9_BASE + ["Remark", "Total", "Max", "Percentage", "Grade", "Result", "Division", "Rank", "S. No."]):
+                st.error("Paper ka naam reserved hai (Roll No., Total, Result, Rank... jaise naam nahi chalenge).")
+            elif any(s["Pass Marks"] > s["Max Marks"] for s in subs_new):
+                st.error("Pass Marks, Max Marks se zyada nahi ho sakte.")
+            elif not gr_new:
+                st.error("Kam se kam ek Grade chahiye (Min % = 0 wala bhi rakhein).")
+            elif second > first:
+                st.error("Second Division %, First Division % se zyada nahi ho sakta.")
+            else:
+                cfg.update({"institute": inst.strip() or cfg["institute"], "exam": exam.strip(), "course": course.strip(),
+                            "session": session.strip(), "subjects": subs_new, "grades": gr_new,
+                            "first": first, "second": second})
+                _p9_save_cfg(cfg)
+                ss["p9_cfg_ver"] = cv + 1
+                ss["p9_ver"] = ver + 1
+                st.success("Settings save ho gayi.")
+                st.rerun()
 
 
 def render_p1_list_manager():
@@ -6069,6 +6450,7 @@ else:
     elif role == "p3_role": allowed_panels = ["P3"]
     elif role == "p7_role": allowed_panels = ["P7"]
     elif role == "p8_role": allowed_panels = ["P8"]
+    elif role == "p9_role": allowed_panels = ["P9"]
 
     active_tabs_names = [f"{p} : {get_panel_title(p)}" for p in allowed_panels if not st.session_state.get(f"hide_panel_{p}", False) or role == "full_admin"]
     
@@ -9460,6 +9842,12 @@ body.blankmode #marksSet { display:none; }
                                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                        key=f"p8_dl_{_sh}", use_container_width=True)
                 st.markdown("", unsafe_allow_html=True)
+
+        # ----------------------------------------------------------------------
+        # P9: EXAM RESULT (alag marks entry + result list + marksheet)
+        # ----------------------------------------------------------------------
+        elif current_panel_id == "P9":
+            render_p9_result()
 
         # ----------------------------------------------------------------------
         # P14: CL / OL APPLICATION (Leave application + register)
