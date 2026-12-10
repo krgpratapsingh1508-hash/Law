@@ -3918,6 +3918,41 @@ def photos_restore_from_zip(data):
             n += 1
     return n
 
+class _P15BytesUpload:
+    """Zip ke andar ki file ko uploaded-file jaisa dikhane wala chhota wrapper (read_uploaded_file_as_csv_df ke liye)."""
+    def __init__(self, name, data):
+        self.name, self._d = name, data
+    def getvalue(self):
+        return self._d
+
+def p15_read_master_zip(data):
+    """P15 wali password-protected ZIP kholo. Return (DataFrame, andar ki file ka naam).
+    Pehle master_database_backup.csv (asli DB ki copy) lete hain; wo na ho to ZIP ki .xlsx / .csv."""
+    try:
+        import pyzipper as _zf
+        _open = lambda b: _zf.AESZipFile(io.BytesIO(b))
+    except Exception:
+        import zipfile as _zf
+        _open = lambda b: _zf.ZipFile(io.BytesIO(b))
+    with _open(data) as z:
+        try:
+            z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
+        except Exception:
+            pass
+        files = [i for i in z.infolist() if not i.is_dir() and "student_photos/" not in i.filename.replace("\\", "/")]
+        def _pick(pred):
+            return next((i for i in files if pred(os.path.basename(i.filename).lower())), None)
+        info = (_pick(lambda n: n in ("master_database_backup.csv", "master_database.csv"))
+                or _pick(lambda n: n.endswith(".xlsx") and not n.startswith("~$"))
+                or _pick(lambda n: n.endswith(".csv")))
+        if info is None:
+            raise ValueError("ZIP ke andar Excel / CSV file nahi mili.")
+        try:
+            raw = z.read(info)
+        except RuntimeError as e:
+            raise ValueError("ZIP ka password galat hai ya ZIP kharab hai.") from e
+    return read_uploaded_file_as_csv_df(_P15BytesUpload(os.path.basename(info.filename), raw)), os.path.basename(info.filename)
+
 def _p1_render_photo_backup_ui(pfx):
     ss = st.session_state
     st.markdown("**📷 Student Photos ka Backup (ZIP)**")
@@ -9509,6 +9544,8 @@ body.blankmode #marksSet { display:none; }
                     st.session_state["p15_show_master_overwrite"] = not st.session_state.get("p15_show_master_overwrite", True)
                     st.rerun()
 
+            if st.session_state.get("p15_zip_restore_msg"):
+                st.success("✅ ZIP se restore ho gaya: " + st.session_state.pop("p15_zip_restore_msg"))
             if st.session_state.get("p15_show_master_overwrite", True):
                 st.warning("यह एक अत्यंत संवेदनशील विकल्प है। यहाँ नई फ़ाइल अपलोड करने पर वर्तमान का पूरा लाइव डेटाबेस (`shared_student_database.csv`) स्थायी रूप से मिट जाएगा और नई फ़ाइल का डेटा नया मास्टर बन जाएगा।")
                 
@@ -9531,8 +9568,8 @@ body.blankmode #marksSet { display:none; }
                         is_password_correct = (uploader_secure_password == "admin@upload15")
                         
                         uploaded_master_file = st.file_uploader(
-                            "सिस्टम में ओवरराइट करने के लिए मास्टर फ़ाइल चुनें (CSV / XLSX / XLS):", 
-                            type=["csv", "xlsx", "xls"],
+                            "सिस्टम में ओवरराइट करने के लिए P15 से डाउनलोड की गई ZIP फ़ाइल चुनें (Excel + Photos Backup):", 
+                            type=["zip"],
                             key=f"p15_master_file_widget_run_{st.session_state.p15_uploader_reset_counter}",
                             disabled=not is_password_correct
                         )
@@ -9555,7 +9592,7 @@ body.blankmode #marksSet { display:none; }
                             
                             if st.button("💥 FORCE OVERWRITE COMPLETE MASTER DATABASE NOW", type="primary", use_container_width=True, disabled=not confirm_overwrite_checkbox):
                                 try:
-                                    raw_uploaded_df = read_uploaded_file_as_csv_df(uploaded_master_file)
+                                    raw_uploaded_df, _p15_zip_inner = p15_read_master_zip(uploaded_master_file.getvalue())
                                     
                                     if raw_uploaded_df.empty:
                                         st.error("❌ अपलोडेड फ़ाइल के अंदर कोई मान्य डेटा नहीं मिला।")
@@ -9573,6 +9610,17 @@ body.blankmode #marksSet { display:none; }
                                         
                                         finalized_uploaded_master = raw_uploaded_df[DEFAULT_COLUMNS].copy()
                                         save_live_data(finalized_uploaded_master)
+                                        # 📷 ZIP ke andar ki student_photos/ wapas student_photos folder me
+                                        try:
+                                            _p15_ph_back = photos_restore_from_zip(uploaded_master_file.getvalue())
+                                        except Exception as _p15_ph_err:
+                                            _p15_ph_back = 0
+                                            st.warning(f"Photos restore nahi ho payin: {_p15_ph_err}")
+                                        try:
+                                            student_photo_sync_from_folder()
+                                        except Exception:
+                                            pass
+                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin."
                                         
                                         # 🔒 सुरक्षित रीसेट मैकेनिज्म: काउंटर बदलते ही विजेट फ्रेश रीबूट हो जाएगा और पुराना डेटा मिट जाएगा
                                         st.session_state.p15_uploader_reset_counter += 1
