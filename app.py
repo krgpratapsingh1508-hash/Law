@@ -1382,6 +1382,15 @@ DEFAULT_CREDENTIALS = {
     "p8_project": {"password": "prj8123", "role": "p8_role", "label": "🎓 P8: Project & Viva-Voce panel"},
 }
 
+# 🏛️ College ka poora naam — har jagah yahi
+COLLEGE_FULL_NAME = "Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)"
+COLLEGE_FULL_NAME_UP = COLLEGE_FULL_NAME.upper()
+
+def _college_fix(txt):
+    """Text me college ka koi bhi chhota/purana naam (KRG, Kamla Raja ..., PG (Auto.) ...) ho to poora naam kar do."""
+    return re.sub(r"(?i)\bGovt\.?\s*(K\.?\s*R\.?\s*G\.?|Kamla\s*-?\s*Raja(\s+Girls)?)\s*(PG|P\.G\.|Post[- ]?Graduate)?\s*(\(Auto\.?\)|Autonomous)?\s*College(\s*,\s*Gwalior)?(\s*\(M\.?\s*P\.?\))?",
+                  COLLEGE_FULL_NAME, str(txt))
+
 DEFAULT_PANELS = {
     "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project & Viva-Voce panel", "P14": "CL / OL Application", "P15": "Panel admin"
 }
@@ -2066,7 +2075,7 @@ def _p8_header_html(inst_line):
     m = re.match(r"(?i)^\s*institute of law\s*,\s*(.+)$", t)
     lines = ["Institute of Law", m.group(1).strip()] if m else [t]
     # purana chhota naam ("Govt. KRG PG ...") ho to poora naam likho
-    lines = [re.sub(r"(?i)\bGovt\.?\s*K\.?\s*R\.?\s*G\.?\s*(PG|P\.G\.)", "Govt. Kamla Raja Girls PG", x) for x in lines]
+    lines = [_college_fix(x) for x in lines]
     lg = _p8_logo_uri()
     img = f'<img class="lg8" src="{lg}" alt="">' if lg else ''
     sp = '<div class="sp8"></div>' if lg else ''
@@ -2479,7 +2488,7 @@ def _p8_ocr_image(data_url):
 # Marks save hote hi ye file apne aap ban/update ho jaati hai.
 # ==========================================================
 CCE_BACKUP_DIR = "cce_mark_backups"
-CCE_BACKUP_COLLEGE = "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
+CCE_BACKUP_COLLEGE = "GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)"
 CCE_ROSTER_FILE = "cce_backup_roster.csv"
 CCE_ROSTER_COLS = ["Session", "Examination", "Scope", "Application Number", "Student Name", "Father Name", "Mother Name", "Unique ID", "Roll No.", "Order"]
 
@@ -4714,7 +4723,8 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
             + (f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
-            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior</div>"
+            + "<div class='col0'>Institute of Law</div>"
+            f"<div class='col'>{COLLEGE_FULL_NAME}</div>"
             "<div class='col2'>STUDENT DETAILS FORM</div>"
             + ("</div><div class='sp'></div></div>" if logo else "")
             + 
@@ -4963,13 +4973,14 @@ P14_STATUS = ["Pending", "Approved", "Rejected"]
 
 def _p14_settings():
     d = {"ol_label": "Other Leave",
-         "institute": "Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior",
+         "institute": "Institute of Law, Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)",
          "authority": "प्राचार्य महोदय"}
     try:
         with open(P14_SETTINGS_FILE, "r", encoding="utf-8") as fh:
             d.update({k: v for k, v in json.load(fh).items() if k in d and str(v).strip()})
     except Exception:
         pass
+    d["institute"] = _college_fix(d["institute"])     # purana chhota naam save ho to bhi poora naam
     return d
 
 def _p14_save_settings(d):
@@ -6239,7 +6250,7 @@ else:
 
                         col_tb1, col_tb2, col_tb3, col_tb4, col_tb5 = st.columns(5)
                         with col_tb1:
-                            custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="GOVT. KAMLARAJA GIRLS POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)", key="p2_custom_head_line_1_final_fixed")
+                            custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)", key="p2_custom_head_line_1_final_fixed")
                         with col_tb2:
                             custom_header_ugpg = st.text_input("2. Select Under Graduate/Post Graduate:", value=default_header_ugpg, key="p2_custom_head_line_ugpg_final_fixed")
                         with col_tb3:
@@ -6253,7 +6264,7 @@ else:
                     else:
                         st.caption("🙈 यह सेक्शन फ़िलहाल छुपा हुआ है। (Unhide करने पर पिछली सेटिंग बनी रहेगी)")
 
-                    custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)")
+                    custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)")
                     custom_header_ugpg = st.session_state.get("p2_custom_head_line_ugpg_final_fixed", default_header_ugpg)
                     custom_header_2 = st.session_state.get("p2_custom_head_line_2_final_fixed", "ADMISSION CONTROL & FEES PAYMENT REPORT SHEET")
                     custom_header_3 = st.session_state.get("p2_custom_head_line_3_final_fixed", default_header_3)
@@ -7310,7 +7321,7 @@ else:
                                             <div>Bundle No.....................</div>
                                         </div>
                                         <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
-                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
                                         </div>
                                         <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
                                             <span>Examination :- CCE</span>
@@ -7365,7 +7376,7 @@ else:
                                             <div>Bundle No.....................</div>
                                         </div>
                                         <div class='header-block' style='text-align: center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding-top: 6px; padding-bottom: 6px; margin-top: 5px; margin-bottom: 8px;'>
-                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
+                                            <h2 style='margin: 0; font-size: 16px; font-weight: bold;'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</h2>
                                         </div>
                                         <div class='info-row' style='display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 4px; margin-bottom: 4px;'>
                                             <span>Examination :- CCE</span>
@@ -7654,7 +7665,7 @@ else:
                                 return (
                                     "<div class='blk'>"
                                     "<div class='meta'><div>Paper Code...................</div><div>Bundle No.....................</div></div>"
-                                    "<div class='clg'>GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
+                                    "<div class='clg'>GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>"
                                     f"<div class='ir'><span>Examination :- <b class='h-exam'></b></span><span>{_u_right_span}</span></div>"
                                     "<div class='ir'><span>Subject: <b class='h-subj'></b></span><span>Paper: <b class='h-paper'></b></span></div>"
                                     "<div class='ir'><span>Maximum Marks: <b class='h-max'></b></span><span>Min Pass Marks: <b class='h-min'></b></span></div>"
@@ -7830,7 +7841,7 @@ else:
                                 _chunk = records_list[_ps:_ps + f2_rows_per_page]
                                 f2_pages_html += f"""
                                 <div class="wrapper">
-                                    <div class="title">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="title">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
                                     <div class="meta-row">
                                         <span>Examination: CCE</span>
                                         <span>SCOPE: {chosen_option.upper()} ({target_db_year.upper()})</span>
@@ -7902,7 +7913,7 @@ else:
                                 _chunk = records_list[_ps:_ps + f3_rows_per_page]
                                 f3_pages_html += f"""
                                 <div class="wrapper">
-                                    <div class="center-txt">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                    <div class="center-txt">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
                                     <div class="center-txt" style="font-size: 13px;">Scope: {chosen_option.upper()} | Mapped Year: {target_db_year}</div>
                                     <div class="border-bottom">CCE List (Internal Evaluation Master Log)</div>
                                     <table>
@@ -8038,7 +8049,7 @@ else:
                                 )
                                 t = f"""
                                 <div class="{_cls}">
-                                <div class="c1">GOVT. KAMLARAJA GIRLS POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
+                                <div class="c1">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>
                                 <div class="c2">{_esc(sig_class_line)}</div>
                                 <div class="c2">{_esc(sig_title_line)}</div>
                                 <table class="sg">
@@ -8293,7 +8304,7 @@ else:
                                     st.success(st.session_state.pop("p7_f5_flash"))
 
                                 _f5_head = (
-                                    '<div class="clg">GOVT. K.R.G. POST-GRADUATE (AUTO.) COLLEGE, GWALIOR (M.P.)</div>'
+                                    '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                     f'<div class="meta" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f5_exam_h}</span><span><b>Session:</b> {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
                                 )
@@ -8517,7 +8528,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ P-1..P-%d ke marks F5 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
 
                             _f6_head = (
-                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f6_exam}</span><span><b>Session:</b> {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
@@ -8665,7 +8676,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
-                                '<div class="clg">GOVT. K.R.G. POST-GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
+                                '<div class="clg">GOVT. KAMLA RAJA GIRLS POST GRADUATE AUTONOMOUS COLLEGE, GWALIOR (M.P.)</div>'
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f7_exam}</span><span><b>Session:</b> {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
@@ -8967,7 +8978,8 @@ body.blankmode #marksSet { display:none; }
 
                 with st.expander("⚙️ Heading / Max Marks / Date (print list ke liye)", expanded=False):
                     _s1, _s2 = st.columns(2)
-                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. Kamla Raja Girls PG (Auto.) College, Gwalior", key="p8_inst")
+                    p8_inst = _s1.text_input("🏛️ Institute line:", value="Institute of Law, Govt. Kamla Raja Girls Post Graduate Autonomous College, Gwalior (M.P.)", key="p8_inst")
+                    p8_inst = _college_fix(p8_inst)
                     p8_date = _s2.text_input("📆 Exam Date (jaise 14-05-2026):", key=f"p8_date_{_sh}")
                     _auto_cls = " ".join(x for x in [
                         p8_subject if p8_subject != "— सभी —" else "",
