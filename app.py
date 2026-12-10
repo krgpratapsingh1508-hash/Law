@@ -2021,7 +2021,7 @@ def _p8_paginate(rows, font_px, per_page=None, extra_head_lines=0):
     page_h = 277 * 96 / 25.4 - 28           # A4 (10mm margin) px me, minus .page padding
     head_h = 3 * 1.15 * f * 1.16 + 12 + 4.2 * line_h + 14   # 3 heading lines + table header (max 4 lines) + margin
     head_h += extra_head_lines * (1.05 * f * 1.16 + 2)   # Paper name wali extra heading line
-    head_h += 40                                          # 🏛️ header: 2 line naam + baayein logo
+    head_h += 62                                          # 🏛️ header: 2 line naam + baayein logo (78px)
     foot_h = 8 + line_h * 0.85 + 6          # "Page x of y"
     sig_h = 46 + 6 + line_h + 4 + 10        # signature block
     body_h = (page_h - head_h - foot_h) * (0.93 if f <= 18 else 0.85)   # safety (browser/PDF farak ke liye)
@@ -2065,6 +2065,8 @@ def _p8_header_html(inst_line):
     t = str(inst_line or "").strip()
     m = re.match(r"(?i)^\s*institute of law\s*,\s*(.+)$", t)
     lines = ["Institute of Law", m.group(1).strip()] if m else [t]
+    # purana chhota naam ("Govt. KRG PG ...") ho to poora naam likho
+    lines = [re.sub(r"(?i)\bGovt\.?\s*K\.?\s*R\.?\s*G\.?\s*(PG|P\.G\.)", "Govt. Kamla Raja Girls PG", x) for x in lines]
     lg = _p8_logo_uri()
     img = f'<img class="lg8" src="{lg}" alt="">' if lg else ''
     sp = '<div class="sp8"></div>' if lg else ''
@@ -2130,7 +2132,7 @@ def p8_build_html(inst_line, date_line, class_line, rows, max_p, max_v, font_px=
         "td.c,th{text-align:center;}td.b{font-weight:700;}td.ab{text-align:center;color:#c00;font-weight:600;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
-        ".hd8{display:flex;align-items:center;gap:12px;}.hd8 .lg8{width:58px;height:58px;object-fit:contain;flex:none;}.hd8 .sp8{width:58px;flex:none;}.hd8 .ht8{flex:1;}"
+        ".hd8{display:flex;align-items:center;justify-content:center;gap:16px;}.hd8 .lg8{width:78px;height:78px;object-fit:contain;flex:none;}.hd8 .sp8{display:none;}.hd8 .ht8{flex:0 1 auto;text-align:center;}"
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;}"
         ".bar button{padding:5px 12px;margin-left:6px;cursor:pointer;}"
         "@media print{.bar{display:none !important;}@page{size:A4 portrait;margin:10mm;}.page{max-width:none;margin:0;position:relative;box-sizing:border-box;min-height:272mm;padding-bottom:10mm !important;}.pg{position:absolute;left:0;right:0;bottom:3mm;margin:0 !important;}}"
@@ -2154,7 +2156,7 @@ def p8_foil_css(font_px=14):
         "td.c,th{text-align:center;}td.b{font-weight:700;}.ab{color:#c00;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact;}"
         ".sig{display:flex;justify-content:space-between;margin:46px 8px 6px;font-weight:600;}.sig span{border-top:1px solid #000;padding-top:4px;min-width:150px;text-align:center;}"
         ".pg{text-align:center;font-size:.85em;margin-top:8px;}"
-        ".hd8{display:flex;align-items:center;gap:12px;}.hd8 .lg8{width:58px;height:58px;object-fit:contain;flex:none;}.hd8 .sp8{width:58px;flex:none;}.hd8 .ht8{flex:1;}"
+        ".hd8{display:flex;align-items:center;justify-content:center;gap:16px;}.hd8 .lg8{width:78px;height:78px;object-fit:contain;flex:none;}.hd8 .sp8{display:none;}.hd8 .ht8{flex:0 1 auto;text-align:center;}"
         ".bar{position:sticky;top:0;z-index:50;background:#f4f4f4;padding:6px 8px;text-align:right;border-bottom:1px solid #ccc;font-size:14px;}"
         ".bar button{padding:5px 12px;margin:2px 0 2px 6px;cursor:pointer;}.bar button:disabled{opacity:.45;cursor:not-allowed;}"
         "#statusLbl{margin-right:8px;font-weight:600;}#modeLbl{margin-right:8px;}"
