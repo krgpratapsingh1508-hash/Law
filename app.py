@@ -1143,7 +1143,7 @@ def dataframe_to_excel_bytes(df_out, sheet_name="Sheet1"):
     return buf.getvalue()
 
 
-def make_password_protected_zip(file_bytes, inner_filename, password):
+def make_password_protected_zip(file_bytes, inner_filename, password, extra_files=None):
     """
     Diye gaye file bytes (e.g. .xlsx) ko ek AES-256 password-protected .zip me
     daal kar bytes return karta hai. Extract karte waqt sahi password na daalne par
@@ -1160,6 +1160,12 @@ def make_password_protected_zip(file_bytes, inner_filename, password):
     ) as zf:
         zf.setpassword(password.encode("utf-8"))
         zf.writestr(inner_filename, file_bytes)
+        # 📷 extra_files = [(zip ke andar ka naam, disk path)] — photos wagairah (usi password se encrypted)
+        for _arc, _path in (extra_files or []):
+            try:
+                zf.write(_path, _arc, compress_type=pyzipper.ZIP_STORED if str(_arc).lower().endswith((".jpg", ".jpeg", ".png", ".webp")) else pyzipper.ZIP_DEFLATED)
+            except Exception:
+                pass
     return zip_buf.getvalue()
 
 
@@ -3730,12 +3736,41 @@ def photos_backup_zip_bytes():
             z.write(DB_FILE, "master_database.csv")
     return buf.getvalue(), n
 
+P15_ZIP_PASSWORD = "15081999"
+
+def _photo_folder_sig():
+    if not os.path.isdir(STUDENT_PHOTO_DIR):
+        return ()
+    out = []
+    for f in sorted(os.listdir(STUDENT_PHOTO_DIR)):
+        fp = os.path.join(STUDENT_PHOTO_DIR, f)
+        if os.path.isfile(fp) and f.lower().endswith(_PHOTO_EXTS):
+            out.append((f, int(os.path.getmtime(fp)), os.path.getsize(fp)))
+    return tuple(out)
+
+@st.cache_data(show_spinner=False, max_entries=3)
+def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime):
+    """Excel + saari student photos + Master DB CSV copy — ek hi password-protected ZIP me (cache: photo/DB badle tabhi dobara banta hai)."""
+    extra = [("student_photos/" + n, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
+    if os.path.exists(DB_FILE):
+        extra.append(("master_database_backup.csv", DB_FILE))
+    return make_password_protected_zip(excel_bytes, inner_name, P15_ZIP_PASSWORD, extra_files=extra)
+
 def photos_restore_from_zip(data):
-    """ZIP ke andar ki photos student_photos/ me wapas rakho (same naam ki photo badal jayegi). Return restored count."""
-    import zipfile as _zf
+    """ZIP (P15 wali password-protected bhi chalegi) ke andar ki photos student_photos/ me wapas rakho. Return restored count."""
+    try:
+        import pyzipper as _zf
+        _open = lambda b: _zf.AESZipFile(io.BytesIO(b))
+    except Exception:
+        import zipfile as _zf
+        _open = lambda b: _zf.ZipFile(io.BytesIO(b))
     os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
     n = 0
-    with _zf.ZipFile(io.BytesIO(data)) as z:
+    with _open(data) as z:
+        try:
+            z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
+        except Exception:
+            pass
         for info in z.infolist():
             name = os.path.basename(info.filename)
             if info.is_dir() or not name or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024:
@@ -9366,16 +9401,18 @@ body.blankmode #marksSet { display:none; }
                         p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
                         p15_inner_filename = f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.xlsx"
                         # 🔒 Password-protected .zip (asli, tested AES encryption) — andar wahi .xlsx file hai
-                        p15_zip_bytes = make_password_protected_zip(p15_excel_bytes, p15_inner_filename, "15081999")
+                        _p15_ph_sig = _photo_folder_sig()
+                        p15_zip_bytes = _p15_zip_with_photos(p15_excel_bytes, p15_inner_filename, _p15_ph_sig,
+                                                             os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0)
                         st.download_button(
-                            label=f"📥 Download Excel File (.zip, password-protected) — कुल {len(ordered_db_display)} रिकॉर्ड्स 🔒",
+                            label=f"📥 Download Excel + Photos Backup (.zip, password-protected) — कुल {len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos 🔒",
                             data=p15_zip_bytes,
                             file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
                             mime="application/zip",
                             use_container_width=True,
                             key="p15_master_db_download_excel_btn"
                         )
-                        st.caption("🔒 यह ZIP पासवर्ड-प्रोटेक्टेड है — extract करते समय सही पासवर्ड डालना ज़रूरी होगा, तभी अंदर की Excel फ़ाइल खुलेगी।")
+                        st.caption("🔒 यह ZIP पासवर्ड-प्रोटेक्टेड है — extract करते समय सही पासवर्ड डालना ज़रूरी होगा। ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos) और `master_database_backup.csv`।")
                     except Exception as p15_xl_err:
                         st.error(f"Excel फ़ाइल बनाने में समस्या आई: {p15_xl_err} (requirements.txt में `openpyxl` और `pyzipper` जोड़ें)")
 
