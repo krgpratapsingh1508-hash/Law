@@ -4662,6 +4662,96 @@ def render_p1_master_list():
 
 
 # ---------- MAIN PANEL ----------
+# ---------- 📷 P2: Student Photo Update (Master Database ke "Student Photo" column me bhi darj hoti hai) ----------
+def _p1_render_photo_tab():
+    st.markdown("#### 📷 Student Photo Update")
+    st.caption("Yahan se student ki photo lagayein / badlein / hatayein. Photo Master Database ke 'Student Photo' column me darj hoti hai — "
+               "P1 list, P1 form aur P15 grid me S.No. ke baad wahi photo dikhti hai. Photo na ho to Institute logo dikhta hai.")
+    db = load_live_data().reset_index(drop=True)
+    if db.empty:
+        st.info("Master Database abhi khali hai.")
+        return
+    key_cols = [c for c in ("Admission Application Number", "Application Number", "Unique ID", "Roll No.") if c in db.columns]
+    srch_cols = [c for c in ("Student Name", "Father Name", "Mobile Number", "Enrollment No.") if c in db.columns] + key_cols
+    hay = db[srch_cols].astype(str).agg(" ".join, axis=1).str.casefold()
+    q = st.text_input("🔎 Student khojein", key="p2ph_q", placeholder="Naam, Application No., Roll No., Mobile ... kuch bhi likhein")
+    mask = pd.Series(True, index=db.index)
+    for w in [w for w in str(q or "").casefold().split() if w]:
+        mask &= hay.str.contains(w, regex=False, na=False)
+    cand = db[mask].head(200)
+    if cand.empty:
+        st.info("Is search se koi student nahi mila.")
+    else:
+        if len(db[mask]) > 200:
+            st.caption("Pehle 200 match yahan chunne ke liye hain — search aur specific karein.")
+        def _lbl(i):
+            r = cand.loc[i]
+            parts = [str(r.get("Student Name", "")).strip() or "(naam nahi)"]
+            if str(r.get("Father Name", "")).strip(): parts.append("S/o D/o " + str(r["Father Name"]).strip())
+            _ap = next((str(r[c]).strip() for c in key_cols if str(r[c]).strip()), "")
+            if _ap: parts.append("ID: " + _ap)
+            return " | ".join(parts)
+        pick = st.selectbox("Student chunein", list(cand.index), format_func=_lbl, key="p2ph_pick")
+        rec = db.loc[pick]
+        _pp = p1f_photo_path(rec)
+        _vk = f"p2ph_ver_{_pp}"
+        c_img, c_up = st.columns([1, 3])
+        with c_up:
+            _up = st.file_uploader("📷 Photo lagayein / badlein (JPG, PNG)", type=["jpg", "jpeg", "png", "webp"],
+                                   key=f"p2ph_up_{_pp}_{st.session_state.get(_vk, 0)}")
+            if _up is not None:
+                try:
+                    p1f_photo_save(_up.getvalue(), _pp)
+                    student_photo_set_ref(_pp, os.path.basename(_pp))
+                except Exception as e:
+                    st.error(f"Photo save nahi hui: {e}")
+            if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p2ph_del_{_pp}"):
+                os.remove(_pp)
+                student_photo_set_ref(_pp, "")
+                st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
+                st.rerun()
+        with c_img:
+            _pf = student_photo_file(rec)
+            if _pf:
+                st.image(_pf, width=140, caption="Abhi ki photo")
+            elif _institute_logo_file():
+                st.image(_institute_logo_file(), width=140, caption="Photo nahi — Institute logo")
+            else:
+                st.caption("Photo nahi lagi.")
+
+    with st.expander("📦 Bulk photo upload — file ka naam = Application No. / Unique ID / Roll No.", expanded=False):
+        st.caption("Jaise: 2025001.jpg ya 2025001.png — file ke naam se student pehchana jata hai.")
+        _bv = st.session_state.get("p2ph_bulk_ver", 0)
+        files = st.file_uploader("Photos chunein (kai ek saath)", type=["jpg", "jpeg", "png", "webp"],
+                                 accept_multiple_files=True, key=f"p2ph_bulk_{_bv}")
+        if files and st.button("💾 Sab photos save karein", type="primary", key="p2ph_bulk_save"):
+            keyser = {c: db[c].astype(str).str.strip() for c in key_cols}
+            ok, miss = 0, []
+            for f in files:
+                stem = os.path.splitext(f.name)[0].strip()
+                m = pd.Series(False, index=db.index)
+                if stem:
+                    for ser in keyser.values():
+                        m |= (ser == stem)
+                if not m.any():
+                    miss.append(f.name)
+                    continue
+                try:
+                    p1f_photo_save(f.getvalue(), p1f_photo_path(db[m].iloc[0]))
+                    ok += 1
+                except Exception as e:
+                    miss.append(f"{f.name} ({e})")
+            student_photo_sync_from_folder()      # sab ke naam Master DB column me ek saath
+            st.session_state["p2ph_bulk_ver"] = _bv + 1
+            st.session_state["p2ph_bulk_msg"] = (ok, miss)
+            st.rerun()
+        _msg = st.session_state.pop("p2ph_bulk_msg", None)
+        if _msg:
+            st.success(f"✅ {_msg[0]} photos save ho gayi.")
+            if _msg[1]:
+                st.warning("Ye files kisi student se match nahi hui / save nahi hui: " + ", ".join(_msg[1][:30]))
+
+
 def render_p1_list_manager():
     ss = st.session_state
     # missing default keys ko wapas bharo
@@ -4716,7 +4806,7 @@ def render_p1_list_manager():
             st.info("Kisi list me ye nahi mila.")
 
     st.write("")
-    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🔄 Data Update", "🕘 History & Backup"]
+    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🔄 Data Update", "📷 Student Photo", "🕘 History & Backup"]
     tabs = st.tabs(tab_labels)
     for tab, k in zip(tabs[:len(keys)], keys):
         with tab:
@@ -4726,6 +4816,8 @@ def render_p1_list_manager():
     with tabs[len(keys) + 1]:
         _p1_render_data_update_tab()
     with tabs[len(keys) + 2]:
+        _p1_render_photo_tab()
+    with tabs[len(keys) + 3]:
         _p1_render_backup_tab()
 
 
