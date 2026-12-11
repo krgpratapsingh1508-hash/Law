@@ -4733,9 +4733,20 @@ def _p1f_sections(rec, cols, shown_names, show_empty):
 # ---------- 📷 Student photo (gole me) ----------
 STUDENT_PHOTO_DIR = "student_photos"
 
-def p1f_photo_path(rec):
-    """Har student ki apni photo file — Application No. / Unique ID se; dono na ho to naam + pita ka naam."""
+def _p1f_legacy_photo_path(rec):
+    """Purani tarah ka path (Application No. / Unique ID se) — pehle se lagi photos dhoondhne ke liye."""
     get = lambda c: str(rec[c]).strip() if c in rec.index else ""
+    key = (get("Admission Application Number") or get("Application Number") or get("Unique ID")
+           or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
+    return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
+
+def p1f_photo_path(rec):
+    """Photo file — Enrollment No. se (jin students ka Enrollment No. same ho, unki photo bhi same / ek hi file).
+    Enrollment No. na ho to Application No. / Unique ID; dono na ho to naam + pita ka naam."""
+    get = lambda c: str(rec[c]).strip() if c in rec.index else ""
+    _enr = get("Enrollment No.")
+    if _enr and _enr.lower() != "nan":
+        return os.path.join(STUDENT_PHOTO_DIR, "ENR_" + (re.sub(r"[^\w-]+", "_", _enr).strip("_") or "student") + ".jpg")
     key = (get("Admission Application Number") or get("Application Number") or get("Unique ID")
            or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
     return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
@@ -4792,6 +4803,9 @@ def student_photo_file(rec):
         if os.path.exists(p):
             return p
     p = p1f_photo_path(rec)
+    if os.path.exists(p):
+        return p
+    p = _p1f_legacy_photo_path(rec)    # purani (Application No. wali) photo
     return p if os.path.exists(p) else ""
 
 def student_photo_or_logo_uri(rec, size=64):
