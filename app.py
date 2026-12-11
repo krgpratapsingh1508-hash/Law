@@ -4995,12 +4995,12 @@ def render_p1_master_list():
         return
     # ---- 👤 Student Details (Form view) — search / filter ke baad kisi ek student ki poori details form ki tarah ----
     _filtered = bool(words) or any(v != "All" for v in (sel_year, sel_sub, sel_status, sel_cur))
-    if _filtered:
+    if True:   # 🟢 Form hamesha dikhta hai — "Student chunein" scroll me sabhi (search / filter ke baad wale) students
         _nm = "Student Name" if "Student Name" in view.columns else cols[0]
         _fa = "Father Name" if "Father Name" in view.columns else None
         _ap = "Admission Application Number" if "Admission Application Number" in view.columns else None
         _rl = "Roll No." if "Roll No." in view.columns else None
-        _cand = view.head(200)
+        _cand = view
         def _lbl(i):
             r = _cand.loc[i]
             parts = [str(r[_nm]) or "(naam nahi)"]
@@ -5008,9 +5008,7 @@ def render_p1_master_list():
             if _ap and r[_ap]: parts.append(f"App: {r[_ap]}")
             if _rl and r[_rl]: parts.append(f"Roll: {r[_rl]}")
             return " | ".join(parts)
-        with st.expander(f"👤 Student Details (Form) — {len(view)} match", expanded=True):
-            if len(view) > 200:
-                st.caption("Pehle 200 match yahan chunne ke liye hain — search aur specific karein.")
+        with st.expander(f"👤 Student Details (Form) — {len(view)} student", expanded=_filtered):
             pick = st.selectbox("Student chunein", list(_cand.index), format_func=_lbl, key="p1m_pick") if len(_cand) > 1 else _cand.index[0]
             if pick not in _cand.index:
                 pick = _cand.index[0]
