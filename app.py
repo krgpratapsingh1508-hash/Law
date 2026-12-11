@@ -1209,7 +1209,7 @@ PRINT_HEADER_LINES = [
     ("l1",   "h-line-1",    "1. कॉलेज का नाम",       18, "#E82D0A", "font-weight: bold; margin-bottom: 5px;"),
     ("ugpg", "h-line-ugpg", "2. UG / PG",             18, "#A97A25", "font-weight: bold; margin-bottom: 5px; letter-spacing: 0.3px;"),
     ("l2",   "h-line-2",    "3. रिपोर्ट का टाइटल",    18, "#333333", "font-weight: bold; margin-bottom: 5px;"),
-    ("l3",   "h-line-3",    "4. Session / Subject",   16, "#555555", "font-style: italic;"),
+    ("l3",   "h-line-3",    "4. Subject (Current Year)", 16, "#555555", "font-style: italic;"),
     ("l4",   "h-line-4",    "5. Filter Value",        16, "#0F2A4A", "font-style: italic; margin-top: 3px;"),
 ]
 PRINT_HEADER_MIN_PX = 8
@@ -1243,6 +1243,9 @@ def build_print_header_css():
     for key, css_class, _label, _d_px, _d_color, extra in PRINT_HEADER_LINES:
         px, color = styles[key]
         css.append(f".{css_class} {{ font-size: {px}px; color: {color}; {extra} }}")
+    # 🏛️ "Institute of Law" line: college ke font se 2px bada (colour college wala hi)
+    _l1_px, _l1_color = styles["l1"]
+    css.append(f".h-line-inst {{ font-size: {_l1_px + 2}px; color: {_l1_color}; font-weight: bold; margin-bottom: 5px; }}")
     return "\n".join(css)
 
 
@@ -1289,12 +1292,19 @@ def render_print_header_style_controls():
     # print kiye bina hi turant confirm ho jaayega ki setting effect kar rahi hai.
     st.markdown("**👁️ Live Preview (यह असली Print जैसा ही दिखेगा):**")
     current_styles = get_print_header_styles()
-    preview_html = ('<div style="border:1px dashed #C9973F; border-radius:6px; padding:10px 14px; '
-                     'background:#fff; text-align:center;">')
-    for key, css_class, label, d_px, d_color, extra in PRINT_HEADER_LINES:
+    _pv = {k: (lbl, d_extra) for k, _c, lbl, _dp, _dc, d_extra in PRINT_HEADER_LINES}
+    _pv_lg = _p8_logo_uri()
+    _pv_img = f'<img src="{_pv_lg}" style="width:64px;height:64px;object-fit:contain;flex:none;">' if _pv_lg else ""
+    _pv_sp = '<div style="width:64px;flex:none;"></div>' if _pv_lg else ""
+    _l1_px, _l1_color = current_styles["l1"]
+    _pv_lines = f'<div style="font-size:{_l1_px + 2}px; color:{_l1_color}; font-weight:bold; margin-bottom:5px;">Institute of Law — नमूना टेक्स्ट (Sample)</div>'
+    for key in ("l1", "ugpg", "l3", "l2", "l4"):      # print jaisa hi order
         px, color = current_styles[key]
-        preview_html += f'<div style="font-size:{px}px; color:{color}; {extra}">{label} — नमूना टेक्स्ट (Sample)</div>'
-    preview_html += "</div>"
+        label, extra = _pv[key]
+        _pv_lines += f'<div style="font-size:{px}px; color:{color}; {extra}">{label} — नमूना टेक्स्ट (Sample)</div>'
+    preview_html = ('<div style="border:1px dashed #C9973F; border-radius:6px; padding:10px 14px; background:#fff;">'
+                    f'<div style="display:flex; align-items:center; gap:12px;">{_pv_img}'
+                    f'<div style="flex:1; min-width:0; text-align:center;">{_pv_lines}</div>{_pv_sp}</div></div>')
     st.markdown(preview_html, unsafe_allow_html=True)
 
     st.button("↩️ Font Size / Colour Default पर वापस", key="p2_hdr_style_reset_btn",
@@ -6901,14 +6911,19 @@ else:
                     # ये टेक्स्ट बॉक्स अपने आप नई चुनी हुई वैल्यू के हिसाब से रीफ़्रेश हो जाएंगे।
                     # (पहले सिर्फ पहली बार वाली default value सेट होती थी, बाद में year/subject बदलने पर भी
                     # बॉक्स पुरानी वैल्यू पर ही अटका रहता था — यही bug अब ठीक कर दिया गया है)
-                    default_header_3 = f"Session: {p2_filter_year} | Subject: {p2_filter_subject}"
+                    # 📚 Header line: "Subject (Current Year)" — Current Year list me dikhne wale students ka (jaise 1st Year)
+                    _cy_vals = []
+                    if "Current Year" in admission_display_db.columns:
+                        _cy_vals = sorted({str(v).strip() for v in admission_display_db["Current Year"] if str(v).strip() and str(v).strip().lower() != "nan"})
+                    _cy_txt = " / ".join(_cy_vals)
+                    default_header_3 = f"{p2_filter_subject} ({_cy_txt})" if _cy_txt else f"{p2_filter_subject}"
                     default_header_4 = f"{p2_selected_col}: {p2_selected_val}" if p2_selected_val != "All Values" else ""
                     default_header_ugpg = p2_filter_ugpg if p2_filter_ugpg != "All" else ""
 
                     _h3_track_key = "_p2_h3_last_filters"
-                    if st.session_state.get(_h3_track_key) != (p2_filter_year, p2_filter_subject):
+                    if st.session_state.get(_h3_track_key) != (p2_filter_year, p2_filter_subject, _cy_txt):
                         st.session_state["p2_custom_head_line_3_final_fixed"] = default_header_3
-                        st.session_state[_h3_track_key] = (p2_filter_year, p2_filter_subject)
+                        st.session_state[_h3_track_key] = (p2_filter_year, p2_filter_subject, _cy_txt)
 
                     _h4_track_key = "_p2_h4_last_filters"
                     if st.session_state.get(_h4_track_key) != (p2_selected_col, p2_selected_val):
@@ -6927,7 +6942,9 @@ else:
                                     "बॉक्स 2, 4 और 5 अपने आप ऊपर चुने गए Under Graduate/Post Graduate, Year/Subject और Column Filter Target/Filter Value के हिसाब से अपडेट होते हैं "
                                     "(बॉक्स 2 सिर्फ तभी दिखेगा जब 'Select Under Graduate/Post Graduate' में 'All' के अलावा कोई खास वैल्यू चुनी गई हो, और बॉक्स 5 सिर्फ तभी जब 'Filter Value for...' में 'All Values' के अलावा कोई खास वैल्यू चुनी गई हो — जरूरत न हो तो ये खाली/print में गायब रहेंगे, और उनकी जगह खाली रो नहीं बनेगी, बाकी लाइनें अपने आप ऊपर खिसक आएँगी)।")
 
-                        col_tb1, col_tb2, col_tb3, col_tb4, col_tb5 = st.columns(5)
+                        col_tb0, col_tb1, col_tb2, col_tb3, col_tb4, col_tb5 = st.columns(6)
+                        with col_tb0:
+                            custom_header_inst = st.text_input("0. Institute का नाम (College नाम के ऊपर):", value="Institute of Law", key="p2_custom_head_line_inst_final_fixed")
                         with col_tb1:
                             custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", key="p2_custom_head_line_1_final_fixed")
                         with col_tb2:
@@ -6935,7 +6952,7 @@ else:
                         with col_tb3:
                             custom_header_2 = st.text_input("3. हेडर लाइन 2 (उदा. रिपोर्ट का प्रकार):", value="ADMISSION LIST", key="p2_custom_head_line_2_final_fixed")
                         with col_tb4:
-                            custom_header_3 = st.text_input("4. हेडर लाइन 3 (उदा. आदेश संख्या या कोई विशेष नोट):", value=default_header_3, key="p2_custom_head_line_3_final_fixed")
+                            custom_header_3 = st.text_input("4. Subject (Current Year):", value=default_header_3, key="p2_custom_head_line_3_final_fixed")
                         with col_tb5:
                             custom_header_4 = st.text_input(f"5. Select Column Filter Target: (Filter Value for '{p2_selected_col}'):", value=default_header_4, key="p2_custom_head_line_4_final_fixed")
 
@@ -6943,6 +6960,7 @@ else:
                     else:
                         st.caption("🙈 यह सेक्शन फ़िलहाल छुपा हुआ है। (Unhide करने पर पिछली सेटिंग बनी रहेगी)")
 
+                    custom_header_inst = st.session_state.get("p2_custom_head_line_inst_final_fixed", "Institute of Law")
                     custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)")
                     custom_header_ugpg = st.session_state.get("p2_custom_head_line_ugpg_final_fixed", default_header_ugpg)
                     custom_header_2 = st.session_state.get("p2_custom_head_line_2_final_fixed", "ADMISSION CONTROL & FEES PAYMENT REPORT SHEET")
@@ -7270,6 +7288,9 @@ else:
                                 rows_html += f"<td style='{_td_style(col, val)}'>{val}</td>"
                             rows_html += "</tr>"
                     
+                        _p3_logo_uri = _p8_logo_uri()      # 🏛️ Institute logo (header ke left me)
+                        _p3_logo_img = f'<img class="hd-logo" src="{_p3_logo_uri}" alt="">' if _p3_logo_uri else ""
+                        _p3_logo_sp = '<div class="hd-sp"></div>' if _p3_logo_uri else ""
                         clean_table_html = f"""
                         <html>
                         <head>
@@ -7293,6 +7314,10 @@ else:
                                     padding: 15px; margin-bottom: 20px; border-radius: 6px;
                                     box-sizing: border-box; text-align: center;
                                 }}
+                                .hd-wrap {{ display: flex; align-items: center; gap: 12px; }}
+                                .hd-logo {{ width: 85px; height: 85px; object-fit: contain; flex: none; }}
+                                .hd-sp {{ width: 85px; flex: none; }}
+                                .hd-text {{ flex: 1 1 auto; min-width: 0; text-align: center; }}
                                 {header_style_css}
                                 table {{ width: 100%; border-collapse: collapse; font-size: {p2_print_font_px}px; font-family: {p2_print_font_family}; margin-top: 10px; page-break-inside: auto; }}
                                 thead {{ display: table-header-group; }}
@@ -7301,11 +7326,18 @@ else:
                         </head>
                         <body>
                             <div class="custom-print-header">
-                                <div class="h-line-1">{custom_header_1}</div>
-                                {f'<div class="h-line-ugpg">{custom_header_ugpg}</div>' if custom_header_ugpg and custom_header_ugpg.strip() else ''}
-                                <div class="h-line-2">{custom_header_2}</div>
-                                <div class="h-line-3">{custom_header_3}</div>
-                                {f'<div class="h-line-4">{custom_header_4}</div>' if custom_header_4 and custom_header_4.strip() else ''}
+                                <div class="hd-wrap">
+                                    {_p3_logo_img}
+                                    <div class="hd-text">
+                                        {f'<div class="h-line-inst">{custom_header_inst}</div>' if custom_header_inst and custom_header_inst.strip() else ''}
+                                        <div class="h-line-1">{custom_header_1}</div>
+                                        {f'<div class="h-line-ugpg">{custom_header_ugpg}</div>' if custom_header_ugpg and custom_header_ugpg.strip() else ''}
+                                        <div class="h-line-3">{custom_header_3}</div>
+                                        <div class="h-line-2">{custom_header_2}</div>
+                                        {f'<div class="h-line-4">{custom_header_4}</div>' if custom_header_4 and custom_header_4.strip() else ''}
+                                    </div>
+                                    {_p3_logo_sp}
+                                </div>
                             </div>
                             <table>
                                 <thead><tr>{headers_html}</tr></thead>
