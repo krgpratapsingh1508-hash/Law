@@ -6743,7 +6743,9 @@ else:
             
             # 🗄️ P3 ka data seedha Master Database (live_db) se aata hai — "Target Panel Visibility" ka koi filter nahi.
             #    (Sirf Dropout / Passout status wale students pehle ki tarah bahar rahenge.)
-            p2_authorized_db = exclude_inactive_students(live_db).copy()
+            # 🟢 Ab sabhi Status wale students (Regular, EX-STUDENT, Dropout, Passout) P3 me aate hain.
+            #    Dropout / Passout default list me chhupe rehte hain — sirf "Status" filter me unhe chunne par dikhte hain.
+            p2_authorized_db = live_db.copy()
 
             
             if p2_authorized_db.empty: 
@@ -6793,6 +6795,14 @@ else:
                             p2_authorized_db = p2_authorized_db[~(_p2_adm_num > _p2_ay_int)].copy()
                             p2_authorized_db["Current Year"] = _vectorized_current_year(p2_authorized_db, _p2_ay_int).astype(str)
                         p2_authorized_db["Academic Year"] = p2_filter_ay
+                    # Semester/Year filter ke liye saal Status ko chhod kar nikalta hai, taaki Dropout / Passout
+                    # student bhi apne (Admission Year + Duration wale) year me mil sakein.
+                    try:
+                        p2_year_for_filter = _vectorized_current_year(p2_authorized_db.assign(Status=""), _p2_ay_int).astype(str)
+                    except Exception:
+                        p2_year_for_filter = p2_authorized_db.get("Current Year", pd.Series("", index=p2_authorized_db.index)).astype(str)
+                    _p2_stat_col = p2_authorized_db["Status"] if "Status" in p2_authorized_db.columns else pd.Series("", index=p2_authorized_db.index)
+                    p2_status_norm = _p2_stat_col.map(_upd_status_norm)
 
                     # 📚 2. Select Subject (Admission Year wala scroll hata diya gaya hai)
                     with col_p2_1:
@@ -6808,8 +6818,8 @@ else:
                     def _p2_ord(_n):
                         return f"{_n}{'th' if 10 <= _n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(_n % 10, 'th')}"
                     _p2_cy_nums = []
-                    if "Current Year" in temp_db_for_sem.columns:
-                        for _v in temp_db_for_sem["Current Year"].astype(str):
+                    if True:
+                        for _v in p2_year_for_filter.reindex(temp_db_for_sem.index).astype(str):
                             _m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*year\s*$", _v)
                             if _m:
                                 _p2_cy_nums.append(int(_m.group(1)))
@@ -6847,11 +6857,18 @@ else:
                     if p2_filter_subject != "All Subjects":
                         dependent_db = dependent_db[dependent_db["Subject"] == p2_filter_subject]
                     if p2_filter_cy != "All Semesters / Years":
-                        dependent_db = dependent_db[dependent_db["Current Year"] == p2_filter_cy]
+                        dependent_db = dependent_db[p2_year_for_filter.reindex(dependent_db.index) == p2_filter_cy]
 
                     with col_p2_4:
-                        raw_vals = dependent_db[p2_selected_col].unique()
-                        val_list = ["All Values"] + sorted([v for v in raw_vals if v and v.lower() != "nan"])
+                        if p2_selected_col == "Status":
+                            # Status me hamesha chaaron value dikhengi: Regular, EX-STUDENT, Dropout, Passout
+                            # (data me koi aur alag likhi value ho to woh bhi neeche aa jayegi)
+                            _p2_extra = sorted({str(v).strip() for v, n in zip(p2_authorized_db["Status"], p2_status_norm)
+                                                if not n and str(v).strip() and str(v).strip().lower() != "nan"})
+                            val_list = ["All Values"] + list(_UPD_STATUS_OPTS) + _p2_extra
+                        else:
+                            raw_vals = dependent_db[p2_selected_col].unique()
+                            val_list = ["All Values"] + sorted([v for v in raw_vals if v and v.lower() != "nan"])
                         p2_selected_val = st.selectbox(f"5. Filter Value for '{p2_selected_col}':", options=val_list, key="p2_scroll_filter_value_data_v18")
                 
                     # Payment Date Range Filter
@@ -6897,10 +6914,17 @@ else:
                         admission_display_db = admission_display_db[admission_display_db["Subject"] == p2_filter_subject]
 
                     if p2_filter_cy != "All Semesters / Years":
-                        admission_display_db = admission_display_db[admission_display_db["Current Year"] == p2_filter_cy]
-                
-                    if p2_selected_val != "All Values":
+                        admission_display_db = admission_display_db[p2_year_for_filter.reindex(admission_display_db.index) == p2_filter_cy]
+
+                    _p2_status_pick = p2_selected_col == "Status" and p2_selected_val != "All Values"
+                    if _p2_status_pick and p2_selected_val in _UPD_STATUS_OPTS:
+                        # "Regular" chunne par "Regular Student" jaisi spelling bhi aati hai
+                        admission_display_db = admission_display_db[p2_status_norm.reindex(admission_display_db.index) == p2_selected_val]
+                    elif p2_selected_val != "All Values":
                         admission_display_db = admission_display_db[admission_display_db[p2_selected_col] == p2_selected_val]
+                    if not _p2_status_pick:
+                        # Default (Status filter na chuna ho): Dropout / Passout pehle ki tarah list se bahar
+                        admission_display_db = admission_display_db[~p2_status_norm.reindex(admission_display_db.index).isin(["Dropout", "Passout"])]
 
                     if use_date_filter:
                         try:
