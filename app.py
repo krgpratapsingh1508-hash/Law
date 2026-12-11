@@ -1128,8 +1128,15 @@ def dataframe_to_excel_bytes(df_out, sheet_name="Sheet1"):
     """DataFrame ko formatted .xlsx (bold header, auto column width, freeze row) bytes me badalta hai."""
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.utils import get_column_letter
+    # 📷 Jis column me photo (data:image...) hai, uski jagah Excel me asli photo lagegi (text nahi)
+    _img_idx = [i for i in range(df_out.shape[1]) if df_out.iloc[:, i].astype(str).str.startswith("data:image").any()]
+    _orig_img_vals = {_i: list(df_out.iloc[:, _i]) for _i in _img_idx}
+    _df_x = df_out.copy()
+    for _i in _img_idx:
+        _df_x.isetitem(_i, [""] * len(_df_x))
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df_out = _df_x
         df_out.to_excel(writer, index=False, sheet_name=sheet_name[:31])
         ws = writer.sheets[sheet_name[:31]]
         for idx, col_name in enumerate(df_out.columns, start=1):
@@ -1140,6 +1147,21 @@ def dataframe_to_excel_bytes(df_out, sheet_name="Sheet1"):
             longest = max([len(str(col_name))] + [len(str(v)) for v in df_out.iloc[:, idx - 1].head(500)])
             ws.column_dimensions[get_column_letter(idx)].width = min(max(longest + 2, 8), 45)
         ws.freeze_panes = "A2"
+        if _img_idx:
+            try:
+                import base64 as _b64x
+                from openpyxl.drawing.image import Image as _XlImg
+                for _i in _img_idx:
+                    _L = get_column_letter(_i + 1)
+                    ws.column_dimensions[_L].width = 11
+                    for _r, _v in enumerate(_orig_img_vals[_i], start=2):
+                        if str(_v).startswith("data:image") and "," in str(_v):
+                            _im = _XlImg(io.BytesIO(_b64x.b64decode(str(_v).split(",", 1)[1])))
+                            _im.width, _im.height = 56, 70
+                            ws.add_image(_im, f"{_L}{_r}")
+                            ws.row_dimensions[_r].height = 56
+            except Exception:
+                pass
     return buf.getvalue()
 
 
@@ -1206,8 +1228,7 @@ def read_uploaded_file_as_csv_df(uploaded_file):
 # ==========================================================
 PRINT_HEADER_LINES = [
     # (key,   css_class,       label,                 default_px, default_colour, extra_css)
-    ("l1",   "h-line-1",    "1. कॉलेज का नाम",       18, "#E82D0A", "font-weight: bold; margin-bottom: 5px;"),
-    ("ugpg", "h-line-ugpg", "2. UG / PG",             18, "#A97A25", "font-weight: bold; margin-bottom: 5px; letter-spacing: 0.3px;"),
+    ("l1",   "h-line-1",    "2. कॉलेज का नाम",       18, "#E82D0A", "font-weight: bold; margin-bottom: 5px;"),
     ("l2",   "h-line-2",    "3. रिपोर्ट का टाइटल",    18, "#333333", "font-weight: bold; margin-bottom: 5px;"),
     ("l3",   "h-line-3",    "4. Subject (Current Year)", 16, "#555555", "font-style: italic;"),
     ("l4",   "h-line-4",    "5. Filter Value",        16, "#0F2A4A", "font-style: italic; margin-top: 3px;"),
@@ -1298,7 +1319,7 @@ def render_print_header_style_controls():
     _pv_sp = '<div style="width:64px;flex:none;"></div>' if _pv_lg else ""
     _l1_px, _l1_color = current_styles["l1"]
     _pv_lines = f'<div style="font-size:{_l1_px + 2}px; color:{_l1_color}; font-weight:bold; margin-bottom:5px;">Institute of Law — नमूना टेक्स्ट (Sample)</div>'
-    for key in ("l1", "ugpg", "l3", "l2", "l4"):      # print jaisa hi order
+    for key in ("l1", "l3", "l2", "l4"):      # print jaisa hi order
         px, color = current_styles[key]
         label, extra = _pv[key]
         _pv_lines += f'<div style="font-size:{px}px; color:{color}; {extra}">{label} — नमूना टेक्स्ट (Sample)</div>'
@@ -1451,26 +1472,6 @@ def apply_name_proper_case(df):
         if name_col in df.columns:
             df[name_col] = df[name_col].apply(to_proper_name_case)
     return df
-
-# 🆕 P2 Matrix Filter (Box 2): "Eligibility Name" column ke text se pehchanta hai
-# ki record Under Graduate hai ya Post Graduate.
-# - "After 12th / HSC / 10+2 / XII" jaisa likha ho (B.A., B.Com., B.Sc. jaisi degree
-#   ke liye eligibility) → Under Graduate
-# - "After Graduation" jaisa likha ho (M.A., M.Com., M.Sc. jaisi degree ke liye
-#   eligibility) → Post Graduate
-def classify_ug_pg(eligibility_val):
-    s = str(eligibility_val).strip().upper()
-    if not s or s == "NAN":
-        return ""
-    if "UNDER GRADUATE" in s or "UNDERGRADUATE" in s:
-        return "Under Graduate"
-    if "POST GRADUATE" in s or "POSTGRADUATE" in s:
-        return "Post Graduate"
-    if "12TH" in s or "HSC" in s or "10+2" in s or "XII" in s or "INTERMEDIATE" in s:
-        return "Under Graduate"
-    if "GRADUATION" in s or "GRADUATE" in s:
-        return "Post Graduate"
-    return "Other"
 
 def load_pre_login_config():
     return _load_pre_login_config_cached()
@@ -6770,7 +6771,7 @@ else:
                     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                     st.subheader("🔍 Advanced Matrix Filters System")
                 
-                    col_p2_0, col_p2_1, col_p2_2, col_p2_3, col_p2_4, col_p2_5 = st.columns(6)
+                    col_p2_0, col_p2_1, col_p2_2, col_p2_3, col_p2_4 = st.columns(5)
 
                     # 🎓 Academic Year scroll — Admission Year ke left me (Master DB ke "Academic Year" column se)
                     if "Academic Year" not in p2_authorized_db.columns:
@@ -6789,24 +6790,12 @@ else:
                     if p2_filter_year != "All Years":
                         temp_db_after_year = temp_db_after_year[temp_db_after_year["Admission Year"] == p2_filter_year]
 
-                    # 🆕 बॉक्स 2: Under Graduate / Post Graduate फ़िल्टर — "Eligibility Name" कॉलम के टेक्स्ट से पहचानता है
-                    with col_p2_2:
-                        if "Eligibility Name" in temp_db_after_year.columns:
-                            ugpg_seen = sorted({classify_ug_pg(d) for d in temp_db_after_year["Eligibility Name"].unique()} - {""})
-                        else:
-                            ugpg_seen = []
-                        ugpg_list = ["All"] + ugpg_seen
-                        p2_filter_ugpg = st.selectbox("3. Select Under Graduate/Post Graduate:", options=ugpg_list, key="p2_scroll_filter_ugpg_v18")
-
                     temp_db_for_sub = temp_db_after_year.copy()
-                    if p2_filter_ugpg != "All" and "Eligibility Name" in temp_db_for_sub.columns:
-                        temp_db_for_sub = temp_db_for_sub[temp_db_for_sub["Eligibility Name"].apply(classify_ug_pg) == p2_filter_ugpg]
-
-                    with col_p2_3:
+                    with col_p2_2:
                         subject_list = ["All Subjects"] + sorted([s for s in temp_db_for_sub["Subject"].unique() if s and s.lower() != "nan"])
-                        p2_filter_subject = st.selectbox("4. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
+                        p2_filter_subject = st.selectbox("3. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
                 
-                    with col_p2_4:
+                    with col_p2_3:
                         # 🟢 Fix: "Subject" ko yahan se hata diya gaya hai kyunki uska apna dedicated
                         # dropdown (3. Select Subject) upar hi maujood hai — dono jagah Subject rakhne se
                         # confusing double-filtering hoti thi. Ab "Subject" ki jagah is dropdown mein
@@ -6814,20 +6803,18 @@ else:
                         # baaki dusre columns hi dikhayega).
                         ignore_cols = ["Target Panel Visibility", "Uploaded File Name", "Uploaded File Type", "Subject"]
                         available_cols = [c for c in p2_authorized_db.columns if c not in ignore_cols]
-                        p2_selected_col = st.selectbox("5. Select Column Filter Target:", options=available_cols, key="p2_scroll_filter_column_name_v18")
+                        p2_selected_col = st.selectbox("4. Select Column Filter Target:", options=available_cols, key="p2_scroll_filter_column_name_v18")
                 
                     dependent_db = p2_authorized_db.copy()
                     if p2_filter_year != "All Years":
                         dependent_db = dependent_db[dependent_db["Admission Year"] == p2_filter_year]
-                    if p2_filter_ugpg != "All" and "Eligibility Name" in dependent_db.columns:
-                        dependent_db = dependent_db[dependent_db["Eligibility Name"].apply(classify_ug_pg) == p2_filter_ugpg]
                     if p2_filter_subject != "All Subjects":
                         dependent_db = dependent_db[dependent_db["Subject"] == p2_filter_subject]
 
-                    with col_p2_5:
+                    with col_p2_4:
                         raw_vals = dependent_db[p2_selected_col].unique()
                         val_list = ["All Values"] + sorted([v for v in raw_vals if v and v.lower() != "nan"])
-                        p2_selected_val = st.selectbox(f"6. Filter Value for '{p2_selected_col}':", options=val_list, key="p2_scroll_filter_value_data_v18")
+                        p2_selected_val = st.selectbox(f"5. Filter Value for '{p2_selected_col}':", options=val_list, key="p2_scroll_filter_value_data_v18")
                 
                     # Payment Date Range Filter
                     st.markdown("---")
@@ -6870,9 +6857,6 @@ else:
                 
                     if p2_filter_year != "All Years":
                         admission_display_db = admission_display_db[admission_display_db["Admission Year"] == p2_filter_year]
-                
-                    if p2_filter_ugpg != "All" and "Eligibility Name" in admission_display_db.columns:
-                        admission_display_db = admission_display_db[admission_display_db["Eligibility Name"].apply(classify_ug_pg) == p2_filter_ugpg]
                 
                     if p2_filter_subject != "All Subjects":
                         admission_display_db = admission_display_db[admission_display_db["Subject"] == p2_filter_subject]
@@ -6918,7 +6902,6 @@ else:
                     _cy_txt = " / ".join(_cy_vals)
                     default_header_3 = f"{p2_filter_subject} ({_cy_txt})" if _cy_txt else f"{p2_filter_subject}"
                     default_header_4 = f"{p2_selected_col}: {p2_selected_val}" if p2_selected_val != "All Values" else ""
-                    default_header_ugpg = p2_filter_ugpg if p2_filter_ugpg != "All" else ""
 
                     _h3_track_key = "_p2_h3_last_filters"
                     if st.session_state.get(_h3_track_key) != (p2_filter_year, p2_filter_subject, _cy_txt):
@@ -6930,30 +6913,21 @@ else:
                         st.session_state["p2_custom_head_line_4_final_fixed"] = default_header_4
                         st.session_state[_h4_track_key] = (p2_selected_col, p2_selected_val)
 
-                    # 🆕 हेडर लाइन 2 (Under Graduate/Post Graduate) — मैट्रिक्स फ़िल्टर बॉक्स 2 से अपने आप सिंक होगी।
-                    # जब "All" चुना हो तो यह खाली रहेगी और प्रिंट में पूरी तरह गायब हो जाएगी (नीचे वाली लाइन ऊपर खिसक आएगी)।
-                    _h_ugpg_track_key = "_p2_h_ugpg_last_filter"
-                    if st.session_state.get(_h_ugpg_track_key) != p2_filter_ugpg:
-                        st.session_state["p2_custom_head_line_ugpg_final_fixed"] = default_header_ugpg
-                        st.session_state[_h_ugpg_track_key] = p2_filter_ugpg
-
                     if st.session_state.p2_show_header_customizer_section:
                         st.caption("नीचे दिए गए बॉक्स में आप जो भी लिखेंगे, वह प्रिंट रिपोर्ट के पहले पेज पर सबसे ऊपर दिखाई देगा। "
-                                    "बॉक्स 2, 4 और 5 अपने आप ऊपर चुने गए Under Graduate/Post Graduate, Year/Subject और Column Filter Target/Filter Value के हिसाब से अपडेट होते हैं "
-                                    "(बॉक्स 2 सिर्फ तभी दिखेगा जब 'Select Under Graduate/Post Graduate' में 'All' के अलावा कोई खास वैल्यू चुनी गई हो, और बॉक्स 5 सिर्फ तभी जब 'Filter Value for...' में 'All Values' के अलावा कोई खास वैल्यू चुनी गई हो — जरूरत न हो तो ये खाली/print में गायब रहेंगे, और उनकी जगह खाली रो नहीं बनेगी, बाकी लाइनें अपने आप ऊपर खिसक आएँगी)।")
+                                    "बॉक्स 4 और 5 अपने आप ऊपर चुने गए Subject (और Current Year) तथा Column Filter Target/Filter Value के हिसाब से अपडेट होते हैं "
+                                    "(बॉक्स 5 सिर्फ तभी दिखेगा जब 'Filter Value for...' में 'All Values' के अलावा कोई खास वैल्यू चुनी गई हो — जरूरत न हो तो वो print में गायब रहेगा, और उसकी जगह खाली रो नहीं बनेगी, बाकी लाइनें अपने आप ऊपर खिसक आएँगी)।")
 
-                        col_tb0, col_tb1, col_tb2, col_tb3, col_tb4, col_tb5 = st.columns(6)
+                        col_tb0, col_tb1, col_tb2, col_tb3, col_tb4 = st.columns(5)
                         with col_tb0:
-                            custom_header_inst = st.text_input("0. Institute का नाम (College नाम के ऊपर):", value="Institute of Law", key="p2_custom_head_line_inst_final_fixed")
+                            custom_header_inst = st.text_input("1. Institute का नाम (College नाम के ऊपर):", value="Institute of Law", key="p2_custom_head_line_inst_final_fixed")
                         with col_tb1:
-                            custom_header_1 = st.text_input("1. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", key="p2_custom_head_line_1_final_fixed")
+                            custom_header_1 = st.text_input("2. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", key="p2_custom_head_line_1_final_fixed")
                         with col_tb2:
-                            custom_header_ugpg = st.text_input("2. Select Under Graduate/Post Graduate:", value=default_header_ugpg, key="p2_custom_head_line_ugpg_final_fixed")
-                        with col_tb3:
                             custom_header_2 = st.text_input("3. हेडर लाइन 2 (उदा. रिपोर्ट का प्रकार):", value="ADMISSION LIST", key="p2_custom_head_line_2_final_fixed")
-                        with col_tb4:
+                        with col_tb3:
                             custom_header_3 = st.text_input("4. Subject (Current Year):", value=default_header_3, key="p2_custom_head_line_3_final_fixed")
-                        with col_tb5:
+                        with col_tb4:
                             custom_header_4 = st.text_input(f"5. Select Column Filter Target: (Filter Value for '{p2_selected_col}'):", value=default_header_4, key="p2_custom_head_line_4_final_fixed")
 
                         render_print_header_style_controls()
@@ -6962,7 +6936,6 @@ else:
 
                     custom_header_inst = st.session_state.get("p2_custom_head_line_inst_final_fixed", "Institute of Law")
                     custom_header_1 = st.session_state.get("p2_custom_head_line_1_final_fixed", "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)")
-                    custom_header_ugpg = st.session_state.get("p2_custom_head_line_ugpg_final_fixed", default_header_ugpg)
                     custom_header_2 = st.session_state.get("p2_custom_head_line_2_final_fixed", "ADMISSION CONTROL & FEES PAYMENT REPORT SHEET")
                     custom_header_3 = st.session_state.get("p2_custom_head_line_3_final_fixed", default_header_3)
                     custom_header_4 = st.session_state.get("p2_custom_head_line_4_final_fixed", default_header_4)
@@ -7152,6 +7125,16 @@ else:
                 
                     # 🟢 पुराना रीनेम कोड हटाकर इसे पूरी तरह साफ़ और सुरक्षित किया गया
                     final_p2_render = final_p2_render.loc[:, ~final_p2_render.columns.duplicated()].copy()
+
+                    # 📷 "Student Photo" column me file ka naam/number nahi — asli photo dikhao (screen, print aur Excel me)
+                    if PHOTO_COL in final_p2_render.columns:
+                        def _p3_photo_uri(_rec):
+                            try:
+                                _pf = student_photo_file(_rec)
+                                return _photo_thumb_uri(_pf, os.path.getmtime(_pf), 96) if _pf else ""
+                            except Exception:
+                                return ""
+                        final_p2_render[PHOTO_COL] = [_p3_photo_uri(_r) for _, _r in admission_display_db.iterrows()]
                 
                     if not final_p2_render.empty:
                         final_p2_render.insert(0, "S. No.", range(1, len(final_p2_render) + 1))
@@ -7242,6 +7225,8 @@ else:
                     _p2_extra_disp = [_p2_rn.get(c, c) for c in st.session_state.get("p2_extra_cols", []) if _p2_rn.get(c, c) in final_p2_render.columns]
                     lockable_cols = [c for c in final_p2_render.columns if c != remark_display_label and c not in _p2_extra_disp]
                     _p2_has_remark = remark_display_label in final_p2_render.columns
+                    _p2_photo_label = _p2_rn.get(PHOTO_COL, PHOTO_COL)
+                    _p2_img_cfg = {_p2_photo_label: st.column_config.ImageColumn(_p2_photo_label, width="small")} if _p2_photo_label in final_p2_render.columns else {}
                     if _p2_has_remark or _p2_extra_disp:
                         # ✏️ Remark aur aapke jode hue Extra columns grid me hi type kiye ja sakte hain (baaki columns locked)
                         remark_col_config = None
@@ -7260,7 +7245,7 @@ else:
                             use_container_width=True,
                             hide_index=True,
                             disabled=lockable_cols,
-                            column_config=remark_col_config,
+                            column_config={**(remark_col_config or {}), **_p2_img_cfg} or None,
                             key="p2_remark_live_editor_grid"
                         )
                         if _p2_has_remark:
@@ -7289,7 +7274,7 @@ else:
                                     st.error(f"Remark सेव करने में समस्या आई: {remark_err}")
                         final_p2_render = edited_p2_render
                     else:
-                        st.dataframe(final_p2_render, use_container_width=True, hide_index=True)
+                        st.dataframe(final_p2_render, use_container_width=True, hide_index=True, column_config=_p2_img_cfg or None)
 
                     # ==================================================================
                     # 📥 Excel Download — ऊपर चुने गए कॉलम्स + Sort Order + Filters के अनुसार ही (जैसा ग्रिड में दिख रहा है)
@@ -7345,12 +7330,16 @@ else:
 
                         headers_html = "".join([f"<th style='{_th_style(col)}'>{col}</th>" for col in columns_list])
                     
+                        _p3_photo_label = st.session_state.get("p2_grid_rename_map", {}).get(PHOTO_COL, PHOTO_COL)
                         rows_html = ""
                         for row in records_list:
                             rows_html += f"<tr style='page-break-inside: avoid; {_row_height_style}'>"
                             for col in columns_list:
                                 val = str(row.get(col, "")).replace("`", "'").replace("\n", " ")
-                                rows_html += f"<td style='{_td_style(col, val)}'>{val}</td>"
+                                if col == _p3_photo_label and val.startswith("data:image"):
+                                    rows_html += f"<td style='border:1px solid #111; text-align:center; vertical-align:middle; padding:2px;'><img src='{val}' style='width:42px; height:52px; object-fit:cover; display:block; margin:0 auto;'></td>"
+                                else:
+                                    rows_html += f"<td style='{_td_style(col, val)}'>{val}</td>"
                             rows_html += "</tr>"
                     
                         _p3_logo_uri = _p8_logo_uri()      # 🏛️ Institute logo (header ke left me)
@@ -7396,7 +7385,6 @@ else:
                                     <div class="hd-text">
                                         {f'<div class="h-line-inst">{custom_header_inst}</div>' if custom_header_inst and custom_header_inst.strip() else ''}
                                         <div class="h-line-1">{custom_header_1}</div>
-                                        {f'<div class="h-line-ugpg">{custom_header_ugpg}</div>' if custom_header_ugpg and custom_header_ugpg.strip() else ''}
                                         <div class="h-line-3">{custom_header_3}</div>
                                         <div class="h-line-2">{custom_header_2}</div>
                                         {f'<div class="h-line-4">{custom_header_4}</div>' if custom_header_4 and custom_header_4.strip() else ''}
