@@ -1409,12 +1409,15 @@ DEFAULT_COLUMNS = [
     "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
     "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
     "Current Year", "Application Number", "Student Abc Id", "Gender", "Admission Category", "Degree",
-    "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
+    "Branch",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
     "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Marks Obtained", "Result Status", "Exam Remarks",
     "Document Submit Status", "CCE-I", "CCE-II", "CCE-III", "CCE Total",
     "Student Photo"   # 📷 photo file ka naam (student_photos/ folder) — P15 grid me S.No. ke baad photo ban kar dikhta hai
 ]
+
+# 🗑️ Ye 4 columns ab app se hata diye gaye hain (purani file/data me mile to chup-chaap hata diye jaate hain)
+_REMOVED_OLD_COLS = ["Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects"]
 
 # ==========================================================
 # 📁 स्टेप 2: डेटा सहेजने और लोड करने वाले कोर फंक्शन्स
@@ -1703,6 +1706,7 @@ def _load_live_data_cached():
         return df_empty
     try:
         df = pd.read_csv(DB_FILE, dtype=str)
+        df = df.drop(columns=[c for c in _REMOVED_OLD_COLS if c in df.columns])   # 🗑️ hataye gaye 4 columns purane data me ho to bhi na dikhein
         # 🧹 Purane test-version ke bache hue columns ("Sent To P15" / "P21 Saved") database se hamesha ke liye hatao
         _stale_cols = [c for c in ("Sent To P15", "P21 Saved") if c in df.columns]
         if _stale_cols:
@@ -1773,6 +1777,7 @@ def _load_stage_data_cached():
         return pd.DataFrame(columns=DEFAULT_COLUMNS + ["Uploaded File Name"])
     try:
         df = pd.read_csv(STAGE_FILE, dtype=str)
+        df = df.drop(columns=[c for c in _REMOVED_OLD_COLS if c in df.columns])
         df = df.fillna("").reset_index(drop=True)
         df = apply_name_proper_case(df)
 
@@ -4094,7 +4099,6 @@ def _p1_render_master_view():
         return
     cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date", "Student Photo")]
     _tbl = full[cols].copy()
-    _tbl = _tbl.drop(columns=law_only_hide_cols(_tbl), errors="ignore")      # ⚖️ LL.B./LL.M. hi ho to 4 columns nahi
     _tbl.insert(0, PHOTO_GRID_NAME, p15_photo_uris(full))     # 📷 S.No. ke baad photo / Institute logo
     _upd_table(_tbl, height=560)
 
@@ -4687,8 +4691,7 @@ def _p1m_clear_search():
 _P1F_SECTIONS = [
     ("👤", "Personal Details", ["Father Name", "Mother Name", "Date of Birth", "Gender", "Category", "Admission Category"]),
     ("📞", "Contact Details", ["Mobile Number", "Email ID", "Address"]),
-    ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status", "Minor Subjects",
-                                "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects"]),
+    ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status"]),
     ("🗂️", "Admission Details", ["Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
                                   "Application Number", "Admission Date"]),
     ("🆔", "ID Numbers", ["Unique ID", "Roll No.", "Enrollment No.", "Application Enrollment No.", "Student Abc Id"]),
@@ -4698,34 +4701,9 @@ _P1F_SECTIONS = [
 ]
 _P1F_WIDE = {"Address", "Email ID", "Eligibility Name", "Scholarship Name", "Exam Remarks"}
 
-# ---------- ⚖️ B.A. LL.B. / LL.M. me ye 4 columns nahi hote ----------
-LAW_NA_COLS = ["Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects"]
-
-def is_law_course(*vals):
-    """Degree / Subject / Branch me B.A. LL.B. ya LL.M. ho to True."""
-    for v in vals:
-        n = re.sub(r"[^A-Z]", "", str(v).upper())
-        if "LLB" in n or "LLM" in n:
-            return True
-    return False
-
-def law_rows_mask(df):
-    cols = [c for c in ("Degree", "Subject", "Branch") if c in df.columns]
-    if df.empty or not cols:
-        return pd.Series(False, index=df.index)
-    return df[cols].astype(str).apply(lambda r: is_law_course(*r), axis=1)
-
-def law_only_hide_cols(df):
-    """Dikhne wali SAARI rows B.A. LL.B. / LL.M. ki hon to wo 4 columns (jo df me hain) wapas karo, warna []."""
-    if df is None or len(df) == 0:
-        return []
-    return [c for c in LAW_NA_COLS if c in df.columns] if bool(law_rows_mask(df).all()) else []
-
 def _p1f_sections(rec, cols, shown_names, show_empty):
     """[(icon, title, [(label, value, wide)])] — jo column kisi section me nahi, wo 'Other Details' me."""
     head = {"Student Name", "Subject", "Current Year"}
-    if is_law_course(*[rec[c] for c in ("Degree", "Subject", "Branch") if c in rec.index]):
-        cols = [c for c in cols if c not in LAW_NA_COLS]      # ⚖️ B.A. LL.B. / LL.M. me ye subjects hote hi nahi
     used = {c for _, _, group in _P1F_SECTIONS for c in group} | head
     groups = _P1F_SECTIONS + [("📌", "Other Details", [c for c in cols if c not in used])]
     out = []
@@ -5060,8 +5038,6 @@ def render_p1_master_list():
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
         out = out.copy()
-        _law_drop = [shown_names.get(c, c) for c in law_only_hide_cols(view)]      # ⚖️ saari rows LL.B./LL.M. ki hon to 4 columns hatao
-        out = out.drop(columns=[c for c in _law_drop if c in out.columns])
         # 📷 S.No. ke turant baad photo (form se lagayi gayi photo; na ho to Institute logo)
         out.insert(0, PHOTO_GRID_NAME, p15_photo_uris(view))
         render_inline_filter_table(out, height=560)
@@ -7000,7 +6976,6 @@ else:
                     all_possible_p2_cols = [
                         "Application Number", "Student Abc Id", "Unique ID", "Roll No.", "Student Name", "Father Name", "Mother Name",
                         "Date of Birth", "Category", "Admission Category", "Subject", "Degree", "Branch",
-                        "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
                         "Mobile Number", "Email ID", "Address", "Enrollment No.", "Admssion & Enrollment Fees",
                         "Scholarship Name", "Payment Date", "Document Submit Status", "Remark"
                     ]
@@ -7422,7 +7397,7 @@ else:
                     "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number", 
                     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.", "Enrollment No.", 
                     "Student Name", "Father Name", "Mother Name", "Date of Birth", "Category", "Subject",
-                    "Branch", "Minor Subjects", "Vocational Subjects", "MDC Subjects", "PW/Ap/CE Subjects",
+                    "Branch",
                     "Duration", "Mobile Number", "Email ID", "Address", "Current Year", "Status",
                     "CCE Marks Obtained", "CCE Attendance Status"
                 ]
@@ -7738,26 +7713,22 @@ else:
                         st.warning("⚠️ Data में Degree पहचानी नहीं गई, इसलिए Degree filter नहीं लग पाया — सभी degrees के students दिखेंगे।")
 
                 # 🟢 P7: Subject Filter se pehle "Column Scroll List" — user pehle yeh chunega
-                # ki kis column (Subject / Branch / Minor Subjects / MDC Subjects /
-                # Vocational Subjects / PW/Ap/CE Subjects) ke aadhar par filter karna hai,
+                # ki kis column (Subject / Branch) ke aadhar par filter karna hai,
                 # us column ke unique values ki list neeche dropdown me aa jaayegi.
                 p7_filter_column_options = [
-                    "Subject", "Branch", "Minor Subjects", "Vocational Subjects",
-                    "MDC Subjects", "PW/Ap/CE Subjects"
+                    "Subject", "Branch"
                 ]
-                # UG degree (B.A./B.Sc./B.Com./BBA/BCA) => Branch/Minor/MDC/Vocational/PW-Ap-CE ; PG degree (M.A./M.Sc./M.Com.) => sirf Subject
+                # UG degree (B.A./B.Sc./B.Com./BBA/BCA) => Branch ; PG degree (M.A./M.Sc./M.Com.) => sirf Subject
                 if p7_is_sig_format and p7_deg_key in ("ba", "bsc", "bcom", "bba", "bca"):
                     p7_filter_column_options = [c for c in p7_filter_column_options if c != "Subject"]
                 elif p7_is_sig_format and p7_deg_key in ("ma", "msc", "mcom"):
                     p7_filter_column_options = ["Subject"]
-                if p7_deg_key in ("llb", "llm") or law_only_hide_cols(p7_deg_df):
-                    p7_filter_column_options = [c for c in p7_filter_column_options if c not in LAW_NA_COLS]      # ⚖️ LL.B./LL.M. me Minor/Vocational/MDC/PW-Ap-CE nahi
                 p7_available_filter_columns = [c for c in p7_filter_column_options if c in render_df.columns]
                 if not p7_available_filter_columns:
                     p7_available_filter_columns = ["Subject"]
 
                 selected_filter_column = st.selectbox(
-                    "🗂️ Select Column to Filter By (Subject / Branch / Minor / MDC / Vocational / PW-Ap-CE):",
+                    "🗂️ Select Column to Filter By (Subject / Branch):",
                     options=p7_available_filter_columns,
                     format_func=lambda c: "Branch (Major)" if c == "Branch" else c,
                     key="p7_foil_filter_column_select"
@@ -7788,15 +7759,11 @@ else:
                     st.session_state["p7_session_pick"] = _p7_sess_def if _p7_sess_def in _p7_sess_opts else _p7_sess_opts[-1]
                 st.selectbox("🗓️ Session चुनें:", options=_p7_sess_opts, key="p7_session_pick")
                     
-                # 🆕 Format 4: Paper Line — chune hue Column ke hisab se scroll list (Major - I, II, III / Minor - I, II ...)
+                # 🆕 Format 4: Paper Line — chune hue Column ke hisab se scroll list (Major - I, II, III ...)
                 if p7_is_sig_format:
                     # ✏️ yahan list badal sakte hain: {column: (prefix, [paper numbers])}
                     p7_paper_kind_map = {
                         "Branch": ("MAJOR", ["I", "II", "III"]),
-                        "Minor Subjects": ("MINOR", ["I", "II"]),
-                        "MDC Subjects": ("MDC", []),
-                        "Vocational Subjects": ("VOCATIONAL", []),
-                        "PW/Ap/CE Subjects": ("PW/Ap/CE Subjects", []),
                     }
                     _kind, _nums = p7_paper_kind_map.get(selected_filter_column, ("", []))
                     _auto_opt = "Auto (बिना Paper No.)"
@@ -7804,7 +7771,7 @@ else:
                     if _nums:
                         _paper_opts = [_auto_opt] + [f"{_kind} - {n}" for n in _nums] + [_custom_opt]
                     elif _kind:
-                        _paper_opts = [_kind, _custom_opt]  # bina number wali list (MDC / VOCATIONAL / PW/Ap/CE Subjects)
+                        _paper_opts = [_kind, _custom_opt]  # bina number wali list
                     else:
                         _paper_opts = [_auto_opt, _custom_opt]
                     _paper_pick = st.selectbox(
@@ -7845,7 +7812,7 @@ else:
                     }
                     target_db_year = sem_to_year_map.get(chosen_option, chosen_option)
                     
-                    # 1. पहले चुने गए Column (Subject / Branch / Minor / MDC / Vocational / PW-Ap-CE) के आधार पर फ़िल्टर करें
+                    # 1. पहले चुने गए Column (Subject / Branch) के आधार पर फ़िल्टर करें
                     if selected_subject != "All Subjects" and selected_filter_column in foil_data_df.columns:
                         foil_data_df = foil_data_df[foil_data_df[selected_filter_column].astype(str).str.strip() == selected_subject]
                     
@@ -8708,8 +8675,7 @@ else:
                             else:
                                 _subj_txt = "" if selected_subject == "All Subjects" else selected_subject.upper()
                                 _paper_kind = {
-                                    "Branch": "MAJOR", "Minor Subjects": "MINOR", "MDC Subjects": "MDC",
-                                    "Vocational Subjects": "VOCATIONAL", "PW/Ap/CE Subjects": "PW/Ap/CE Subjects"
+                                    "Branch": "MAJOR"
                                 }.get(selected_filter_column, "")
                                 if _subj_txt:
                                     sig_paper_line = f"{_paper_kind} ( {_subj_txt} )".strip()
@@ -10472,8 +10438,6 @@ body.blankmode #marksSet { display:none; }
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
                         _p15_lock_df = ordered_db_view.drop(columns=["S.No."], errors="ignore").copy()
-                        _p15_law_hide = [get_display_name(c) for c in law_only_hide_cols(live_db_for_display)]      # ⚖️ LL.B./LL.M. hi ho to 4 columns nahi
-                        _p15_lock_df = _p15_lock_df.drop(columns=[c for c in _p15_law_hide if c in _p15_lock_df.columns])
                         # 📷 S.No. ke turant baad photo (photo na ho to Institute logo)
                         _p15_lock_df.insert(0, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display.loc[_p15_lock_df.index]))
                         render_inline_filter_table(_p15_lock_df, height=520)
@@ -10568,8 +10532,7 @@ body.blankmode #marksSet { display:none; }
                             select_view_df = select_source_df.copy()
                             select_view_df.insert(2, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display).values)
                             _photo_cfg = {PHOTO_GRID_NAME: st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")}
-                            _law_hide_disp = [get_display_name(c) for c in law_only_hide_cols(live_db_for_display)]      # ⚖️ LL.B./LL.M. hi ho to 4 columns nahi
-                            visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp) and c not in _law_hide_disp]
+                            visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp)]
 
                             if st.session_state.p15_pending_delete_ids:
                                 pend_col1, pend_col2 = st.columns([3, 1])
