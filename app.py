@@ -6987,12 +6987,18 @@ else:
                     # (जैसे "Date Of Birth" vs असली कॉलम "Date of Birth", "Email" vs "Email ID",
                     # "Enrollment No" vs "Enrollment No.") — इसी वजह से DOB, Email और Enrollment No
                     # हमेशा खाली दिखते थे। अब नाम बिल्कुल सही स्कीमा फॉर्मेट में फिक्स किए गए हैं।
-                    all_possible_p2_cols = [
+                    p2_default_cols = [
                         "Application Number", "Student Abc Id", "Unique ID", "Roll No.", "Student Name", "Father Name", "Mother Name",
                         "Date of Birth", "Category", "Admission Category", "Subject", "Degree", "Branch",
                         "Mobile Number", "Email ID", "Address", "Enrollment No.", "Admssion & Enrollment Fees",
                         "Scholarship Name", "Payment Date", "Document Submit Status", "Remark"
                     ]
+                    # 🆕 Ab Master DB ka har column (aur aapke jode hue Extra columns) yahan options me aata hai;
+                    # pehle wali list hi default selected rehti hai.
+                    all_possible_p2_cols = list(p2_default_cols)
+                    for _c in [c for c in admission_display_db.columns if not str(c).startswith("_")] + list(st.session_state.get("p2_extra_cols", [])):
+                        if _c not in all_possible_p2_cols:
+                            all_possible_p2_cols.append(_c)
                     # 🆕 2.1 me mark hua "Document Submit Status" ab 2.2 me bhi ek column ke roop me dikhta hai.
                     # Purane session me multiselect ki saved list me ye column nahi hota, isliye ek baar automatically jod dete hain.
                     _ms_key = "p2_columns_multiselect_dropdown_v20"
@@ -7011,12 +7017,64 @@ else:
                             st.session_state[_ms_key] = _cur_sel
                         st.session_state["_p2_uid_roll_cols_added"] = True
 
+                    # 🔧 Multiselect ki value pehle hi tay: options me na bache column hata do (DB badalne / extra remove ke baad)
+                    st.session_state[_ms_key] = [c for c in st.session_state.get(_ms_key, p2_default_cols) if c in all_possible_p2_cols]
+
                     if st.session_state.p2_show_columns_section:
-                        # ड्रॉपडाउन लिस्ट जो स्क्रीन और प्रिंट दोनों को कंट्रोल करेगी
+                        # ➕ Extra Columns: kitne bhi naye (khali) column jodein — ye grid me type bhi kar sakte hain, print/Excel me aate hain
+                        with st.expander("➕ Extra Column Jodein / Hatayein (Add / Remove Extra Columns)", expanded=False):
+                            with st.form("p2_add_extra_col_form", clear_on_submit=True):
+                                _p2_new_names = st.text_input(
+                                    "नए Column का नाम (एक साथ कई जोड़ने हों तो comma , से अलग करें):",
+                                    key="p2_extra_col_name_input"
+                                )
+                                _p2_add_clicked = st.form_submit_button("➕ Column Add Karein", use_container_width=True)
+                            if _p2_add_clicked:
+                                _p2_cur_extra = list(st.session_state.get("p2_extra_cols", []))
+                                _p2_sel_now = list(st.session_state.get(_ms_key, []))
+                                _p2_added, _p2_existing = [], []
+                                for _nm in str(_p2_new_names).split(","):
+                                    _nm = re.sub(r"[<>`\\]", "", _nm).strip()
+                                    if not _nm:
+                                        continue
+                                    if _nm in _p2_cur_extra or _nm in _p2_added:
+                                        continue
+                                    if _nm in all_possible_p2_cols:
+                                        _p2_existing.append(_nm)      # ye column pehle se list me hai — bas select kar do
+                                        if _nm not in _p2_sel_now:
+                                            _p2_sel_now.append(_nm)
+                                        continue
+                                    _p2_cur_extra.append(_nm)
+                                    _p2_added.append(_nm)
+                                    _p2_sel_now.append(_nm)
+                                st.session_state["p2_extra_cols"] = _p2_cur_extra
+                                st.session_state[_ms_key] = _p2_sel_now
+                                st.session_state["_p2_extra_msg"] = (
+                                    (f"✅ जोड़े गए: {', '.join(_p2_added)}. " if _p2_added else "")
+                                    + (f"ℹ️ ये Column पहले से मौजूद थे (सिर्फ़ select किए गए): {', '.join(_p2_existing)}" if _p2_existing else "")
+                                ).strip() or "⚠️ Column का नाम लिखें।"
+                                st.rerun()
+                            if st.session_state.get("_p2_extra_msg"):
+                                st.info(st.session_state.pop("_p2_extra_msg"))
+                            _p2_extra_now = list(st.session_state.get("p2_extra_cols", []))
+                            if _p2_extra_now:
+                                st.caption("आपके जोड़े हुए Extra Columns: " + " | ".join(_p2_extra_now))
+                                if st.button("🗑️ Saare Extra Columns Hatao (Remove All Extra)", key="p2_remove_extra_cols_btn", use_container_width=True):
+                                    _p2_rn_map = st.session_state.get("p2_grid_rename_map", {})
+                                    for _xc in _p2_extra_now:
+                                        _p2_rn_map.pop(_xc, None)
+                                        st.session_state.pop(f"p2_grid_rename_{_xc}", None)
+                                    st.session_state[_ms_key] = [c for c in st.session_state.get(_ms_key, []) if c not in _p2_extra_now]
+                                    st.session_state["p2_extra_cols"] = []
+                                    st.session_state.pop("p2_remark_live_editor_grid", None)
+                                    st.rerun()
+                            else:
+                                st.caption("अभी कोई Extra Column नहीं जोड़ा गया है।")
+
+                        # ड्रॉपडाउन लिस्ट जो स्क्रीन और प्रिंट दोनों को कंट्रोल करेगी (DB ke saare columns + aapke Extra columns)
                         chosen_render_cols = st.multiselect(
                             "रिपोर्ट में देखने के लिए आवश्यक कॉलम्स चुनें:",
                             options=all_possible_p2_cols,
-                            default=all_possible_p2_cols, # डिफ़ॉल्ट रूप से सभी सेलेक्ट रहेंगे
                             key="p2_columns_multiselect_dropdown_v20"
                         )
 
@@ -7030,7 +7088,7 @@ else:
                     else:
                         st.caption("🙈 यह सेक्शन फ़िलहाल छुपा हुआ है। (Unhide करने पर पिछली सेटिंग बनी रहेगी)")
 
-                    chosen_render_cols = st.session_state.get("p2_columns_multiselect_dropdown_v20", all_possible_p2_cols)
+                    chosen_render_cols = st.session_state.get("p2_columns_multiselect_dropdown_v20", p2_default_cols)
                     print_orientation = st.session_state.get(
                         "p2_print_orientation_selector",
                         "Landscape (आड़ा पेज - अधिक कॉलम्स के लिए उत्तम)"
@@ -7180,16 +7238,22 @@ else:
                     p2_print_font_family = PRINT_FONT_FAMILIES[p2_font_choice]
 
                     # 🌟 स्क्रीन की एकमात्र मुख्य ग्रिड तालिका — "Remark" कॉलम यहीं से लिखा/एडिट किया जा सकता है
-                    lockable_cols = [c for c in final_p2_render.columns if c != remark_display_label]
-                    if remark_display_label in final_p2_render.columns:
-                        # स्क्रीन ग्रिड में Remark कॉलम की चौड़ाई लागू करना (small/medium/large के रूप में मैप करके)
-                        remark_width_bucket = "small" if remark_width_px < 130 else ("large" if remark_width_px > 280 else "medium")
-                        try:
-                            remark_col_config = {
-                                remark_display_label: st.column_config.TextColumn(remark_display_label, width=remark_width_bucket)
-                            }
-                        except Exception:
-                            remark_col_config = None
+                    _p2_rn = st.session_state.get("p2_grid_rename_map", {})
+                    _p2_extra_disp = [_p2_rn.get(c, c) for c in st.session_state.get("p2_extra_cols", []) if _p2_rn.get(c, c) in final_p2_render.columns]
+                    lockable_cols = [c for c in final_p2_render.columns if c != remark_display_label and c not in _p2_extra_disp]
+                    _p2_has_remark = remark_display_label in final_p2_render.columns
+                    if _p2_has_remark or _p2_extra_disp:
+                        # ✏️ Remark aur aapke jode hue Extra columns grid me hi type kiye ja sakte hain (baaki columns locked)
+                        remark_col_config = None
+                        if _p2_has_remark:
+                            # स्क्रीन ग्रिड में Remark कॉलम की चौड़ाई लागू करना (small/medium/large के रूप में मैप करके)
+                            remark_width_bucket = "small" if remark_width_px < 130 else ("large" if remark_width_px > 280 else "medium")
+                            try:
+                                remark_col_config = {
+                                    remark_display_label: st.column_config.TextColumn(remark_display_label, width=remark_width_bucket)
+                                }
+                            except Exception:
+                                remark_col_config = None
 
                         edited_p2_render = st.data_editor(
                             final_p2_render,
@@ -7199,29 +7263,30 @@ else:
                             column_config=remark_col_config,
                             key="p2_remark_live_editor_grid"
                         )
-                        if st.button("💾 Remark सुरक्षित करें (Save Remarks)", key="p2_save_remark_btn", use_container_width=True):
-                            try:
-                                app_no_col = "Admission Application Number" if "Admission Application Number" in edited_p2_render.columns \
-                                    else ("Application Number" if "Application Number" in edited_p2_render.columns else None)
-                                if app_no_col is None:
-                                    st.error("Remark सेव करने के लिए 'Application Number' कॉलम चुना होना ज़रूरी है (ऊपर 'Select Columns to Display & Print' में जोड़ें).")
-                                else:
-                                    remark_sync_counter = 0
-                                    for _, r_row in edited_p2_render.iterrows():
-                                        target_app_no = str(r_row[app_no_col]).strip()
-                                        remark_val = str(r_row[remark_display_label]).strip()
-                                        idx_matches = live_db[live_db["Admission Application Number"].astype(str).str.strip() == target_app_no].index
-                                        if not idx_matches.empty:
-                                            if "Remark" not in live_db.columns:
-                                                live_db["Remark"] = ""
-                                            for match_idx in idx_matches:
-                                                live_db.at[match_idx, "Remark"] = remark_val
-                                                remark_sync_counter += 1
-                                    save_live_data(live_db)
-                                    st.success(f"🎉 {remark_sync_counter} छात्र रिकॉर्ड्स की Remark मुख्य डेटाबेस में सुरक्षित हो गई है।")
-                                    st.rerun()
-                            except Exception as remark_err:
-                                st.error(f"Remark सेव करने में समस्या आई: {remark_err}")
+                        if _p2_has_remark:
+                            if st.button("💾 Remark सुरक्षित करें (Save Remarks)", key="p2_save_remark_btn", use_container_width=True):
+                                try:
+                                    app_no_col = "Admission Application Number" if "Admission Application Number" in edited_p2_render.columns \
+                                        else ("Application Number" if "Application Number" in edited_p2_render.columns else None)
+                                    if app_no_col is None:
+                                        st.error("Remark सेव करने के लिए 'Application Number' कॉलम चुना होना ज़रूरी है (ऊपर 'Select Columns to Display & Print' में जोड़ें).")
+                                    else:
+                                        remark_sync_counter = 0
+                                        for _, r_row in edited_p2_render.iterrows():
+                                            target_app_no = str(r_row[app_no_col]).strip()
+                                            remark_val = str(r_row[remark_display_label]).strip()
+                                            idx_matches = live_db[live_db["Admission Application Number"].astype(str).str.strip() == target_app_no].index
+                                            if not idx_matches.empty:
+                                                if "Remark" not in live_db.columns:
+                                                    live_db["Remark"] = ""
+                                                for match_idx in idx_matches:
+                                                    live_db.at[match_idx, "Remark"] = remark_val
+                                                    remark_sync_counter += 1
+                                        save_live_data(live_db)
+                                        st.success(f"🎉 {remark_sync_counter} छात्र रिकॉर्ड्स की Remark मुख्य डेटाबेस में सुरक्षित हो गई है।")
+                                        st.rerun()
+                                except Exception as remark_err:
+                                    st.error(f"Remark सेव करने में समस्या आई: {remark_err}")
                         final_p2_render = edited_p2_render
                     else:
                         st.dataframe(final_p2_render, use_container_width=True, hide_index=True)
