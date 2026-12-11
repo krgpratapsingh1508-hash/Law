@@ -7313,8 +7313,14 @@ else:
                         # हर सेल पर सीधे "height" लगाया जाता है — यह हर ब्राउज़र में भरोसेमंद तरीक़े से काम करता है।
                         _row_height_style = f"height:{remark_height_px}px;" if remark_height_px > 0 else ""
 
+                        # 📷 Student Photo column: header "Student Photo" apne aap 2 lines me wrap hota hai aur column photo jitna hi patla rehta hai
+                        _p3_photo_label = st.session_state.get("p2_grid_rename_map", {}).get(PHOTO_COL, PHOTO_COL)
+                        _photo_col_style = "width:56px; max-width:56px; white-space:normal; word-wrap:break-word; overflow-wrap:break-word;"
+
                         def _th_style(col_name):
                             base = f"border:1px solid #111; {_uniform_row_style} background:#f2f2f2; font-weight:bold; text-align:center; vertical-align:top;"
+                            if col_name == _p3_photo_label:
+                                return base + " " + _photo_col_style
                             return base + (" " + _remark_col_style if col_name == remark_display_label else "")
 
                         # 🟢 नया: जिस भी सेल की वैल्यू सिर्फ़ एक नंबर (जैसे "13", "8319564700") हो,
@@ -7330,14 +7336,13 @@ else:
 
                         headers_html = "".join([f"<th style='{_th_style(col)}'>{col}</th>" for col in columns_list])
                     
-                        _p3_photo_label = st.session_state.get("p2_grid_rename_map", {}).get(PHOTO_COL, PHOTO_COL)
                         rows_html = ""
                         for row in records_list:
                             rows_html += f"<tr style='page-break-inside: avoid; {_row_height_style}'>"
                             for col in columns_list:
                                 val = str(row.get(col, "")).replace("`", "'").replace("\n", " ")
                                 if col == _p3_photo_label and val.startswith("data:image"):
-                                    rows_html += f"<td style='border:1px solid #111; text-align:center; vertical-align:middle; padding:2px;'><img src='{val}' style='width:42px; height:52px; object-fit:cover; display:block; margin:0 auto;'></td>"
+                                    rows_html += f"<td style='border:1px solid #111; text-align:center; vertical-align:middle; padding:2px; {_photo_col_style}'><img src='{val}' style='width:42px; height:52px; object-fit:cover; display:block; margin:0 auto;'></td>"
                                 else:
                                     rows_html += f"<td style='{_td_style(col, val)}'>{val}</td>"
                             rows_html += "</tr>"
