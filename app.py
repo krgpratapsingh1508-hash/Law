@@ -6773,31 +6773,67 @@ else:
                 
                     col_p2_0, col_p2_1, col_p2_2, col_p2_3, col_p2_4 = st.columns(5)
 
-                    # 🎓 Academic Year scroll — Admission Year ke left me (Master DB ke "Academic Year" column se)
-                    if "Academic Year" not in p2_authorized_db.columns:
-                        p2_authorized_db["Academic Year"] = ""
+                    # 🎓 1. Academic Year scroll — 2020 se le kar Master DB ke sabse bade (latest) Admission Year tak.
+                    #    Default = latest saal. Koi purana saal chunne par "Current Year" usi saal ke hisab se
+                    #    dobara nikalta hai (Admission Year + Duration wala hi niyam), aur us saal ke BAAD
+                    #    admission lene wale students list me nahi aate.
+                    _p2_adm_num = pd.to_numeric(p2_authorized_db["Admission Year"], errors="coerce") if "Admission Year" in p2_authorized_db.columns else pd.Series(dtype=float)
+                    _p2_adm_valid = _p2_adm_num.dropna()
+                    _p2_ay_max = max(int(_p2_adm_valid.max()), 2020) if not _p2_adm_valid.empty else 2020
+                    ay_list = [str(_y) for _y in range(2020, _p2_ay_max + 1)]
+                    if st.session_state.get("p2_scroll_filter_academic_year_v2") not in ay_list:
+                        st.session_state["p2_scroll_filter_academic_year_v2"] = ay_list[-1]
                     with col_p2_0:
-                        ay_list = ["All Academic Years"] + sorted([a for a in p2_authorized_db["Academic Year"].unique() if a and a.lower() != "nan"])
-                        p2_filter_ay = st.selectbox("1. Select Academic Year:", options=ay_list, key="p2_scroll_filter_academic_year_v1")
-                    if p2_filter_ay != "All Academic Years":
-                        p2_authorized_db = p2_authorized_db[p2_authorized_db["Academic Year"] == p2_filter_ay].copy()
+                        p2_filter_ay = st.selectbox("1. Select Academic Year:", options=ay_list, key="p2_scroll_filter_academic_year_v2")
+                    _p2_ay_int = int(p2_filter_ay)
+                    if not _p2_adm_valid.empty:
+                        if _p2_ay_int != int(_p2_adm_valid.max()):
+                            p2_authorized_db = p2_authorized_db[~(_p2_adm_num > _p2_ay_int)].copy()
+                            p2_authorized_db["Current Year"] = _vectorized_current_year(p2_authorized_db, _p2_ay_int).astype(str)
+                        p2_authorized_db["Academic Year"] = p2_filter_ay
 
+                    # 📚 2. Select Subject (Admission Year wala scroll hata diya gaya hai)
                     with col_p2_1:
-                        year_list = ["All Years"] + sorted([y for y in p2_authorized_db["Admission Year"].unique() if y and y.lower() != "nan"])
-                        p2_filter_year = st.selectbox("2. Select Admission Year:", options=year_list, key="p2_scroll_filter_year_v18")
-                
-                    temp_db_after_year = p2_authorized_db.copy()
-                    if p2_filter_year != "All Years":
-                        temp_db_after_year = temp_db_after_year[temp_db_after_year["Admission Year"] == p2_filter_year]
+                        subject_list = ["All Subjects"] + sorted([s for s in p2_authorized_db["Subject"].unique() if s and s.lower() != "nan"])
+                        p2_filter_subject = st.selectbox("2. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
 
-                    temp_db_for_sub = temp_db_after_year.copy()
+                    temp_db_for_sem = p2_authorized_db.copy()
+                    if p2_filter_subject != "All Subjects":
+                        temp_db_for_sem = temp_db_for_sem[temp_db_for_sem["Subject"] == p2_filter_subject]
+
+                    # 📅 3. Select Semester / Year — "Current Year" me 1st Year se le kar jo sabse bada year ho wahan tak,
+                    #    aur har Year ke neeche uske 2 Semester (1st Year -> 1st Sem., 2nd Sem.; 2nd Year -> 3rd Sem., 4th Sem. ...)
+                    def _p2_ord(_n):
+                        return f"{_n}{'th' if 10 <= _n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(_n % 10, 'th')}"
+                    _p2_cy_nums = []
+                    if "Current Year" in temp_db_for_sem.columns:
+                        for _v in temp_db_for_sem["Current Year"].astype(str):
+                            _m = re.match(r"(?i)^\s*(\d+)\s*(?:st|nd|rd|th)\s*year\s*$", _v)
+                            if _m:
+                                _p2_cy_nums.append(int(_m.group(1)))
+                    _p2_cy_max = max(_p2_cy_nums) if _p2_cy_nums else 0
+                    p2_sem_to_year = {}
+                    sem_year_list = ["All Semesters / Years"]
+                    for _n in range(1, _p2_cy_max + 1):
+                        _yl = f"{_p2_ord(_n)} Year"
+                        sem_year_list.append(_yl)
+                        for _s in (2 * _n - 1, 2 * _n):
+                            _sl = f"{_p2_ord(_s)} Semester"
+                            sem_year_list.append(_sl)
+                            p2_sem_to_year[_sl] = _yl
+                    if st.session_state.get("p2_scroll_filter_sem_year_v1") not in sem_year_list:
+                        st.session_state["p2_scroll_filter_sem_year_v1"] = sem_year_list[0]
                     with col_p2_2:
-                        subject_list = ["All Subjects"] + sorted([s for s in temp_db_for_sub["Subject"].unique() if s and s.lower() != "nan"])
-                        p2_filter_subject = st.selectbox("3. Select Subject:", options=subject_list, key="p2_scroll_filter_subject_v18")
-                
+                        p2_filter_sy = st.selectbox(
+                            "3. Select Semester / Year:", options=sem_year_list, key="p2_scroll_filter_sem_year_v1",
+                            format_func=lambda o: f"   ↳ {o}" if o in p2_sem_to_year else o,
+                        )
+                    # Semester chuna ho to uska Year (1st/2nd Semester -> 1st Year) se filter hota hai
+                    p2_filter_cy = p2_sem_to_year.get(p2_filter_sy, p2_filter_sy)
+
                     with col_p2_3:
                         # 🟢 Fix: "Subject" ko yahan se hata diya gaya hai kyunki uska apna dedicated
-                        # dropdown (3. Select Subject) upar hi maujood hai — dono jagah Subject rakhne se
+                        # dropdown (2. Select Subject) upar hi maujood hai — dono jagah Subject rakhne se
                         # confusing double-filtering hoti thi. Ab "Subject" ki jagah is dropdown mein
                         # nahi dikhega (jab bhi "All Subjects" ho ya na ho, "Column Filter Target" hamesha
                         # baaki dusre columns hi dikhayega).
@@ -6806,10 +6842,10 @@ else:
                         p2_selected_col = st.selectbox("4. Select Column Filter Target:", options=available_cols, key="p2_scroll_filter_column_name_v18")
                 
                     dependent_db = p2_authorized_db.copy()
-                    if p2_filter_year != "All Years":
-                        dependent_db = dependent_db[dependent_db["Admission Year"] == p2_filter_year]
                     if p2_filter_subject != "All Subjects":
                         dependent_db = dependent_db[dependent_db["Subject"] == p2_filter_subject]
+                    if p2_filter_cy != "All Semesters / Years":
+                        dependent_db = dependent_db[dependent_db["Current Year"] == p2_filter_cy]
 
                     with col_p2_4:
                         raw_vals = dependent_db[p2_selected_col].unique()
@@ -6855,11 +6891,11 @@ else:
                     # ==================================================================
                     admission_display_db = p2_authorized_db.copy()
                 
-                    if p2_filter_year != "All Years":
-                        admission_display_db = admission_display_db[admission_display_db["Admission Year"] == p2_filter_year]
-                
                     if p2_filter_subject != "All Subjects":
                         admission_display_db = admission_display_db[admission_display_db["Subject"] == p2_filter_subject]
+
+                    if p2_filter_cy != "All Semesters / Years":
+                        admission_display_db = admission_display_db[admission_display_db["Current Year"] == p2_filter_cy]
                 
                     if p2_selected_val != "All Values":
                         admission_display_db = admission_display_db[admission_display_db[p2_selected_col] == p2_selected_val]
@@ -6900,13 +6936,15 @@ else:
                     if "Current Year" in admission_display_db.columns:
                         _cy_vals = sorted({str(v).strip() for v in admission_display_db["Current Year"] if str(v).strip() and str(v).strip().lower() != "nan"})
                     _cy_txt = " / ".join(_cy_vals)
+                    if p2_filter_sy in p2_sem_to_year:   # Semester chuna ho to header me wahi (jaise "1st Semester")
+                        _cy_txt = p2_filter_sy
                     default_header_3 = f"{p2_filter_subject} ({_cy_txt})" if _cy_txt else f"{p2_filter_subject}"
                     default_header_4 = f"{p2_selected_col}: {p2_selected_val}" if p2_selected_val != "All Values" else ""
 
                     _h3_track_key = "_p2_h3_last_filters"
-                    if st.session_state.get(_h3_track_key) != (p2_filter_year, p2_filter_subject, _cy_txt):
+                    if st.session_state.get(_h3_track_key) != (p2_filter_ay, p2_filter_subject, p2_filter_sy, _cy_txt):
                         st.session_state["p2_custom_head_line_3_final_fixed"] = default_header_3
-                        st.session_state[_h3_track_key] = (p2_filter_year, p2_filter_subject, _cy_txt)
+                        st.session_state[_h3_track_key] = (p2_filter_ay, p2_filter_subject, p2_filter_sy, _cy_txt)
 
                     _h4_track_key = "_p2_h4_last_filters"
                     if st.session_state.get(_h4_track_key) != (p2_selected_col, p2_selected_val):
