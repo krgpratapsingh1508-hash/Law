@@ -12,7 +12,7 @@ import requests  # 🟢 P10 naam-transliteration (Google Input Tools) ke liye
 import streamlit.components.v1 as components
 
 # ==========================================================
-# 📄 P7 (S7.2, S7.6, S7.7, S7.8) — PDF Download system
+# 📄 P7 (S7.1, S7.2, S7.3, S7.4) — PDF Download system
 # Har foil ke toolbar me "📄 PDF" button judta hai. Screen par jo foil dikh raha hai (Marks List / Sign. List / Blank List)
 # wahi, Print wale layout me, A4 PDF ban kar download hota hai. (html2pdf.js library browser me cdnjs se aati hai)
 # ==========================================================
@@ -495,7 +495,7 @@ def _p7_get_foil_component_f7():
 GEMINI_OCR_MODELS = ["gemini-4-hydrogen", "gemini-flash-latest", "gemini-2.5-flash"]   # ✏️ pehla chalega; na mile (404) ya limit ho to agla try hoga
 
 
-# 📚 Paper ke hisab se Subject yaad rakhna: (Year/Sem + Paper) -> Subject  (S7.2 me type karo, S7.6 me wahi Paper ke sath aayega)
+# 📚 Paper ke hisab se Subject yaad rakhna: (Year/Sem + Paper) -> Subject  (S7.1 me type karo, S7.2 me wahi Paper ke sath aayega)
 def _p7_subj_file():
     try:
         _b = os.path.dirname(os.path.abspath(__file__))
@@ -679,7 +679,7 @@ def _p7_f7_ocr_image(data_url, n_papers):
 
 
 # ==========================================================
-# 📄 S7.2 — University Entry Foil: F1 jaisa Side-by-Side foil + F7 jaisa Data Entry / Save / Upload Image toolbar
+# 📄 S7.1 — University Entry Foil: F1 jaisa Side-by-Side foil + F7 jaisa Data Entry / Save / Upload Image toolbar
 # ==========================================================
 _UEF_SHELL_HTML = r"""<!DOCTYPE html>
 <html>
@@ -895,7 +895,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
 
 @st.cache_resource(show_spinner=False)
 def _p7_get_foil_component_uef():
-    """S7.2 (University Entry Foil) ka alag two-way component (F5/F7 wale se bilkul alag folder/naam)."""
+    """S7.1 (University Entry Foil) ka alag two-way component (F5/F7 wale se bilkul alag folder/naam)."""
     import tempfile
     try:
         _base = os.path.dirname(os.path.abspath(__file__))
@@ -914,7 +914,7 @@ def _p7_get_foil_component_uef():
 
 
 def _p7_uef_ocr_image(data_url):
-    """S7.2 ki image (foil ki photo/screenshot) se sirf 'Marks Obtained (In Fig)' ke numbers padhta hai (Claude vision).
+    """S7.1 ki image (foil ki photo/screenshot) se sirf 'Marks Obtained (In Fig)' ke numbers padhta hai (Claude vision).
     Return: (rows, error). rows = [{"s_no": "1", "roll": "25360001", "marks": "15"}, ...]"""
     import re as _re, json as _json
     _prompt = (
@@ -6683,12 +6683,12 @@ else:
             """,
             unsafe_allow_html=True
         )
-        # 🗂️ P7 ke 4 sub-panels (S7.2, S7.6, S7.7, S7.8) — har ek ek Foil Format hai, P7 ke THEEK niche
+        # 🗂️ P7 ke 4 sub-panels (S7.1, S7.2, S7.3, S7.4) — har ek ek Foil Format hai, P7 ke THEEK niche
         _P7_SUB_FORMATS = {
-            "↳ S7.2 : F2 - University Entry Foil": "University Entry Foil (Side-by-Side + Marks Entry)",
-            "↳ S7.6 : F5 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
-            "↳ S7.7 : F6 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
-            "↳ S7.8 : F7 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)",
+            "↳ S7.1 : F1 - University Entry Foil": "University Entry Foil (Side-by-Side + Marks Entry)",
+            "↳ S7.2 : F2 - CCE Foil (Code No.)": "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)",
+            "↳ S7.3 : F3 - CCE List (P-1 to P-6)": "CCE List - Paper-wise (P-1 to P-6)",
+            "↳ S7.4 : F4 - CCE List (CCE-1/2/3 Detail)": "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)",
         }
         _P7_SUBS = list(_P7_SUB_FORMATS.keys())
         # Sub-panels tabhi dikhenge jab unka parent panel (ya uska koi sub-panel) chuna ho
@@ -7491,7 +7491,7 @@ else:
                 st.markdown("---")
                 st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                 if _p7_sub is None:
-                    st.info("📄 **Foil Sheets:** sidebar me P7 ke theek niche **S7.2, S7.6, S7.7, S7.8** me se jo format chahiye wo chunein — har sub-panel me ek Foil Format ka generator hai.")
+                    st.info("📄 **Foil Sheets:** sidebar me P7 ke theek niche **S7.1, S7.2, S7.3, S7.4** me se jo format chahiye wo chunein — har sub-panel me ek Foil Format ka generator hai.")
 
                     # ==========================================================
                     # 📊 Saved CCE Marks Database — Subject-wise (long) + Student-wise (wide) view + Excel
@@ -7672,7 +7672,7 @@ else:
                     ]
                     chosen_option = st.selectbox("📅 Select Semester / Year Scope:", options=custom_year_options, key="p7_foil_year_filter")
 
-                # 🗓️ Session (sab sub-panels me): scroll karke chunein. Foil par sirf S7.6 (F5), S7.7 (F6), S7.8 (F7) me "FOIL" ke upar dikhega, baaki me dikhega nahi.
+                # 🗓️ Session (sab sub-panels me): scroll karke chunein. Foil par sirf S7.2 (F2), S7.3 (F3), S7.4 (F4) me "FOIL" ke upar dikhega, baaki me dikhega nahi.
                 import datetime as _dt_sess
                 _sess_today = _dt_sess.date.today()
                 _sess_y0 = _sess_today.year if _sess_today.month >= 6 else _sess_today.year - 1
@@ -8408,7 +8408,7 @@ body.signmode #marksSet { display:none; }
                                     _vals = _f6_idx.get(_cce_key(_app, _f6_scope_key, _pn)) if _app else None
                                     _row_cells.append(_f6_total(_vals) if _vals else "")
                                 _f6_cells.append(_row_cells)
-                            st.caption("ℹ️ P-1..P-%d ke marks F5 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
+                            st.caption("ℹ️ P-1..P-%d ke marks F2 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
 
                             _f6_head = (
                                 '<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>'
@@ -8556,7 +8556,7 @@ body.signmode #marksSet { display:none; }
                             _f7_can_edit = role in ["full_admin", "p7_role"]
                             if st.session_state.get("p7_f7_flash"):
                                 st.success(st.session_state.pop("p7_f7_flash"))
-                            st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F5 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
+                            st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F2 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
                                 '<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>'
