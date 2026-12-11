@@ -6786,6 +6786,8 @@ else:
                     with col_p2_0:
                         p2_filter_ay = st.selectbox("1. Select Academic Year:", options=ay_list, key="p2_scroll_filter_academic_year_v2")
                     _p2_ay_int = int(p2_filter_ay)
+                    # 🗓️ Academic Session = chuna gaya Academic Year + agla saal (2026 -> 2026-27, 2024 -> 2024-25)
+                    p2_academic_session = f"{_p2_ay_int}-{str(_p2_ay_int + 1)[-2:]}"
                     if not _p2_adm_valid.empty:
                         if _p2_ay_int != int(_p2_adm_valid.max()):
                             p2_authorized_db = p2_authorized_db[~(_p2_adm_num > _p2_ay_int)].copy()
@@ -6963,6 +6965,7 @@ else:
                             custom_header_1 = st.text_input("2. हेडर लाइन 1 (उदा. कॉलेज का नाम):", value="Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", key="p2_custom_head_line_1_final_fixed")
                         with col_tb2:
                             custom_header_2 = st.text_input("3. हेडर लाइन 2 (उदा. रिपोर्ट का प्रकार):", value="ADMISSION LIST", key="p2_custom_head_line_2_final_fixed")
+                            st.caption(f"🗓️ Print me iske baad apne aap: Academic Session {p2_academic_session}")
                         with col_tb3:
                             custom_header_3 = st.text_input("4. Subject (Current Year):", value=default_header_3, key="p2_custom_head_line_3_final_fixed")
                         with col_tb4:
@@ -7429,7 +7432,7 @@ else:
                                         {f'<div class="h-line-inst">{custom_header_inst}</div>' if custom_header_inst and custom_header_inst.strip() else ''}
                                         <div class="h-line-1">{custom_header_1}</div>
                                         <div class="h-line-3">{custom_header_3}</div>
-                                        <div class="h-line-2">{custom_header_2}</div>
+                                        <div class="h-line-2">{custom_header_2}{' &ndash; ' if custom_header_2 and custom_header_2.strip() else ''}Academic Session {p2_academic_session}</div>
                                         {f'<div class="h-line-4">{custom_header_4}</div>' if custom_header_4 and custom_header_4.strip() else ''}
                                     </div>
                                     {_p3_logo_sp}
