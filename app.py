@@ -5002,6 +5002,8 @@ def render_p1_master_list():
         _rl = "Roll No." if "Roll No." in view.columns else None
         _cand = view
         def _lbl(i):
+            if i == "__ALL__":
+                return f"👥 Sabhi Students ({len(_cand)}) — sabka form ek saath"
             r = _cand.loc[i]
             parts = [str(r[_nm]) or "(naam nahi)"]
             if _fa and r[_fa]: parts.append(f"S/o D/o {r[_fa]}")
@@ -5009,40 +5011,52 @@ def render_p1_master_list():
             if _rl and r[_rl]: parts.append(f"Roll: {r[_rl]}")
             return " | ".join(parts)
         with st.expander(f"👤 Student Details (Form) — {len(view)} student", expanded=_filtered):
-            pick = st.selectbox("Student chunein", list(_cand.index), format_func=_lbl, key="p1m_pick") if len(_cand) > 1 else _cand.index[0]
-            if pick not in _cand.index:
-                pick = _cand.index[0]
-            rec = _cand.loc[pick]
-            show_empty = st.checkbox("Khali fields bhi dikhayein", value=True, key="p1m_show_empty")
-            # ---- Screen aur Print/PDF dono ka ek hi design ----
-            _pp = p1f_photo_path(rec)
-            _vk = f"p1m_photo_ver_{_pp}"
-            _up = st.file_uploader("📷 Student ki photo lagayein / badlein (JPG, PNG)", type=["jpg", "jpeg", "png", "webp"],
-                                   key=f"p1m_photo_{_pp}_{st.session_state.get(_vk, 0)}")
-            if _up is not None:
-                try:
-                    p1f_photo_save(_up.getvalue(), _pp)
-                    student_photo_set_ref(_pp, os.path.basename(_pp))    # 🗄️ Master DB ke "Student Photo" column me bhi darj
-                except Exception as e:
-                    st.error(f"Photo save nahi hui: {e}")
-            if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p1m_photo_del_{_pp}"):
-                os.remove(_pp)
-                student_photo_set_ref(_pp, "")
-                st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
-                st.rerun()
-            _pf = student_photo_file(rec) or _pp
-            _puri = p1f_photo_uri(_pf)
-            if _puri:
-                st.caption("✅ Is student ki photo Master Database me hai: " + os.path.basename(_pf))
-            else:
-                st.caption("📷 Is student ki photo abhi nahi lagi (ya folder se hat gayi) — upar se photo lagayein; tab tak form me naam ke initials dikhte hain.")
-            _lg_f = _institute_logo_file()      # 🏛️ form ke header me college ke naam ke saath "institute logo.jpg"
+            pick = st.selectbox("Student chunein", ["__ALL__"] + list(_cand.index), index=1 if len(_cand) else 0,
+                                format_func=_lbl, key="p1m_pick_v2") if len(_cand) > 1 else _cand.index[0]
+            _empty_opts = ["Haan — khali fields bhi dikhayein", "Nahi — sirf bhari hui fields"]
+            show_empty = st.selectbox("Khali fields:", _empty_opts, key="p1m_show_empty_sel") == _empty_opts[0]
+            _lg_f = _institute_logo_file()
             try:
                 _lg_uri = _photo_thumb_uri(_lg_f, os.path.getmtime(_lg_f), 200) if _lg_f else ""
             except Exception:
                 _lg_uri = ""
-            _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri, _lg_uri)
-            components.html(_ph, height=1180, scrolling=True)
+            if pick == "__ALL__":
+                # 👥 Sabhi students ka form — har student alag page par
+                _items = []
+                for _i in _cand.index:
+                    _r = _cand.loc[_i]
+                    _items.append((_r, p1f_photo_uri(student_photo_file(_r) or p1f_photo_path(_r))))
+                st.caption(f"👥 {len(_items)} students ke form neeche hain — har student print / PDF me alag page par aayega.")
+                components.html(p1f_print_html_all(_items, cols, shown_names, show_empty, _lg_uri), height=1180, scrolling=True)
+                pick = None
+            if pick is not None and pick not in _cand.index:
+                pick = _cand.index[0]
+            if pick is not None:
+                rec = _cand.loc[pick]
+                # ---- Screen aur Print/PDF dono ka ek hi design ----
+                _pp = p1f_photo_path(rec)
+                _vk = f"p1m_photo_ver_{_pp}"
+                _up = st.file_uploader("📷 Student ki photo lagayein / badlein (JPG, PNG)", type=["jpg", "jpeg", "png", "webp"],
+                                       key=f"p1m_photo_{_pp}_{st.session_state.get(_vk, 0)}")
+                if _up is not None:
+                    try:
+                        p1f_photo_save(_up.getvalue(), _pp)
+                        student_photo_set_ref(_pp, os.path.basename(_pp))    # 🗄️ Master DB ke "Student Photo" column me bhi darj
+                    except Exception as e:
+                        st.error(f"Photo save nahi hui: {e}")
+                if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p1m_photo_del_{_pp}"):
+                    os.remove(_pp)
+                    student_photo_set_ref(_pp, "")
+                    st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
+                    st.rerun()
+                _pf = student_photo_file(rec) or _pp
+                _puri = p1f_photo_uri(_pf)
+                if _puri:
+                    st.caption("✅ Is student ki photo Master Database me hai: " + os.path.basename(_pf))
+                else:
+                    st.caption("📷 Is student ki photo abhi nahi lagi (ya folder se hat gayi) — upar se photo lagayein; tab tak form me naam ke initials dikhte hain.")
+                _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri, _lg_uri)
+                components.html(_ph, height=1180, scrolling=True)
 
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
@@ -5050,6 +5064,52 @@ def render_p1_master_list():
         # 📷 S.No. ke turant baad photo (form se lagayi gayi photo; na ho to Institute logo)
         out.insert(0, PHOTO_GRID_NAME, p15_photo_uris(view))
         render_inline_filter_table(out, height=560)
+
+
+def p1f_print_html_all(items, cols, shown_names, show_empty, logo=""):
+    """👥 Sabhi Students: har student ka form alag A4 page par — ek saath Print / PDF. items = [(rec, photo_uri), ...]"""
+    css = (
+        "*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
+        "body{font-family:Arial,'Noto Sans','Noto Sans Devanagari','Nirmala UI',sans-serif;color:#111;background:#fff;margin:0;padding:6px}"
+        ".bar{display:flex;gap:12px;justify-content:center;align-items:center;margin-bottom:8px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:5}"
+        ".bar button{padding:11px 30px;border:0;border-radius:30px;color:#fff;font-size:15px;font-weight:700;cursor:pointer}"
+        "#bpdf{background:#5A1422}#bprn{background:#8A6414}.bar button:disabled{opacity:.5;cursor:wait}#st{font-size:13px;color:#555}"
+        ".col0{text-align:center;font-size:21px;font-weight:900;color:#5A1422;line-height:1.25;margin-bottom:2px}"
+        ".col2{text-align:center;font-size:15px;font-weight:700;color:#8A6414;margin-bottom:2px}"
+        ".hdr{display:flex;align-items:center;gap:14px;margin-bottom:6px}.hdr .lg{width:84px;height:84px;object-fit:contain;flex:none}"
+        ".hdr .sp{width:84px;flex:none}.hdr .ht{flex:1}"
+        ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
+        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
+        ".pg{padding-bottom:18px;margin-bottom:22px;border-bottom:2px dashed #ccc}"
+        "@page{size:A4 portrait;margin:8mm}"
+        "@media print{body{padding:0}.bar{display:none}.pg{zoom:.62;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
+        ".pg:last-child{break-after:auto;page-break-after:auto}}")
+    head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
+            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
+            "<div class='col2'>STUDENT DETAILS FORM</div>"
+            + ("</div><div class='sp'></div></div>" if logo else ""))
+    pages = "".join(
+        "<div class='pg'>" + head + p1f_screen_html(rec, cols, shown_names, show_empty, photo)
+        + "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div></div>"
+        for rec, photo in items)
+    js = (
+        "<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>"
+        "<script src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'></script>"
+        "<script>var bp=document.getElementById('bpdf'),br=document.getElementById('bprn'),stx=document.getElementById('st');"
+        "bp.onclick=async function(){if(!window.html2canvas||!window.jspdf){alert('PDF tool load nahi hua. Internet check karein ya Print button se Save as PDF karein.');return;}"
+        "bp.disabled=true;var ps=document.querySelectorAll('.pg'),p=new window.jspdf.jsPDF({unit:'mm',format:'a4'});"
+        "for(var k=0;k<ps.length;k++){stx.textContent='PDF ban rahi hai: '+(k+1)+' / '+ps.length;"
+        "var cv=await html2canvas(ps[k],{scale:1.6,backgroundColor:'#ffffff',windowWidth:940,onclone:function(d){d.querySelectorAll('.pg').forEach(function(e){e.style.width='900px';e.style.border='0';});}});"
+        "var r=Math.min(194/cv.width,281/cv.height),w=cv.width*r,h=cv.height*r;if(k)p.addPage();"
+        "p.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',(210-w)/2,8,w,h);}"
+        "p.save('All_Students_Details.pdf');stx.textContent='';bp.disabled=false;};"
+        "br.onclick=function(){window.print();};"
+        "</script>")
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><title>All Students - Student Details</title>"
+            f"<style>{css}</style></head><body>"
+            "<div class='bar'><button type='button' id='bpdf'>📄 PDF Download (sabhi)</button>"
+            f"<button type='button' id='bprn'>🖨️ Print (sabhi)</button><span id='st'>{len(items)} students</span></div>"
+            f"{pages}{js}</body></html>")
 
 
 # ---------- MAIN PANEL ----------
