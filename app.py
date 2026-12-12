@@ -3809,6 +3809,17 @@ def _upd_backup_files(folder, prefix):
         return []
     return sorted(fs, reverse=True)
 
+def _upd_backup_when(fn):
+    """'Master DB Backup - 2026-12-11 175227.csv' => ('11 Dec 2026', '11:22 PM') Bharat ke samay (IST) me."""
+    try:
+        from datetime import datetime, timezone, timedelta
+        t = datetime.strptime(fn[:-4][-17:], "%Y-%m-%d %H%M%S")   # server ka samay
+        t = t.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        return t.strftime("%d %b %Y"), t.strftime("%I:%M %p")
+    except ValueError:
+        return fn[:-4], ""
+
+
 def _upd_make_backup(src_file, folder, prefix):
     """src_file ki copy folder me timestamp ke saath. Return path ya None (file na ho to)."""
     if not os.path.exists(src_file) or os.path.getsize(src_file) == 0:
@@ -4443,17 +4454,24 @@ def _p1_render_master_file_update():
         files = _upd_backup_files(MASTER_BACKUP_DIR, "Master DB Backup - ")
         if not files:
             st.info("Abhi koi backup nahi hai. Pehla update apply karte hi yahan dikhega.")
-        for fn in files[:6]:
+        for no, fn in enumerate(files[:6], 1):
             p = os.path.join(MASTER_BACKUP_DIR, fn)
-            r1, r2, r3 = st.columns([4, 1.3, 1.3])
-            r1.markdown(f"**{fn[:-4]}**  \n<span class='p1-muted'>{os.path.getsize(p)//1024} KB</span>", unsafe_allow_html=True)
-            with open(p, "rb") as fh:
-                r2.download_button("⬇️ Download", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_m_bk_dl_{fn}", use_container_width=True)
-            if r3.button("↩️ Restore", key=f"p1_upd_m_bk_rs_{fn}", use_container_width=True):
-                ss["p1_upd_m_restore_pending"] = fn
+            day, clock = _upd_backup_when(fn)
+            latest = "<span style='background:#1e7a46;color:#fff;border-radius:10px;padding:2px 9px;font-size:12px'>Sabse naya</span>" if no == 1 else ""
+            with st.container(border=True):
+                st.markdown(
+                    f"<div style='font-size:16px;font-weight:700;color:#5a1020'>🗄️ Backup {no} &nbsp;{latest}</div>"
+                    f"<div style='font-size:15px;margin:6px 0 2px'>📅 <b>{day}</b> &nbsp;&nbsp; 🕒 <b>{clock}</b></div>"
+                    f"<div class='p1-muted' style='margin-bottom:8px'>💾 {os.path.getsize(p)//1024} KB</div>",
+                    unsafe_allow_html=True)
+                r1, r2 = st.columns(2)
+                with open(p, "rb") as fh:
+                    r1.download_button("⬇️ Download", fh.read(), file_name=fn, mime="text/csv", key=f"p1_upd_m_bk_dl_{fn}", use_container_width=True)
+                if r2.button("↩️ Restore", key=f"p1_upd_m_bk_rs_{fn}", use_container_width=True):
+                    ss["p1_upd_m_restore_pending"] = fn
         pend = ss.get("p1_upd_m_restore_pending")
         if pend and pend in files:
-            st.warning(f"'{pend}' se Master DB wapas set hoga (abhi ka data pehle backup ho jayega).")
+            st.warning(f"{' · '.join(_upd_backup_when(pend))} wale backup se Master DB wapas set hoga (abhi ka data pehle backup ho jayega).")
             if confirm_select("Restore ki pushti chunein:", key="p1_upd_m_rs_ok") and st.button("↩️ Haan, restore karo", type="primary", key="p1_upd_m_rs_go"):
                 try:
                     _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
