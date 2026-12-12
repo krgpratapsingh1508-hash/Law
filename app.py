@@ -4063,7 +4063,13 @@ def master_normalize_headers(df):
     loose = {}
     for c in DEFAULT_COLUMNS:
         loose.setdefault(simp(c), c)
-    loose.update({"enrollmentid": "Enrollment No.", "enrollment": "Enrollment No.", "enrollmentno": "Enrollment No."})
+    loose.update({"enrollmentid": "Enrollment No.", "enrollment": "Enrollment No.", "enrollmentno": "Enrollment No.",
+                  "applicationno": "Admission Application Number", "applicationnumber": "Admission Application Number",
+                  "appno": "Admission Application Number", "applicationnum": "Admission Application Number",
+                  "admissionapplicationno": "Admission Application Number", "fathername": "Father Name",
+                  "mothername": "Mother Name", "studentname": "Student Name", "nameofstudent": "Student Name",
+                  "enrollno": "Enrollment No.", "enrolno": "Enrollment No.", "enrollmentnumber": "Enrollment No.",
+                  "name": "Student Name", "mobno": "Mobile Number", "mobile": "Mobile Number", "dob": "Date of Birth"})
     ren, used = {}, set()
     for c in df.columns:
         tgt = exact.get(" ".join(str(c).split()).casefold()) or loose.get(simp(c))
@@ -4181,28 +4187,18 @@ def _p1_render_cce_view():
     _upd_table(full, height=560)
 
 # ---------- MASTER DATABASE update ----------
-def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
+def master_update_plan(up_df, key_col, mode, keep_old_if_blank, only_cols=None):
     """Upload ki hui file ko Master DB se Application No. (key) par match karke plan banata hai — abhi save nahi karta.
-    mode: 'both' (update + naye add) | 'update_only' | 'fill_only' (sirf khali cells bharo + naye add)."""
+    mode: 'both' (update + naye add) | 'update_only' | 'fill_only' (sirf khali cells bharo + naye add).
+    only_cols: diya ho to sirf ye columns (aur key) update hote hain — baaki columns ignore."""
     cur = load_live_data().reset_index(drop=True)
-    canon = {" ".join(c.split()).casefold(): c for c in DEFAULT_COLUMNS}
-    # 🟢 Header ka chhota-mota fark (dot, underscore, "Number" vs "No.", Enrolment spelling) ab ignore hota hai —
-    # jaise "Enrollment No" / "Enrollment Number" / "ENROLLMENT_NO" sab "Enrollment No." ban jate hain
-    # (pehle exact naam na milne par poora column chup-chap ignore ho jata tha, isliye Enrollment dikhta nahi tha).
-    _simp = lambda t: re.sub(r"[^a-z0-9]", "", str(t).casefold()).replace("number", "no").replace("enrolment", "enrollment")
-    canon_simple = {}
-    for _c in DEFAULT_COLUMNS:
-        canon_simple.setdefault(_simp(_c), _c)
-    canon_simple.update({"enrollmentid": "Enrollment No.", "enrollment": "Enrollment No.", "enrollmentno": "Enrollment No."})
-    ren, unknown = {}, []
-    for c in up_df.columns:
-        k = " ".join(str(c).split()).casefold()
-        tgt = canon.get(k) or canon_simple.get(_simp(c))
-        if tgt and tgt not in ren.values():
-            ren[c] = tgt
-        else:
-            unknown.append(str(c))
-    up = up_df.rename(columns=ren)[list(ren.values())].copy()
+    _n = master_normalize_headers(up_df)
+    _n = _n.loc[:, ~_n.columns.duplicated()]
+    _known = [c for c in _n.columns if c in DEFAULT_COLUMNS]
+    unknown = [str(c) for c in _n.columns if c not in DEFAULT_COLUMNS]
+    if only_cols is not None:
+        _known = [c for c in _known if c == key_col or c in only_cols]
+    up = _n[_known].copy()
     try:
         up = apply_name_proper_case(up)
     except Exception:
@@ -4291,7 +4287,11 @@ def _p1_render_master_file_update():
         if up_df.empty:
             st.warning("File me koi valid data nahi mila.")
         else:
-            plan = master_update_plan(up_df, key_col, mode, keep_old)
+            _norm_cols = [c for c in dict.fromkeys(master_normalize_headers(up_df).columns) if c in DEFAULT_COLUMNS and c not in (key_col, "Academic Year")]
+            _only = st.multiselect("🧩 Kaun se columns update karne hain? (khali chhodoge to file ke sabhi columns update honge)",
+                                   _norm_cols, key="p1_upd_m_onlycols",
+                                   help="Sirf Enrollment No. daalna ho to yahan 'Enrollment No.' chunein — naam / father / mother wagairah nahi badlenge.")
+            plan = master_update_plan(up_df, key_col, mode, keep_old, only_cols=(_only or None))
             if plan["error"]:
                 st.error(plan["error"])
                 st.caption("File ke columns: " + ", ".join(map(str, up_df.columns[:25])))
