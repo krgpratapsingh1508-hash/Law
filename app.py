@@ -4937,7 +4937,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
         "<style>.p1f-hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(135deg,#3B0A14,#7A2335);"
         "border-radius:18px;padding:22px 26px;margin:8px 0 16px;border-bottom:5px solid #D4A84B;}"
         ".p1f-av img{width:100%;height:100%;border-radius:50%;display:block;}"
-        ".p1f-av{flex:none;overflow:hidden;border:3px solid #D4A84B;width:104px;height:104px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
+        ".p1f-av{transition:width .25s,height .25s,border-radius .25s;flex:none;overflow:hidden;border:3px solid #D4A84B;width:104px;height:104px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
         ".p1f-nm{color:#FFF6DC;font-size:34px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
         ".p1f-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}"
         ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:14px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
@@ -4948,7 +4948,14 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
         ".p1f-w{grid-column:1/-1;}"
         ".p1f-l{font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.4px;}"
         ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}</style>")
-    av = f"<img src='{photo}' alt=''>" if photo else esc(initials)
+    # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
+    _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';"
+             "if(b){a.setAttribute('data-big','0');a.style.width='104px';a.style.height='104px';a.style.borderRadius='50%';"
+             "this.style.borderRadius='50%';this.style.cursor='zoom-in';this.title='Badi photo dekhne ke liye click karein';}"
+             "else{a.setAttribute('data-big','1');a.style.width='min(340px,80vw)';a.style.height='min(340px,80vw)';a.style.borderRadius='18px';"
+             "this.style.borderRadius='15px';this.style.cursor='zoom-out';this.title='Chhoti karne ke liye dobara click karein';}")
+    av = (f"<img src='{photo}' alt='' title='Badi photo dekhne ke liye click karein' "
+          f"style='cursor:zoom-in;object-fit:cover' onclick=\"{_zoom}\">") if photo else esc(initials)
     body = (f"<div class='p1f-hd'><div class='p1f-av'>{av}</div><div><div class='p1f-nm'>{esc(name)}</div>"
             f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
             f"<span class='p1f-chip ok'>Current Year: {esc(curyear)}</span></div></div></div>")
@@ -4978,7 +4985,7 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
         ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
         "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
         # photo ban jaye to wahi print hoti hai (hamesha 1 page); na bane to page chhota karke print
-        "@media print{body{padding:0}.bar{display:none}#pg{zoom:.62}"
+        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}#pg{zoom:.62}"
         "body.ready #pg{display:none}body.ready #pi{display:block;margin:0 auto;max-width:194mm;max-height:278mm}}")
     js = (
         "<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>"
@@ -5172,7 +5179,7 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo=""):
         ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
         ".pg{padding-bottom:18px;margin-bottom:22px;border-bottom:2px dashed #ccc}"
         "@page{size:A4 portrait;margin:8mm}"
-        "@media print{body{padding:0}.bar{display:none}.pg{zoom:.62;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
+        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}.pg{zoom:.62;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
         ".pg:last-child{break-after:auto;page-break-after:auto}}")
     head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
             + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
