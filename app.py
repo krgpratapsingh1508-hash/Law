@@ -5272,6 +5272,10 @@ def _p1_render_photo_tab():
             _ap = next((str(r[c]).strip() for c in key_cols if str(r[c]).strip()), "")
             return " | ".join([str(r.get("Student Name", "")).strip() or "(naam nahi)"] + ([f"ID: {_ap}"] if _ap else []))
         _sel = []
+        _reset_del = st.session_state.pop("p2ph_bulk_del_reset", False)
+        if _reset_del:
+            st.session_state["p2ph_bulk_del_sel"] = []          # hatayi gayi photo wale students list se bhi saaf (widget se PEHLE)
+            st.session_state["p2ph_bulk_del_ok_sel"] = "No"
         if _mode == "Chune hue students ki":
             _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has, format_func=_dl, key="p2ph_bulk_del_sel")
             _targets = _sel
@@ -5281,7 +5285,7 @@ def _p1_render_photo_tab():
         _ok = (st.selectbox("Pakka hatani hai?", ["No", "Yes"], key="p2ph_bulk_del_ok_sel") == "Yes") if _targets else False
         if st.button("🗑️ Photo hatayein", type="primary", key="p2ph_bulk_del_btn", disabled=not (_targets and _ok)):
             _n = student_photo_delete([db.loc[i] for i in _targets])
-            st.session_state["p2ph_bulk_del_ok_sel"] = "No"
+            st.session_state["p2ph_bulk_del_reset"] = True
             st.session_state["p2ph_del_msg"] = f"✅ {len(_targets)} students ki photo hata di gayi ({_n} file)."
             st.rerun()
 
