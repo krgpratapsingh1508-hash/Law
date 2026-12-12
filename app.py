@@ -3947,7 +3947,7 @@ def _p15_safe(name):
     return re.sub(r'[\\/:*?"<>|]+', "-", str(name)).strip(" .") or "Data"
 
 def _p15_folder(pid):
-    return _p15_safe(f"{pid}-{get_panel_title(pid)}")
+    return _p15_safe(f"P{int(pid[1:]):02d}-{get_panel_title(pid)}")   # P01, P02... taaki kram sahi rahe
 
 def _p15_xlsx(sheets):
     """[(sheet naam, DataFrame)] => Excel bytes"""
@@ -4013,8 +4013,9 @@ def _p15_panel_excels():
         father = {str(r["Application Number"]).strip(): r["Father Name"] for r in ro.to_dict(orient="records")}
         cce["Father Name"] = cce["Application Number"].str.strip().map(father).fillna("")
         ids = ["Application Number", "Roll No.", "Student Name", "Father Name"]
+        s7 = [[] for _ in _P15_S7]
         for (sem, sess), g in cce.groupby(["Semester/Year", "Session"], dropna=False):
-            fname = _p15_safe(f"{sem or 'Semester not set'} ({sess or 'Session not set'})") + ".xlsx"
+            sheet = f"{sem or 'Semester not set'} ({sess or 'Session not set'})"
 
             def _wide(vals):
                 w = g.pivot_table(index=ids, columns="Paper/Subject", values=vals, aggfunc="last").fillna("")
@@ -4031,8 +4032,10 @@ def _p15_panel_excels():
                 _wide("CCE Total"),
                 _wide(["CCE-I", "CCE-II", "CCE-III", "CCE Total"]),
             ]
-            for (no, title), t in zip(_P15_S7, tables):
-                out.append(("P7", f"{_p15_safe(no + '-' + title)}/{fname}", _p15_xlsx([(no, t)])))
+            for i, t in enumerate(tables):
+                s7[i].append((sheet, t))
+        for (no, title), sheets7 in zip(_P15_S7, s7):   # sub-panel ka folder nahi: ek Excel, har semester ki sheet
+            out.append(("P7", _p15_safe(f"{no}-{title}") + ".xlsx", _p15_xlsx(sheets7)))
 
     p8 = p8_load()
     if not p8.empty:
@@ -4056,32 +4059,27 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
     import zipfile
     buf = io.BytesIO()
     top = {pid: _p15_folder(pid) for pid in DEFAULT_PANELS}
-    used = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         def add(pid, arc, data=None, path=None):
-            used.add(pid)
             full = f"{top[pid]}/{arc}"
             if data is not None:
                 z.writestr(full, data)
             else:
                 z.write(path, full)
 
-        add("P15", inner_name, data=excel_bytes)
+        files = [("P15", inner_name, excel_bytes, None)]
         if os.path.exists(DB_FILE):
-            add("P15", "master_database_backup.csv", path=DB_FILE)
-        for n, _, _ in photo_sig:
-            add("P15", "student_photos/" + n, path=os.path.join(STUDENT_PHOTO_DIR, n))
-        for n, _, _ in cce_sig:
-            add("P7", "cce_mark_backups/" + n, path=os.path.join(CCE_BACKUP_DIR, n))
-        for n, _, _ in p14_sig:
-            add("P14", "p14_data/" + n, path=n)
-        for pid, arc, path in _p15_data_files():
-            add(pid, arc, path=path)
-        for pid, arc, data in _p15_panel_excels():
-            add(pid, arc, data=data)
-        for pid in DEFAULT_PANELS:
-            if pid not in used:
-                add(pid, "README.txt", data="Abhi is panel ka koi data save nahi hai.")
+            files.append(("P15", "master_database_backup.csv", None, DB_FILE))
+        files += [("P15", "student_photos/" + n, None, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
+        files += [("P7", "cce_mark_backups/" + n, None, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
+        files += [("P14", "p14_data/" + n, None, n) for n, _, _ in p14_sig]
+        files += [(pid, arc, None, path) for pid, arc, path in _p15_data_files()]
+        files += [(pid, arc, data, None) for pid, arc, data in _p15_panel_excels()]
+        have = {f[0] for f in files}
+        files += [(pid, "README.txt", "Abhi is panel ka koi data save nahi hai.", None)
+                  for pid in DEFAULT_PANELS if pid not in have]
+        for pid, arc, data, path in sorted(files, key=lambda f: int(f[0][1:])):   # P1, P2, P3 ... kram se
+            add(pid, arc, data=data, path=path)
     return buf.getvalue()
 
 def p15_restore_panels_from_zip(data):
@@ -10208,7 +10206,7 @@ body.blankmode #marksSet { display:none; }
                                 on_click=_p15_zip_relock
                             )
                             st.button("🔒 वापस लॉक करें", key="p15_zip_relock_btn", on_click=_p15_zip_relock)
-                            st.caption("ZIP के अंदर हर Panel का अलग folder (P<No>-<Panel का नाम>) है; P7 के अंदर S7.1 से S7.4 के folders में semester-wise Excel हैं।")
+                            st.caption("ZIP के अंदर हर Panel का अलग folder (P01-<Panel का नाम>, P02-...) है; P7 में S7.1 से S7.4 की Excel हैं (हर semester की अलग sheet)।")
                         else:
                             _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
                             if _p15_dl_pass == P15_ZIP_PASSWORD:
