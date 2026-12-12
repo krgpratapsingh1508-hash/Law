@@ -4795,6 +4795,47 @@ def _photo_thumb_uri(path, mtime, size=64):
     im.save(buf, "JPEG", quality=80)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
+_ENR_PHOTO_CACHE = {"sig": None, "map": {}}
+
+def _enr_key(v):
+    t = re.sub(r"\s+", "", str(v or "")).upper()
+    return "" if t in ("", "NAN") else t
+
+def _own_photo_file(rec):
+    """Sirf is student ki apni photo (ref / Enrollment path / purana path) — jo file maujood ho."""
+    ref = str(rec[PHOTO_COL]).strip() if PHOTO_COL in rec.index else ""
+    if ref and ref.lower() != "nan":
+        q = os.path.join(STUDENT_PHOTO_DIR, os.path.basename(ref))
+        if os.path.exists(q):
+            return q
+    for q in (p1f_photo_path(rec), _p1f_legacy_photo_path(rec)):
+        if os.path.exists(q):
+            return q
+    return ""
+
+def _enr_photo_map():
+    """Enrollment No. -> us Enrollment No. wale kisi bhi student ki photo file."""
+    try:
+        sig = (os.path.getmtime(DB_FILE), os.path.getmtime(STUDENT_PHOTO_DIR) if os.path.isdir(STUDENT_PHOTO_DIR) else 0)
+    except Exception:
+        sig = None
+    if sig is not None and _ENR_PHOTO_CACHE["sig"] == sig:
+        return _ENR_PHOTO_CACHE["map"]
+    m = {}
+    try:
+        db = load_live_data()
+        if "Enrollment No." in db.columns:
+            for _, r in db.iterrows():
+                k = _enr_key(r["Enrollment No."])
+                if k and k not in m:
+                    f = _own_photo_file(r)
+                    if f:
+                        m[k] = f
+    except Exception:
+        pass
+    _ENR_PHOTO_CACHE["sig"], _ENR_PHOTO_CACHE["map"] = sig, m
+    return m
+
 def student_photo_file(rec):
     """Student ki photo file ka path (Master DB ke 'Student Photo' column se; na mile to Application No. wale naam se). Nahi hai to ''."""
     ref = str(rec[PHOTO_COL]).strip() if PHOTO_COL in rec.index else ""
@@ -4806,7 +4847,11 @@ def student_photo_file(rec):
     if os.path.exists(p):
         return p
     p = _p1f_legacy_photo_path(rec)    # purani (Application No. wali) photo
-    return p if os.path.exists(p) else ""
+    if os.path.exists(p):
+        return p
+    # 🟢 Same Enrollment No. wale kisi bhi student ki photo — sabko wahi dikhti hai
+    k = _enr_key(rec["Enrollment No."]) if "Enrollment No." in rec.index else ""
+    return _enr_photo_map().get(k, "") if k else ""
 
 def student_photo_or_logo_uri(rec, size=64):
     """Student ki photo (data-URI); photo na ho to Institute logo. Kisi bhi panel me photo chahiye to yahi use karein."""
