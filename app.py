@@ -5120,10 +5120,32 @@ def p1f_cce_map():
         rows.sort(key=lambda r: (_cce_nat_key(r["Semester/Year"]), _cce_nat_key(r["Paper/Subject"])))
     return out
 
-def p1f_cce_html(rows):
+def p1f_both_sems(rows, curyear=""):
+    """Year ke dono Semester ek saath: jis Semester ke CCE marks nahi hain uske khali Paper jodta hai.
+    Marks hon to unke Semester ka jodidar (1-2, 3-4, ...) banta hai; marks na hon to Current Year se. Yearly course jaisa hai waisa."""
+    def sem_no(v):
+        m = re.match(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\s*sem", str(v))
+        return int(m.group(1)) if m else 0
+    if any(not sem_no(r["Semester/Year"]) for r in rows):
+        return list(rows)
+    have = {sem_no(r["Semester/Year"]) for r in rows}
+    years = {(n + 1) // 2 for n in have}
+    if not years:
+        m = re.match(r"\s*(\d+)", str(curyear))
+        years = {int(m.group(1)) if m and 1 <= int(m.group(1)) <= 6 else 1}
+    out = list(rows)
+    for n in sorted({s for y in years for s in (2 * y - 1, 2 * y)} - have):
+        label = f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n, 'th')} Sem."
+        out += [{"Semester/Year": label, "Paper/Subject": f"Paper {i}", "CCE-I": "", "CCE-II": "", "CCE-III": "", "CCE Total": ""}
+                for i in range(1, _cce_n_papers(label) + 1)]
+    out.sort(key=lambda r: sem_no(r["Semester/Year"]))      # stable: Paper ka kram wahi rehta hai
+    return out
+
+def p1f_cce_html(rows, curyear=""):
     """CCE + Exam marks ki table. Exam Marks / Grand Total khali rehte hain (haath se bharne ke liye)."""
     esc = _html_escape_lib.escape
     cell = lambda v: esc(str(v).strip())
+    rows = p1f_both_sems(rows, curyear)
     if not rows:                 # CCE marks na hon tab bhi likhne ki jagah rahe
         rows = [{"Semester/Year": "", "Paper/Subject": f"Paper {i}", "CCE-I": "", "CCE-II": "", "CCE-III": "", "CCE Total": ""}
                 for i in range(1, 7)]
@@ -5131,6 +5153,20 @@ def p1f_cce_html(rows):
     groups = {}
     for r in rows:
         groups.setdefault(str(r["Semester/Year"]).strip().upper(), []).append(r)
+    res = "<div class='p1f-res'><span>Result :</span><span>Percentage :</span><span>Division :</span></div>"
+    if len(groups) % 2 == 0 and all("SEM" in k for k in groups):
+        # 🧩 Semester wale course: dono Semester aamne-saamne (1-2, 3-4, ...), form lamba nahi hota
+        def half(grp):
+            body = "".join(
+                f"<tr><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td><td>{cell(r['CCE-II'])}</td>"
+                f"<td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td><td></td><td></td></tr>" for r in grp)
+            return ("<table class='p1f-tb p1f-half'><colgroup><col style='width:31%'><col style='width:10%'><col style='width:10%'>"
+                    "<col style='width:10%'><col style='width:12%'><col style='width:13%'><col style='width:14%'></colgroup>"
+                    f"<thead><tr><th colspan='7' class='sh'>{cell(grp[0]['Semester/Year'])}</th></tr>"
+                    "<tr><th class='l'>Paper / Subject</th><th>CCE<br>I</th><th>CCE<br>II</th><th>CCE<br>III</th>"
+                    "<th>CCE<br>Total</th><th>Exam<br>Marks</th><th>Grand<br>Total</th></tr></thead>"
+                    f"<tbody>{body}</tbody></table>")
+        return "<div class='p1f-two'>" + "".join(half(g) for g in groups.values()) + "</div>" + res
     trs = ""
     for grp in groups.values():
         for i, r in enumerate(grp):
@@ -5140,8 +5176,7 @@ def p1f_cce_html(rows):
                     "<td class='ex'></td><td class='ex'></td></tr>")
     return ("<table class='p1f-tb'><thead><tr><th>Sem. / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th><th>CCE-II</th>"
             "<th>CCE-III</th><th>CCE<br>Total</th><th class='ex'>Exam<br>Marks</th><th class='ex'>Grand<br>Total</th></tr></thead>"
-            f"<tbody>{trs}</tbody></table>"
-            "<div class='p1f-res'><span>Result :</span><span>Percentage :</span><span>Division :</span></div>")
+            f"<tbody>{trs}</tbody></table>" + res)
 
 # ---------- 📄 Paper ke marks (P9 Exam Result se) ----------
 @functools.lru_cache(maxsize=4)
@@ -5253,6 +5288,10 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
         ".p1f-tb tr.gs td{border-top:2.5px solid #5A1422;}"
         ".p1f-res{display:flex;border:1px solid #6b4a3a;border-top:0;font-size:15px;font-weight:800;color:#5A1422;}"
         ".p1f-res span{flex:1;padding:8px 12px;border-right:1px solid #6b4a3a;}.p1f-res span:last-child{border-right:0;}"
+        ".p1f-two{display:grid;grid-template-columns:1fr 1fr;gap:8px 6px;align-items:stretch;}"
+        ".p1f-half{table-layout:fixed;font-size:13.5px;}.p1f-half th{font-size:11.5px;padding:4px 1px;}"
+        ".p1f-half td{padding:3px 1px;height:34px;overflow-wrap:anywhere;line-height:1.2;}.p1f-half .l{padding-left:5px;}"
+        ".p1f-half th.sh{background:#5A1422;color:#FFF6DC;font-size:14px;padding:4px;}"
         ".p1f-cap{font-size:14px;font-weight:800;color:#5A1422;margin:10px 0 4px;}</style>")
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
     _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';a.setAttribute('data-big',b?'0':'1');"
@@ -5269,7 +5308,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     sections = _p1f_sections(rec, cols, shown_names, show_empty)
     if not any(x[1] == "Exam & Result" for x in sections):
         sections.append(("📝", "Exam & Result", []))
-    table = p1f_cce_html(cce or []) + p1f_paper_html(rec)
+    table = p1f_cce_html(cce or [], curyear) + p1f_paper_html(rec)
 
     def info_table(items):
         """Label | Value ki bordered table: ek line me do jodi; lambi value poori line leti hai."""
