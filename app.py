@@ -5153,12 +5153,18 @@ def p1f_cce_html(rows, curyear=""):
     groups = {}
     for r in rows:
         groups.setdefault(str(r["Semester/Year"]).strip().upper(), []).append(r)
+    def pname(r):
+        """'Paper 1' ke saath CCE panel me likha hua Subject ka naam (usi Semester + Paper ka)."""
+        paper = str(r["Paper/Subject"]).strip()
+        subj = _p7_subj_get(r["Semester/Year"], paper)
+        same = not subj or subj.casefold() == paper.casefold()
+        return cell(paper) if same else f"{cell(paper)}<br>{cell(subj)}"
     res = "<div class='p1f-res'><span>Result :</span><span>Percentage :</span><span>Division :</span></div>"
     if len(groups) % 2 == 0 and all("SEM" in k for k in groups):
         # 🧩 Semester wale course: dono Semester aamne-saamne (1-2, 3-4, ...), form lamba nahi hota
         def half(grp):
             body = "".join(
-                f"<tr><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td><td>{cell(r['CCE-II'])}</td>"
+                f"<tr><td class='l'>{pname(r)}</td><td>{cell(r['CCE-I'])}</td><td>{cell(r['CCE-II'])}</td>"
                 f"<td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td><td></td><td></td></tr>" for r in grp)
             return ("<table class='p1f-tb p1f-half'><colgroup><col style='width:31%'><col style='width:10%'><col style='width:10%'>"
                     "<col style='width:10%'><col style='width:12%'><col style='width:13%'><col style='width:14%'></colgroup>"
@@ -5171,7 +5177,7 @@ def p1f_cce_html(rows, curyear=""):
     for grp in groups.values():
         for i, r in enumerate(grp):
             sem = f"<td class='sm' rowspan='{len(grp)}'>{cell(r['Semester/Year'])}</td>" if i == 0 else ""
-            trs += (f"<tr{' class=gs' if i == 0 else ''}>{sem}<td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
+            trs += (f"<tr{' class=gs' if i == 0 else ''}>{sem}<td class='l'>{pname(r)}</td><td>{cell(r['CCE-I'])}</td>"
                     f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td>"
                     "<td class='ex'></td><td class='ex'></td></tr>")
     return ("<table class='p1f-tb'><thead><tr><th>Sem. / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th><th>CCE-II</th>"
