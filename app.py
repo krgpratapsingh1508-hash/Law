@@ -3980,6 +3980,25 @@ def _p15_data_files():
                 out.append(("P15", p.replace("\\", "/"), p))
     return [(pid, arc, p) for pid, arc, p in out if os.path.isfile(p)]
 
+def p15_full_master_excel():
+    """ZIP ki master Excel: saare students + saare columns (P15 ke search filter / hidden columns ka asar nahi)."""
+    db = load_live_data().copy()
+    names = {}
+    for c in db.columns:   # display naam tabhi, jab restore use wapas asli column pehchan le
+        d = get_display_name(c)
+        ok = list(master_normalize_headers(pd.DataFrame(columns=[d])).columns) == [c]
+        names[c] = d if ok else c
+    try:
+        key = "Admission Application Number" if "Admission Application Number" in db.columns else "Application Number"
+        extra = cce_marks_wide_columns(db[key])
+    except Exception:
+        extra = pd.DataFrame()
+    db = db.rename(columns=names)
+    if not extra.empty:
+        db = db.join(extra[[c for c in extra.columns if c not in db.columns]])
+    db.insert(0, "S.No.", range(1, len(db) + 1))
+    return dataframe_to_excel_bytes(db, "Master Database")
+
 def p15_panel_sig():
     paths = [p for _, _, p in _p15_data_files()] + [CCE_MARKS_FILE]
     sig = [(p, os.path.getmtime(p), os.path.getsize(p)) for p in paths if os.path.isfile(p)]
@@ -4068,8 +4087,6 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
                 z.write(path, full)
 
         files = [("P15", inner_name, excel_bytes, None)]
-        if os.path.exists(DB_FILE):
-            files.append(("P15", "master_database_backup.csv", None, DB_FILE))
         files += [("P15", "student_photos/" + n, None, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
         files += [("P7", "cce_mark_backups/" + n, None, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
         files += [("P14", "p14_data/" + n, None, n) for n, _, _ in p14_sig]
@@ -10186,7 +10203,7 @@ body.blankmode #marksSet { display:none; }
                             st.session_state["p15_zip_unlocked"] = False
                             st.session_state.pop("p15_zip_download_pass", None)
                         if st.session_state.get("p15_zip_unlocked"):
-                            p15_excel_bytes = dataframe_to_excel_bytes(ordered_db_view, "Master Database")
+                            p15_excel_bytes = p15_full_master_excel()
                             try:   # P7 ki sabhi sessions ki CCE Mark Backup Excel taza bana lo (ZIP me jaayengi)
                                 _p15_cdf = cce_marks_load()
                                 for _p15_cs in cce_backup_sessions(_p15_cdf):
@@ -10197,7 +10214,7 @@ body.blankmode #marksSet { display:none; }
                                                                  os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0,
                                                                  p15_cce_sig(), p15_p14_sig(), p15_panel_sig())
                             st.download_button(
-                                label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
+                                label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(live_db)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
                                 data=p15_zip_bytes,
                                 file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
                                 mime="application/zip",
