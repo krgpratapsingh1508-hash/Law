@@ -1205,6 +1205,25 @@ def make_password_protected_zip(file_bytes, inner_filename, password, extra_file
 def read_uploaded_file_as_csv_df(uploaded_file):
     """CSV / XLS / XLSX kuch bhi ho -> (convert to CSV if needed) -> DataFrame (sab text)."""
     name = uploaded_file.name.lower()
+    if name.endswith(".zip"):
+        # 📦 ZIP: andar ka pehla Excel / CSV file nikal kar wahi padhta hai (photos wagairah ignore). Password wali ZIP yahan nahi khulti.
+        import zipfile as _zfr
+        try:
+            with _zfr.ZipFile(io.BytesIO(uploaded_file.getvalue())) as _z:
+                _names = [n for n in _z.namelist() if not n.endswith("/") and not os.path.basename(n).startswith(("~$", "."))
+                          and n.lower().endswith((".xlsx", ".xls", ".csv"))]
+                if not _names:
+                    raise ValueError("ZIP ke andar koi Excel / CSV file nahi mili")
+                _inner = sorted(_names, key=lambda n: (not n.lower().endswith(".xlsx"), n))[0]
+                _data = _z.read(_inner)
+        except RuntimeError:
+            raise ValueError("ZIP password-protected hai — pehle ZIP extract karke andar ki Excel file upload karein")
+        class _InnerFile:
+            def __init__(self, nm, b): self.name, self._b = nm, b
+            def getvalue(self): return self._b
+            def read(self): return self._b
+        uploaded_file = _InnerFile(_inner, _data)
+        name = _inner.lower()
     if name.endswith((".xlsx", ".xls")):
         csv_bytes = convert_excel_to_csv_bytes(uploaded_file)
     else:
@@ -4133,11 +4152,20 @@ def master_update_plan(up_df, key_col, mode, keep_old_if_blank):
     mode: 'both' (update + naye add) | 'update_only' | 'fill_only' (sirf khali cells bharo + naye add)."""
     cur = load_live_data().reset_index(drop=True)
     canon = {" ".join(c.split()).casefold(): c for c in DEFAULT_COLUMNS}
+    # 🟢 Header ka chhota-mota fark (dot, underscore, "Number" vs "No.", Enrolment spelling) ab ignore hota hai —
+    # jaise "Enrollment No" / "Enrollment Number" / "ENROLLMENT_NO" sab "Enrollment No." ban jate hain
+    # (pehle exact naam na milne par poora column chup-chap ignore ho jata tha, isliye Enrollment dikhta nahi tha).
+    _simp = lambda t: re.sub(r"[^a-z0-9]", "", str(t).casefold()).replace("number", "no").replace("enrolment", "enrollment")
+    canon_simple = {}
+    for _c in DEFAULT_COLUMNS:
+        canon_simple.setdefault(_simp(_c), _c)
+    canon_simple.update({"enrollmentid": "Enrollment No.", "enrollment": "Enrollment No.", "enrollmentno": "Enrollment No."})
     ren, unknown = {}, []
     for c in up_df.columns:
         k = " ".join(str(c).split()).casefold()
-        if k in canon and canon[k] not in ren.values():
-            ren[c] = canon[k]
+        tgt = canon.get(k) or canon_simple.get(_simp(c))
+        if tgt and tgt not in ren.values():
+            ren[c] = tgt
         else:
             unknown.append(str(c))
     up = up_df.rename(columns=ren)[list(ren.values())].copy()
@@ -4211,7 +4239,7 @@ def _p1_render_master_file_update():
     st.markdown(_upd_steps(1), unsafe_allow_html=True)
 
     rc = ss.get("p1_upd_m_reset", 0)
-    f = st.file_uploader("📤 Master Database file chunein (CSV / XLSX / XLS)", type=["csv", "xlsx", "xls"], key=f"p1_upd_m_file_{rc}")
+    f = st.file_uploader("📤 Master Database file chunein (CSV / XLSX / XLS / ZIP)", type=["csv", "xlsx", "xls", "zip"], key=f"p1_upd_m_file_{rc}")
     o1, o2, o3 = st.columns([1.2, 1.4, 1.2])
     key_col = o1.selectbox("🔑 Match column", ["Admission Application Number"] + [c for c in ("Unique ID", "Enrollment No.", "Roll No.") if c in DEFAULT_COLUMNS],
                            key="p1_upd_m_key")
