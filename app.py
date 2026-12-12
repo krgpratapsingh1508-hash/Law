@@ -9758,7 +9758,7 @@ body.blankmode #marksSet { display:none; }
                         
                         uploaded_master_file = st.file_uploader(
                             "सिस्टम में ओवरराइट करने के लिए P15 से डाउनलोड की गई ZIP फ़ाइल चुनें (Excel + Photos Backup):", 
-                            type=["zip"],
+                            type=["zip", "xlsx", "xls", "csv"],
                             key=f"p15_master_file_widget_run_{st.session_state.p15_uploader_reset_counter}",
                             disabled=not is_password_correct
                         )
@@ -9781,7 +9781,13 @@ body.blankmode #marksSet { display:none; }
                             
                             if st.button("💥 FORCE OVERWRITE COMPLETE MASTER DATABASE NOW", type="primary", use_container_width=True, disabled=not confirm_overwrite_checkbox):
                                 try:
-                                    raw_uploaded_df, _p15_zip_inner = p15_read_master_zip(uploaded_master_file.getvalue())
+                                    _p15_is_zip = uploaded_master_file.name.lower().endswith(".zip")
+                                    if _p15_is_zip:
+                                        raw_uploaded_df, _p15_zip_inner = p15_read_master_zip(uploaded_master_file.getvalue())
+                                    else:
+                                        # 🟢 Seedha Excel / CSV bhi chalega (aapne jo Excel badli, wahi) — ZIP me dobara daalne ki zaroorat nahi
+                                        raw_uploaded_df = master_normalize_headers(read_uploaded_file_as_csv_df(uploaded_master_file))
+                                        _p15_zip_inner = uploaded_master_file.name
                                     
                                     if raw_uploaded_df.empty:
                                         st.error("❌ अपलोडेड फ़ाइल के अंदर कोई मान्य डेटा नहीं मिला।")
@@ -9801,7 +9807,7 @@ body.blankmode #marksSet { display:none; }
                                         save_live_data(finalized_uploaded_master)
                                         # 📷 ZIP ke andar ki student_photos/ wapas student_photos folder me
                                         try:
-                                            _p15_ph_back = photos_restore_from_zip(uploaded_master_file.getvalue())
+                                            _p15_ph_back = photos_restore_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else 0
                                         except Exception as _p15_ph_err:
                                             _p15_ph_back = 0
                                             st.warning(f"Photos restore nahi ho payin: {_p15_ph_err}")
@@ -9812,14 +9818,14 @@ body.blankmode #marksSet { display:none; }
                                         # 📝 ZIP ke andar ki P7 CCE Mark Backup Excel se marks wapas P7 me
                                         _p15_cce_msg = ""
                                         try:
-                                            _cs, _cm, _cf = p15_restore_cce_from_zip(uploaded_master_file.getvalue())
+                                            _cs, _cm, _cf = p15_restore_cce_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else (0, 0, 0)
                                             if _cf:
                                                 _p15_cce_msg = f" P7 CCE marks: {_cf} Excel se {_cm} entries restore ho gayin."
                                         except Exception as _p15_cce_err:
                                             st.warning(f"P7 CCE marks restore nahi ho paye: {_p15_cce_err}")
                                         _p15_p14_msg = ""
                                         try:
-                                            _p14n = p15_restore_p14_from_zip(uploaded_master_file.getvalue())
+                                            _p14n = p15_restore_p14_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else None
                                             if _p14n is not None:
                                                 _p15_p14_msg = f" P14 Leave Application: {_p14n} records (aur naam/designation/department lists) restore ho gayin."
                                         except Exception as _p15_p14_err:
