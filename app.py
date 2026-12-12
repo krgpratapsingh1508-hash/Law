@@ -3578,182 +3578,93 @@ def _p1_chips(items, limit=60, start=1):
 
 
 # ---------- ek list ka poora tab ----------
+def _p1_parse_new(text):
+    """'a, b, c' | '2024 to 2030' | '2025-26 to 2030-31' => items ki list"""
+    t = " ".join(str(text).split())
+    m = re.fullmatch(r"(\d{4})(-\d{2})?\s*(?:to|se)\s*(\d{4})(-\d{2})?", t, re.I)
+    if m and bool(m[2]) == bool(m[4]) and abs(int(m[3]) - int(m[1])) <= 100:
+        return (_p1_session_range if m[2] else _p1_year_range)(int(m[1]), int(m[3]))
+    return _p1_split(text)
+
+
 def _p1_render_list_tab(key):
     ss = st.session_state
     icon, title, desc = _p1_title(key)
     items = ss.dynamic_lists.get(key, [])
     ver = ss.get("p1_ver", 0)
+    st.markdown(f"### {icon} {title}")
+    st.caption(f"{desc} · kul **{len(items)}** item")
 
-    left, right = st.columns([3, 2], gap="large")
+    with st.form(f"p1_add_{key}", clear_on_submit=True):
+        c1, c2 = st.columns([4, 1])
+        text = c1.text_input("Naya item", label_visibility="collapsed",
+                             placeholder="➕ Likhein:  ek item  |  a, b, c  |  2024 to 2030  |  2025-26 to 2030-31")
+        if c2.form_submit_button("➕ Jodein", type="primary", use_container_width=True):
+            new = _p1_clean(items + _p1_parse_new(text))
+            if len(new) > len(items):
+                _p1_commit(key, new, f"{title}: {len(new) - len(items)} item jode")
+                _p1_flash(f"{len(new) - len(items)} item jud gaye.")
+            else:
+                _p1_flash("Kuch naya nahi mila (khali ya pehle se hai).", "⚠️")
+            st.rerun()
 
-    # ---------- LEFT: editable table ----------
-    with left:
-        st.markdown(f"<div class='p1-sec'>{icon} {title} <span class='p1-muted'>· {desc}</span></div>", unsafe_allow_html=True)
-        df = pd.DataFrame({
-            "No.": list(range(1, len(items) + 1)),
-            "Value": pd.Series([str(i) for i in items], dtype="object"),
-        })
-        # Table ke left wala (laal) tick = row select. Usi select par neeche ke buttons kaam karte hain.
+    if not items:
+        st.info("Ye list abhi khali hai. Upar likh kar ➕ Jodein dabayein.")
+    else:
         event = st.dataframe(
-            df, use_container_width=True, hide_index=True,
-            key=f"p1_ed_{key}_{ver}",
-            height=min(440, 40 + 35 * max(len(items) + 1, 4)),
-            on_select="rerun", selection_mode="multi-row",
-        )
-        sel_idx = sorted(i for i in event.selection.rows if 0 <= i < len(items))
-        sel_flags = [i in sel_idx for i in range(len(items))]
-
-        st.markdown(f"<div class='p1-muted' style='margin-top:6px'>✔ Tick kiye hue: <b>{len(sel_idx)}</b> / {len(items)} item(s)</div>", unsafe_allow_html=True)
-        a1, a2, a3, a4, a5 = st.columns([2.2, 1, 1, 1, 1])
-        with a1:
-            if st.button("🗑️ Sirf tick wale hatayein", use_container_width=True,
-                         disabled=not sel_idx, key=f"p1_delsel_{key}"):
-                kept = [x for x, f in zip(items, sel_flags) if not f]
-                _p1_commit(key, kept, f"{title}: {len(sel_idx)} tick wale delete")
-                _p1_flash(f"{len(sel_idx)} tick wale item(s) hata diye. Baaki {len(kept)} safe hain.", "🗑️")
+            pd.DataFrame({"No.": range(1, len(items) + 1), "Value": [str(i) for i in items]}),
+            use_container_width=True, hide_index=True, key=f"p1_ed_{key}_{ver}",
+            height=min(420, 40 + 35 * max(len(items), 3)),
+            on_select="rerun", selection_mode="multi-row")
+        sel = sorted(i for i in event.selection.rows if 0 <= i < len(items))
+        if not sel:
+            st.info("👈 Badalne, hatane ya upar-neeche karne ke liye table me row par tick karein.")
+        else:
+            picked = [items[i] for i in sel]
+            rest = [x for i, x in enumerate(items) if i not in sel]
+            st.markdown(f"**✔ {len(sel)} item chune gaye**")
+            b = st.columns(3)
+            moved = None
+            if b[0].button("⬆️ Sabse upar", use_container_width=True, key=f"p1_top_{key}"):
+                moved = picked + rest
+            if b[1].button("⬇️ Sabse neeche", use_container_width=True, key=f"p1_bot_{key}"):
+                moved = rest + picked
+            if b[2].button("🗑️ Hatayein", type="primary", use_container_width=True, key=f"p1_del_{key}"):
+                moved = rest
+            if moved is not None:
+                _p1_commit(key, moved, f"{title}: {len(sel)} item badle")
+                _p1_flash("Ho gaya. Galti ho to ↩️ Undo dabayein.")
                 st.rerun()
-        for _col, _lbl, _how in ((a2, "⏫", "top"), (a3, "🔼", "up"), (a4, "🔽", "down"), (a5, "⏬", "bottom")):
-            with _col:
-                if st.button(_lbl, use_container_width=True, disabled=not sel_idx,
-                             key=f"p1_mvsel_{_how}_{key}", help=f"Tick wale items {_how} karein"):
-                    _lst, _fl = list(items), list(sel_flags)
-                    if _how == "top":
-                        _new = [x for x, f in zip(_lst, _fl) if f] + [x for x, f in zip(_lst, _fl) if not f]
-                    elif _how == "bottom":
-                        _new = [x for x, f in zip(_lst, _fl) if not f] + [x for x, f in zip(_lst, _fl) if f]
-                    elif _how == "up":
-                        for i in range(1, len(_lst)):
-                            if _fl[i] and not _fl[i - 1]:
-                                _lst[i - 1], _lst[i] = _lst[i], _lst[i - 1]
-                                _fl[i - 1], _fl[i] = _fl[i], _fl[i - 1]
-                        _new = _lst
+            if len(sel) == 1:
+                i = sel[0]
+                r1, r2 = st.columns([4, 1])
+                name = r1.text_input("Naya naam", value=items[i], key=f"p1_rn_{key}_{ver}_{i}",
+                                     label_visibility="collapsed")
+                if r2.button("✏️ Badlein", use_container_width=True, key=f"p1_rnb_{key}"):
+                    name = " ".join(name.split())
+                    if not name or any(j != i and x.casefold() == name.casefold() for j, x in enumerate(items)):
+                        _p1_flash("Naam khali hai ya pehle se list me hai.", "⚠️")
                     else:
-                        for i in range(len(_lst) - 2, -1, -1):
-                            if _fl[i] and not _fl[i + 1]:
-                                _lst[i + 1], _lst[i] = _lst[i], _lst[i + 1]
-                                _fl[i + 1], _fl[i] = _fl[i], _fl[i + 1]
-                        _new = _lst
-                    _p1_commit(key, _new, f"{title}: tick wale {_how}")
+                        _p1_commit(key, items[:i] + [name] + items[i + 1:], f"{title}: rename")
+                        _p1_flash("Naam badal gaya.")
                     st.rerun()
 
-        # ✏️ Rename: jab sirf ek item tick ho
-        if len(sel_idx) == 1:
-            _ri = sel_idx[0]
-            rn1, rn2 = st.columns([3, 1.4])
-            new_name = rn1.text_input("✏️ Tick wale item ka naya naam", value=items[_ri],
-                                      key=f"p1_rn_{key}_{ver}_{_ri}", label_visibility="collapsed")
-            if rn2.button("✏️ Naam badlein", use_container_width=True, key=f"p1_rnbtn_{key}"):
-                _nn = re.sub(r"\s+", " ", str(new_name)).strip()
-                if not _nn:
-                    _p1_flash("Naam khali nahi ho sakta.", "⚠️")
-                elif any(j != _ri and x.casefold() == _nn.casefold() for j, x in enumerate(items)):
-                    _p1_flash("Ye naam list me pehle se hai.", "⚠️")
-                elif _nn != items[_ri]:
-                    _upd = list(items)
-                    _upd[_ri] = _nn
-                    _p1_commit(key, _upd, f"{title}: rename '{items[_ri]}'")
-                    _p1_flash(f"'{items[_ri]}' ka naam '{_nn}' ho gaya.")
-                st.rerun()
-        st.caption("Tip: table ke left wale laal tick se row chunein (ek ya zyada) → neeche ke buttons sirf unhi par chalenge. Naya item: right side 'Naya item' se jodein.")
-
-        st.markdown("<div class='p1-sec' style='margin-top:10px'>👀 Preview</div>", unsafe_allow_html=True)
-        st.markdown(_p1_chips(items), unsafe_allow_html=True)
-
-    # ---------- RIGHT: tools ----------
-    with right:
-        st.markdown("<div class='p1-sec'>🧰 Quick Tools</div>", unsafe_allow_html=True)
-
-        # ➕ Quick add
-        with st.form(f"p1_addform_{key}", clear_on_submit=True):
-            new_txt = st.text_input("➕ Naya item", placeholder="Ek ya comma / ; se kai items", key=f"p1_add_{key}")
-            if st.form_submit_button("Add", use_container_width=True):
-                incoming = _p1_clean(_p1_split(new_txt))
-                have = {x.casefold() for x in items}
-                fresh = [x for x in incoming if x.casefold() not in have]
-                if not incoming:
-                    _p1_flash("Kuch likha nahi gaya.", "⚠️")
-                elif not fresh:
-                    _p1_flash("Ye item(s) pehle se list me hain.", "⚠️")
-                else:
-                    _p1_commit(key, items + fresh, f"{title}: +{len(fresh)} add")
-                    skipped = len(incoming) - len(fresh)
-                    _p1_flash(f"{len(fresh)} item add hue" + (f" ({skipped} duplicate chhode)" if skipped else "") + ".")
+        s1, s2 = st.columns(2)
+        for col, label, mode in ((s1, "🔼 A → Z / 1 → 9", "A → Z (natural)"), (s2, "🔽 Z → A / 9 → 1", "Z → A (natural)")):
+            if col.button(label, use_container_width=True, key=f"p1_sort_{mode}_{key}"):
+                _p1_commit(key, _p1_sorted(items, mode), f"{title}: sort")
                 st.rerun()
 
-        # 📥 Bulk paste
-        with st.expander("📥 Bulk add (paste karein)"):
-            bulk = st.text_area("Har line / comma par ek item", height=110, key=f"p1_bulk_{key}_{ver}")
-            if st.button("Add all", use_container_width=True, key=f"p1_bulkbtn_{key}"):
-                incoming = _p1_clean(_p1_split(bulk))
-                have = {x.casefold() for x in items}
-                fresh = [x for x in incoming if x.casefold() not in have]
-                if fresh:
-                    _p1_commit(key, items + fresh, f"{title}: bulk +{len(fresh)}")
-                    _p1_flash(f"{len(fresh)} items bulk add hue.")
-                else:
-                    _p1_flash("Naya kuch nahi mila (sab duplicate/khali).", "⚠️")
+    with st.expander("⚠️ Poori list khali karein / delete karein"):
+        ok = confirm_select("Pushti (Confirmation) chunein:", key=f"p1_conf_{key}_{ver}")
+        d1, d2 = st.columns(2)
+        if d1.button("🧹 List khali karein", disabled=not (ok and items), use_container_width=True, key=f"p1_clear_{key}"):
+            _p1_commit(key, [], f"{title}: khali ki")
+            st.rerun()
+        if key not in DEFAULT_DYNAMIC_LISTS:
+            if d2.button("❌ Ye list delete karein", disabled=not ok, use_container_width=True, key=f"p1_drop_{key}"):
+                _p1_commit_all({k: v for k, v in ss.dynamic_lists.items() if k != key}, f"{title}: list delete")
                 st.rerun()
-
-        # 🔢 Range generator (sirf Years / Sessions)
-        if key in ("academic_years", "academic_sessions"):
-            with st.expander("🔢 Range se banayein"):
-                cur = int(time.strftime("%Y"))
-                rc1, rc2 = st.columns(2)
-                y_from = rc1.number_input("Se", 1990, 2100, cur, key=f"p1_rf_{key}")
-                y_to = rc2.number_input("Tak", 1990, 2100, cur + 1, key=f"p1_rt_{key}")
-                gen = _p1_year_range(int(y_from), int(y_to)) if key == "academic_years" else _p1_session_range(int(y_from), int(y_to))
-                st.caption(f"{gen[0]} … {gen[-1]} ({len(gen)} items)")
-                if st.button("Range jodein", use_container_width=True, key=f"p1_rgbtn_{key}"):
-                    have = {x.casefold() for x in items}
-                    fresh = [x for x in gen if x.casefold() not in have]
-                    if fresh:
-                        _p1_commit(key, items + fresh, f"{title}: range +{len(fresh)}")
-                        _p1_flash(f"{len(fresh)} naye items jude.")
-                    else:
-                        _p1_flash("Range ke sab items pehle se hain.", "⚠️")
-                    st.rerun()
-
-        # ↕️ Move
-        if len(items) > 1:
-            with st.expander("↕️ Item ki position badlein"):
-                pick = st.selectbox("Item chunein", range(len(items)), format_func=lambda i: f"{i + 1}. {items[i]}", key=f"p1_mvsel_{key}_{ver}")
-                m1, m2, m3, m4 = st.columns(4)
-                for col, lbl, how in ((m1, "⏫", "top"), (m2, "🔼", "up"), (m3, "🔽", "down"), (m4, "⏬", "bottom")):
-                    if col.button(lbl, use_container_width=True, key=f"p1_mv_{how}_{key}"):
-                        new_items, _ = _p1_move(items, pick, how)
-                        _p1_commit(key, new_items, f"{title}: move '{items[pick]}'")
-                        st.rerun()
-
-        # 🔃 Sort / cleanup
-        with st.expander("🔃 Sort & Cleanup"):
-            mode = st.selectbox("Sort", ["A → Z (natural)", "Z → A (natural)", "Reverse current order"], key=f"p1_sortmode_{key}")
-            if st.button("Sort lagayein", use_container_width=True, key=f"p1_sortbtn_{key}"):
-                _p1_commit(key, _p1_sorted(items, mode), f"{title}: sort {mode}")
-                _p1_flash("List sort ho gayi.")
-                st.rerun()
-            if st.button("🧹 Spaces / duplicates saaf karein", use_container_width=True, key=f"p1_cleanbtn_{key}"):
-                cl = _p1_clean(items)
-                if cl != items:
-                    _p1_commit(key, cl, f"{title}: cleanup")
-                    _p1_flash("List saaf ho gayi.")
-                else:
-                    _p1_flash("Pehle se saaf hai.", "ℹ️")
-                st.rerun()
-
-        # 🗑️ Danger zone
-        with st.expander("🗑️ Danger zone"):
-            ok = confirm_select("Haan, main confirm karta/karti hoon (Confirmation chunein):", key=f"p1_cfm_sel_{key}_{ver}")
-            if st.button("⚠️ SAARE items hatayein (poori list khali)", use_container_width=True, disabled=not ok or not items, key=f"p1_clr_{key}"):
-                _p1_commit(key, [], f"{title}: clear all")
-                _p1_flash(f"{title} khali kar di gayi. (History se Restore ho sakti hai)", "🗑️")
-                st.rerun()
-            if key not in DEFAULT_DYNAMIC_LISTS:
-                if st.button("❌ Ye poori list delete karein", use_container_width=True, disabled=not ok, key=f"p1_dellist_{key}"):
-                    nl = json.loads(json.dumps(ss.dynamic_lists))
-                    nl.pop(key, None)
-                    _p1_commit_all(nl, f"{title}: list delete")
-                    _p1_flash(f"List '{title}' delete ho gayi.", "🗑️")
-                    st.rerun()
 
 
 # ---------- History / Backup tab ----------
@@ -6497,7 +6408,6 @@ def render_p9_result():
 
 def render_p1_list_manager():
     ss = st.session_state
-    # missing default keys ko wapas bharo
     for k, v in DEFAULT_DYNAMIC_LISTS.items():
         if not isinstance(ss.dynamic_lists.get(k), list):
             ss.dynamic_lists[k] = list(v)
@@ -6506,62 +6416,50 @@ def render_p1_list_manager():
     st.markdown(_P1_CSS, unsafe_allow_html=True)
     st.markdown(
         f"""<div class="p1-hero"><div>
-        <div class="p1-eyebrow">PANEL 2 · LIST MANAGER</div>
+        <div class="p1-eyebrow">PANEL 2</div>
         <div class="p1-title">{_html_escape_lib.escape(get_panel_title('P2'))}</div>
-        <div class="p1-sub">Saari dropdown lists ek jagah — dekhein, badlein, sort karein, backup lein. Har change turant save hota hai.</div>
-        </div><div class="p1-pill">💾 Last saved: {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'is session me abhi koi change nahi')))}</div></div>""",
-        unsafe_allow_html=True,
-    )
-
+        <div class="p1-sub">Pehle neeche se kaam chunein. Har badlav turant save hota hai.</div>
+        </div><div class="p1-pill">💾 {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'Abhi koi badlav nahi')))}</div></div>""",
+        unsafe_allow_html=True)
     flash = ss.pop("p1_flash", None)
     if flash:
         st.toast(flash[0], icon=flash[1])
 
-    # Overview cards
-    keys = list(lists.keys())
-    for row_start in range(0, len(keys), 4):
-        row_keys = keys[row_start:row_start + 4]
-        cols = st.columns(4)
-        for col, k in zip(cols, row_keys):
-            icon, title, _ = _p1_title(k)
-            vals = lists[k]
-            foot = (f"{vals[0]} → {vals[-1]}" if len(vals) > 1 else (vals[0] if vals else "khali"))
-            col.markdown(
-                f"<div class='p1-card'><div class='p1-card-top'>{icon} {_html_escape_lib.escape(title)}</div>"
-                f"<div class='p1-card-num'>{len(vals)}</div>"
-                f"<div class='p1-card-foot'>{_html_escape_lib.escape(str(foot))}</div></div>",
-                unsafe_allow_html=True,
-            )
-        st.write("")
+    menu = ["📋 Lists", "🔄 Data Update", "📷 Student Photo", "🕘 History / Backup"]
+    m1, m2 = st.columns([5, 1])
+    job = m1.radio("Kya karna hai?", menu, horizontal=True, key="p2_job")
+    hist = ss.get("p1_history", [])
+    if m2.button("↩️ Undo", disabled=not hist, use_container_width=True, key="p2_undo",
+                 help="Lists ka aakhri badlav wapas lein"):
+        ss.dynamic_lists = hist.pop()["snap"]
+        _p1_persist()
+        _p1_bump()
+        _p1_flash("Aakhri badlav wapas ho gaya.", "↩️")
+        st.rerun()
+    st.divider()
 
-    # Global search
-    q = st.text_input("🔎 Saari lists me khojein", placeholder="jaise: 2024, result, 25-26 ...", key="p1_global_search")
-    if q.strip():
-        hits = 0
-        for k in keys:
-            m = [v for v in lists[k] if q.strip().casefold() in str(v).casefold()]
-            if m:
-                hits += len(m)
-                icon, title, _ = _p1_title(k)
-                st.markdown(f"**{icon} {title}** · {len(m)} mile", unsafe_allow_html=False)
-                st.markdown(_p1_chips(m, start=1), unsafe_allow_html=True)
-        if not hits:
-            st.info("Kisi list me ye nahi mila.")
-
-    st.write("")
-    tab_labels = [f"{_p1_title(k)[0]} {_p1_title(k)[1]}" for k in keys] + ["➕ New List", "🔄 Data Update", "📷 Student Photo", "🕘 History & Backup"]
-    tabs = st.tabs(tab_labels)
-    for tab, k in zip(tabs[:len(keys)], keys):
-        with tab:
-            _p1_render_list_tab(k)
-    with tabs[len(keys)]:
-        _p1_render_new_list_tab()
-    with tabs[len(keys) + 1]:
+    if job == menu[1]:
         _p1_render_data_update_tab()
-    with tabs[len(keys) + 2]:
+    elif job == menu[2]:
         _p1_render_photo_tab()
-    with tabs[len(keys) + 3]:
+    elif job == menu[3]:
         _p1_render_backup_tab()
+    else:
+        left, right = st.columns([1, 2.4], gap="large")
+        with left:
+            q = st.text_input("🔎 Sabhi lists me khojein", key="p1_global_search").strip()
+            keys = [k for k in lists if not q or any(q.casefold() in str(v).casefold() for v in lists[k])]
+            if not keys:
+                st.info("Kisi list me ye nahi mila.")
+            key = st.radio("📂 List chunein", keys or list(lists),
+                           format_func=lambda k: f"{_p1_title(k)[0]} {_p1_title(k)[1]}  ({len(lists.get(k, []))})",
+                           key="p2_list")
+            if q and keys:
+                st.caption("Mile: " + ", ".join(str(v) for v in lists[key] if q.casefold() in str(v).casefold()))
+            with st.expander("➕ Nayi list banayein"):
+                _p1_render_new_list_tab()
+        with right:
+            _p1_render_list_tab(key)
 
 
 # ==========================================================
