@@ -5278,10 +5278,10 @@ def _p1_render_photo_tab():
         else:
             _targets = _has
             st.warning(f"⚠️ Sabhi {len(_has)} students ki photo hat jayegi.")
-        _ok = st.checkbox("Haan, pakka hatani hai", key="p2ph_bulk_del_ok") if _targets else False
+        _ok = (st.selectbox("Pakka hatani hai?", ["No", "Yes"], key="p2ph_bulk_del_ok_sel") == "Yes") if _targets else False
         if st.button("🗑️ Photo hatayein", type="primary", key="p2ph_bulk_del_btn", disabled=not (_targets and _ok)):
             _n = student_photo_delete([db.loc[i] for i in _targets])
-            st.session_state["p2ph_bulk_del_ok"] = False
+            st.session_state["p2ph_bulk_del_ok_sel"] = "No"
             st.session_state["p2ph_del_msg"] = f"✅ {len(_targets)} students ki photo hata di gayi ({_n} file)."
             st.rerun()
 
