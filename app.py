@@ -3939,17 +3939,182 @@ def _photo_folder_sig():
             out.append((f, int(os.path.getmtime(fp)), os.path.getsize(fp)))
     return tuple(out)
 
+# ================= 📦 P15 ZIP: har panel ka alag folder (P<No>-<Panel Naam>) =================
+_P15_S7 = [("S7.1", "University Entry Foil"), ("S7.2", "CCE Foil (Code No.)"),
+           ("S7.3", "CCE List (P-1 to P-6)"), ("S7.4", "CCE List (CCE-1-2-3 Detail)")]
+
+def _p15_safe(name):
+    return re.sub(r'[\\/:*?"<>|]+', "-", str(name)).strip(" .") or "Data"
+
+def _p15_folder(pid):
+    return _p15_safe(f"{pid}-{get_panel_title(pid)}")
+
+def _p15_xlsx(sheets):
+    """[(sheet naam, DataFrame)] => Excel bytes"""
+    buf, used = io.BytesIO(), set()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        for name, d in sheets:
+            base = re.sub(r"[\[\]\\/:*?]", "-", str(name))[:28] or "Sheet"
+            sn, i = base, 2
+            while sn.lower() in used:
+                sn, i = f"{base}_{i}", i + 1
+            used.add(sn.lower())
+            d.to_excel(w, index=False, sheet_name=sn)
+    return buf.getvalue()
+
+def _p15_data_files():
+    """(ZIP ke andar ka path bina panel folder, panel id, disk path) — restore hone wali files."""
+    out = [("P2", os.path.basename(DYNAMIC_LISTS_FILE), DYNAMIC_LISTS_FILE),
+           ("P7", CCE_ROSTER_FILE, CCE_ROSTER_FILE),
+           ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
+           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE)]
+    out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
+                                                 MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)]
+    logos = {st.session_state.get("pre_login_config", {}).get("logo_path", ""), "logo pratap.png",
+             "logo pratap singh.png", "pratap singh.png", "institute logo.jpg"}
+    out += [("P15", "settings/" + os.path.basename(f), f) for f in sorted(x for x in logos if x)]
+    if os.path.isdir(SYLLABUS_UPLOAD_DIR):
+        for root, _, files in os.walk(SYLLABUS_UPLOAD_DIR):
+            for f in sorted(files):
+                p = os.path.join(root, f)
+                out.append(("P15", p.replace("\\", "/"), p))
+    return [(pid, arc, p) for pid, arc, p in out if os.path.isfile(p)]
+
+def p15_panel_sig():
+    paths = [p for _, _, p in _p15_data_files()] + [CCE_MARKS_FILE]
+    sig = [(p, os.path.getmtime(p), os.path.getsize(p)) for p in paths if os.path.isfile(p)]
+    return tuple(sig) + tuple((pid, get_panel_title(pid)) for pid in DEFAULT_PANELS)
+
+def _p15_panel_excels():
+    """Padhne ke liye panel-wise Excel: [(panel id, andar ka path, bytes)]"""
+    out = []
+    db = load_live_data().reset_index(drop=True).fillna("").astype(str)
+    if not db.empty:
+        cols = [c for c in DEFAULT_COLUMNS if c in db.columns and c not in P15_HIDDEN_GRID_COLUMNS
+                and c != "Target Panel Visibility"]
+        names = [get_display_name(c) for c in cols]
+        view = db[cols].copy()
+        if len(set(names)) == len(names):
+            view.columns = names
+        out.append(("P1", "Master List.xlsx", _p15_xlsx([("Master List", view)])))
+        sheets = [("All Students", view)]
+        if "Subject" in db.columns:
+            sheets += [(s or "No Subject", view[db["Subject"] == s]) for s in sorted(db["Subject"].unique())]
+        out.append(("P3", "Admission List.xlsx", _p15_xlsx(sheets)))
+
+    lists = st.session_state.get("dynamic_lists", {})
+    if lists:
+        out.append(("P2", "Dropdown Lists.xlsx",
+                    _p15_xlsx([(k, pd.DataFrame({k: list(v)})) for k, v in lists.items()])))
+
+    cce = cce_marks_load()
+    if not cce.empty:
+        ro = _cce_roster_load()
+        father = {str(r["Application Number"]).strip(): r["Father Name"] for r in ro.to_dict(orient="records")}
+        cce["Father Name"] = cce["Application Number"].str.strip().map(father).fillna("")
+        ids = ["Application Number", "Roll No.", "Student Name", "Father Name"]
+        for (sem, sess), g in cce.groupby(["Semester/Year", "Session"], dropna=False):
+            fname = _p15_safe(f"{sem or 'Semester not set'} ({sess or 'Session not set'})") + ".xlsx"
+
+            def _wide(vals):
+                w = g.pivot_table(index=ids, columns="Paper/Subject", values=vals, aggfunc="last").fillna("")
+                if isinstance(w.columns, pd.MultiIndex):
+                    w = w[sorted(w.columns, key=lambda c: (c[1], vals.index(c[0])))]
+                    w.columns = [f"{p} {v}" for v, p in w.columns]
+                else:
+                    w.columns = [str(c) for c in w.columns]
+                return w.reset_index()
+
+            tables = [
+                g[ids + ["Paper/Subject", "CCE Total"]],
+                g[ids + ["Paper/Subject", "CCE-I", "CCE-II", "CCE-III", "CCE Total"]],
+                _wide("CCE Total"),
+                _wide(["CCE-I", "CCE-II", "CCE-III", "CCE Total"]),
+            ]
+            for (no, title), t in zip(_P15_S7, tables):
+                out.append(("P7", f"{_p15_safe(no + '-' + title)}/{fname}", _p15_xlsx([(no, t)])))
+
+    p8 = p8_load()
+    if not p8.empty:
+        out.append(("P8", "Project & Viva Marks.xlsx",
+                    _p15_xlsx([(k or "Marks", g.drop(columns=["Student Key"])) for k, g in p8.groupby("Scope")])))
+
+    for pid, path, label in (("P9", P9_FILE, "Exam Result Marks.xlsx"),
+                             ("P9", P9U_FILE, "Uploaded Result.xlsx"),
+                             ("P14", P14_FILE, "Leave Register.xlsx")):
+        if os.path.isfile(path) and os.path.getsize(path):
+            try:
+                d = pd.read_csv(path, dtype=str, encoding="utf-8-sig").fillna("")
+                out.append((pid, label, _p15_xlsx([(label[:-5], d)])))
+            except Exception:
+                pass
+    return out
+
 @st.cache_data(show_spinner=False, max_entries=3)
-def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(), p14_sig=()):
-    """Excel + saari student photos + Master DB CSV copy — ek hi password-protected ZIP me (cache: photo/DB badle tabhi dobara banta hai)."""
-    extra = [("student_photos/" + n, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
-    if os.path.exists(DB_FILE):
-        extra.append(("master_database_backup.csv", DB_FILE))
-    # 📝 P7 ki CCE Mark Backup Excel files (session-wise) — upload par wapas P7 marks me bhar jaati hain
-    extra += [("cce_mark_backups/" + n, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
-    # 🗓️ P14 Leave Application: record + naam/designation/department ki scroll lists + settings
-    extra += [("p14_data/" + n, n) for n, _, _ in p14_sig]
-    return make_password_protected_zip(excel_bytes, inner_name, "", extra_files=extra)   # ZIP par password nahi; download par password lagta hai
+def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(), p14_sig=(), panel_sig=()):
+    """Panel-wise folders wali ZIP (har panel ka apna folder)."""
+    import zipfile
+    buf = io.BytesIO()
+    top = {pid: _p15_folder(pid) for pid in DEFAULT_PANELS}
+    used = set()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        def add(pid, arc, data=None, path=None):
+            used.add(pid)
+            full = f"{top[pid]}/{arc}"
+            if data is not None:
+                z.writestr(full, data)
+            else:
+                z.write(path, full)
+
+        add("P15", inner_name, data=excel_bytes)
+        if os.path.exists(DB_FILE):
+            add("P15", "master_database_backup.csv", path=DB_FILE)
+        for n, _, _ in photo_sig:
+            add("P15", "student_photos/" + n, path=os.path.join(STUDENT_PHOTO_DIR, n))
+        for n, _, _ in cce_sig:
+            add("P7", "cce_mark_backups/" + n, path=os.path.join(CCE_BACKUP_DIR, n))
+        for n, _, _ in p14_sig:
+            add("P14", "p14_data/" + n, path=n)
+        for pid, arc, path in _p15_data_files():
+            add(pid, arc, path=path)
+        for pid, arc, data in _p15_panel_excels():
+            add(pid, arc, data=data)
+        for pid in DEFAULT_PANELS:
+            if pid not in used:
+                add(pid, "README.txt", data="Abhi is panel ka koi data save nahi hai.")
+    return buf.getvalue()
+
+def p15_restore_panels_from_zip(data):
+    """Panel folders se P2 lists, P8, P9 aur P15 settings / syllabus wapas rakho. Return restored files count."""
+    import zipfile
+    simple = {os.path.basename(f): f for f in (DYNAMIC_LISTS_FILE, CCE_ROSTER_FILE, P8_MARKS_FILE,
+                                               P9_FILE, P9_CFG_FILE, P9U_FILE)}
+    settings = {os.path.basename(f): f for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
+                                                 MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)}
+    n = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            parts = info.filename.replace("\\", "/").split("/")
+            if info.is_dir() or len(parts) < 2 or not re.match(r"P\d+-", parts[0]) or ".." in parts:
+                continue
+            base, target = parts[-1], None
+            if len(parts) == 2:
+                target = simple.get(base)
+            elif parts[1] == "settings":
+                target = settings.get(base) or (base if base.lower().endswith(_PHOTO_EXTS) else None)
+            elif parts[1] == SYLLABUS_UPLOAD_DIR:
+                target = os.path.join(*parts[1:])
+            if target:
+                os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+                with open(target, "wb") as fh:
+                    fh.write(z.read(info))
+                n += 1
+    if n:
+        st.cache_data.clear()
+        for k in ("dynamic_lists", "p1_dropdown_schemas", "panel_names", "notice_text",
+                  "pre_login_config", "column_mappings"):
+            st.session_state.pop(k, None)
+    return n
 
 def photos_restore_from_zip(data):
     """ZIP (P15 wali password-protected bhi chalegi) ke andar ki photos student_photos/ me wapas rakho. Return restored count."""
@@ -3968,7 +4133,7 @@ def photos_restore_from_zip(data):
             pass
         for info in z.infolist():
             name = os.path.basename(info.filename)
-            if info.is_dir() or not name or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024:
+            if info.is_dir() or not name or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename:
                 continue
             with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
                 fh.write(z.read(info))
@@ -4096,8 +4261,9 @@ def p15_read_master_zip(data):
         def _pick(pred):
             return next((i for i in files if pred(os.path.basename(i.filename).lower())), None)
         info_csv = _pick(lambda n: n in ("master_database_backup.csv", "master_database.csv"))
-        info_xl = _pick(lambda n: n.endswith(".xlsx") and not n.startswith("~$"))
-        info = info_xl or info_csv or _pick(lambda n: n.endswith(".csv"))
+        info_xl = (_pick(lambda n: n.startswith("master_database") and n.endswith(".xlsx"))
+                   or next((i for i in files if "/" not in i.filename and i.filename.lower().endswith(".xlsx")), None))
+        info = info_xl or info_csv or next((i for i in files if "/" not in i.filename and i.filename.lower().endswith(".csv")), None)
         if info is None:
             raise ValueError("ZIP ke andar Excel / CSV file nahi mili.")
         try:
@@ -9830,7 +9996,14 @@ body.blankmode #marksSet { display:none; }
                                                 _p15_p14_msg = f" P14 Leave Application: {_p14n} records (aur naam/designation/department lists) restore ho gayin."
                                         except Exception as _p15_p14_err:
                                             st.warning(f"P14 data restore nahi ho paya: {_p15_p14_err}")
-                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg + _p15_p14_msg
+                                        _p15_pn_msg = ""
+                                        try:
+                                            _pn = p15_restore_panels_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else 0
+                                            if _pn:
+                                                _p15_pn_msg = f" Panel folders se {_pn} files (lists, P8, P9, settings) restore ho gayin."
+                                        except Exception as _p15_pn_err:
+                                            st.warning(f"Panel data restore nahi ho paya: {_p15_pn_err}")
+                                        st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg + _p15_p14_msg + _p15_pn_msg
                                         
                                         # 🔒 सुरक्षित रीसेट मैकेनिज्म: काउंटर बदलते ही विजेट फ्रेश रीबूट हो जाएगा और पुराना डेटा मिट जाएगा
                                         st.session_state.p15_uploader_reset_counter += 1
@@ -10024,7 +10197,7 @@ body.blankmode #marksSet { display:none; }
                                 pass
                             p15_zip_bytes = _p15_zip_with_photos(p15_excel_bytes, p15_inner_filename, _p15_ph_sig,
                                                                  os.path.getmtime(DB_FILE) if os.path.exists(DB_FILE) else 0,
-                                                                 p15_cce_sig(), p15_p14_sig())
+                                                                 p15_cce_sig(), p15_p14_sig(), p15_panel_sig())
                             st.download_button(
                                 label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(ordered_db_display)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
                                 data=p15_zip_bytes,
@@ -10035,7 +10208,7 @@ body.blankmode #marksSet { display:none; }
                                 on_click=_p15_zip_relock
                             )
                             st.button("🔒 वापस लॉक करें", key="p15_zip_relock_btn", on_click=_p15_zip_relock)
-                            st.caption("ZIP के अंदर: Excel फ़ाइल, `student_photos/` फ़ोल्डर (सभी student photos), `master_database_backup.csv` और `cce_mark_backups/` (P7 की CCE Mark Backup Excel) और `p14_data/` (P14 Leave Application का Record)। डाउनलोड के बाद यह अपने-आप दोबारा लॉक हो जाएगा।")
+                            st.caption("ZIP के अंदर हर Panel का अलग folder (P<No>-<Panel का नाम>) है; P7 के अंदर S7.1 से S7.4 के folders में semester-wise Excel हैं।")
                         else:
                             _p15_dl_pass = st.text_input("🔑 ZIP download karne ke liye password dalein:", type="password", key="p15_zip_download_pass")
                             if _p15_dl_pass == P15_ZIP_PASSWORD:
