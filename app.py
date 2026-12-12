@@ -3592,8 +3592,10 @@ def _p1_render_list_tab(key):
     icon, title, desc = _p1_title(key)
     items = ss.dynamic_lists.get(key, [])
     ver = ss.get("p1_ver", 0)
-    st.markdown(f"### {icon} {title}")
-    st.caption(f"{desc} · kul **{len(items)}** item")
+    esc = _html_escape_lib.escape
+    st.markdown(f"<div class='p2-listhead'><div class='ic'>{icon}</div><div><div class='nm'>{esc(title)}</div>"
+                f"<div class='ds'>{esc(desc)}</div></div><div class='ct'>{len(items)}<small>items</small></div></div>",
+                unsafe_allow_html=True)
 
     with st.form(f"p1_add_{key}", clear_on_submit=True):
         c1, c2 = st.columns([4, 1])
@@ -5097,11 +5099,110 @@ def student_photo_sync_from_folder(dry_run=False):
         save_live_data(db)
     return n
 
+# ---------- 📝 Student Form me subject-wise CCE marks ----------
+_P1F_CCE_LEGACY = ("CCE-I", "CCE-II", "CCE-III", "CCE Total")   # Master Database ke purane single CCE columns
+
+def p1f_cce_app(rec):
+    """CCE marks file me student isi number se judta hai (P7 jaisa: Admission Application Number)."""
+    for c in ("Admission Application Number", "Application Number"):
+        v = str(rec[c]).strip() if c in rec.index else ""
+        if v and v.lower() != "nan":
+            return v
+    return ""
+
+def p1f_cce_map():
+    """{application no.: [saved CCE rows (dict)]} — Semester phir Paper ke kram me."""
+    out = {}
+    for r in cce_marks_load().to_dict(orient="records"):
+        out.setdefault(str(r["Application Number"]).strip(), []).append(r)
+    for rows in out.values():
+        rows.sort(key=lambda r: (_cce_nat_key(r["Semester/Year"]), _cce_nat_key(r["Paper/Subject"])))
+    return out
+
+def p1f_cce_html(rows, show_empty):
+    esc = _html_escape_lib.escape
+    if not rows:
+        if not show_empty:
+            return ""
+        inner = "<div class='p1f-none'>Is student ke CCE marks abhi save nahi hain.</div>"
+    else:
+        cell = lambda v: esc(str(v).strip()) or "—"
+        trs = "".join(
+            f"<tr><td>{cell(r['Semester/Year'])}</td><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
+            f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>" for r in rows)
+        inner = ("<table class='p1f-tb'><thead><tr><th>Semester / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th>"
+                 f"<th>CCE-II</th><th>CCE-III</th><th>Total</th></tr></thead><tbody>{trs}</tbody></table>")
+    return f"<div class='p1f-sec'><div class='p1f-t'>📝 CCE Marks (Internal Evaluation)</div>{inner}</div>"
+
+# ---------- ✍️ Signature ki jagah ----------
+_P1F_SIGN_CSS = (
+    ".sig{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px;break-inside:avoid;page-break-inside:avoid}"
+    ".sig .bx{border:1.5px solid #7A2335;border-radius:10px;overflow:hidden;background:#fff}"
+    ".sig .sp2{height:140px}"
+    ".sig .nm{border-top:1.5px solid #7A2335;background:#FBF4E4;color:#3B0A14;text-align:center;font-size:14px;font-weight:800;padding:5px 4px}"
+    ".sig .dt{font-size:12px;color:#444;padding:6px 10px;border-top:1px dashed #bbb}"
+    ".decl{margin-top:8px;font-size:12px;line-height:1.45;color:#222}"
+    # Print / PDF: chhote gap aur 6 column, taaki poora form bade akshar me ek A4 page par aaye
+    "#pg .p1f-hd,.pg .p1f-hd{padding:9px 18px;margin:2px 0 8px;gap:16px}"
+    "#pg .p1f-av,.pg .p1f-av{width:78px;height:78px}"
+    "#pg .p1f-nm,.pg .p1f-nm{font-size:27px}"
+    "#pg .p1f-chips,.pg .p1f-chips{margin-top:5px}"
+    "#pg .p1f-sec,.pg .p1f-sec{padding:5px 12px 7px;margin-bottom:6px}"
+    "#pg .p1f-t,.pg .p1f-t{font-size:13.5px;margin-bottom:5px;padding-bottom:2px}"
+    "#pg .p1f-grid,.pg .p1f-grid{grid-template-columns:repeat(6,1fr);gap:4px 12px}"
+    "#pg .p1f-w,.pg .p1f-w{grid-column:span 2}"
+    "#pg .p1f-l,.pg .p1f-l{font-size:10px;letter-spacing:.2px}"
+    "#pg .p1f-v,.pg .p1f-v{font-size:13.5px}"
+    "#pg .p1f-tb th,.pg .p1f-tb th{padding:3px 6px}"
+    "#pg .p1f-tb td,.pg .p1f-tb td{padding:2px 6px;font-size:12.5px}")
+
+def p1f_sign_html():
+    boxes = "".join(f"<div class='bx'><div class='sp2'></div><div class='dt'>Date: ______________</div><div class='nm'>{t}</div></div>"
+                    for t in ("Student Signature", "Clerk / Incharge", "Principal (Seal)"))
+    return ("<div class='decl'>Main ghoshit karta / karti hoon ki upar di gayi jaankari sahi hai. "
+            " &nbsp;/&nbsp; I declare that the details given above are correct.</div>"
+            f"<div class='sig'>{boxes}</div>")
+
+def p1f_cce_delete_ui(rec, rows):
+    """Form ke saath: is student ke CCE marks delete karna (pehle apne aap backup)."""
+    app = p1f_cce_app(rec)
+    legacy = [c for c in _P1F_CCE_LEGACY if c in rec.index and str(rec[c]).strip().lower() not in ("", "nan")]
+    if not app or not (rows or legacy):
+        return
+    with st.expander("🗑️ Is student ke CCE marks delete karein"):
+        opts = {}
+        if rows:
+            opts[f"Sabhi papers ({len(rows)})"] = list(rows)
+            for r in rows:
+                opts[f"{r['Semester/Year']} | {r['Paper/Subject']} | Total: {r['CCE Total'] or '—'}"] = [r]
+        if legacy:
+            opts["Master Database ke purane CCE columns"] = []
+        pick = st.selectbox("Kya delete karna hai?", list(opts), key=f"p1m_cce_del_pick_{app}")
+        ok = confirm_select("Delete ki pushti (Confirmation) chunein:", key=f"p1m_cce_del_ok_{app}_{pick}")
+        if st.button("🗑️ CCE marks delete karein", type="primary", disabled=not ok, key=f"p1m_cce_del_btn_{app}"):
+            try:
+                if opts[pick]:
+                    _upd_make_backup(CCE_MARKS_FILE, CCE_PREBACKUP_DIR, "CCE Marks DB - ")
+                    cce_marks_save([{"app": app, "name": r["Student Name"], "roll": r["Roll No."], "scope": r["Semester/Year"],
+                                     "paper": r["Paper/Subject"], "vals": ["", "", ""], "total": "", "session": r["Session"]}
+                                    for r in opts[pick]])
+                else:
+                    _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+                    db = load_live_data()
+                    mask = db.apply(lambda r: p1f_cce_app(r) == app, axis=1)
+                    for c in legacy:
+                        db.loc[mask, c] = ""
+                    save_live_data(db)
+                st.session_state["p1m_cce_msg"] = "CCE marks delete ho gaye. Purana data backup me surakshit hai."
+                st.rerun()
+            except Exception as e:
+                st.error(f"Delete fail hua: {e}")
+
 def _p1f_head(rec):
     get = lambda c: str(rec[c]).strip() if c in rec.index else ""
     return get("Student Name") or "—", get("Subject") or "—", get("Current Year") or "—"
 
-def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
+def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     esc = _html_escape_lib.escape
     name, subject, curyear = _p1f_head(rec)
     initials = "".join(w[0] for w in name.split()[:2]).upper() or "—"
@@ -5119,7 +5220,12 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
         ".p1f-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 18px;}"
         ".p1f-w{grid-column:1/-1;}"
         ".p1f-l{font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.4px;}"
-        ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}</style>")
+        ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}"
+        ".p1f-tb{width:100%;border-collapse:collapse;font-size:13.5px;}"
+        ".p1f-tb th{background:#5A1422;color:#FFF6DC;padding:6px 8px;font-size:12px;border:1px solid #5A1422;}"
+        ".p1f-tb td{border:1px solid #cbb9a0;padding:5px 8px;text-align:center;font-weight:600;}"
+        ".p1f-tb .l{text-align:left;}.p1f-tb .tt{background:#FBF4E4;font-weight:800;}"
+        ".p1f-none{font-size:13.5px;opacity:.65;}</style>")
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
     _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';"
              "if(b){a.setAttribute('data-big','0');a.style.width='104px';a.style.height='104px';a.style.borderRadius='50%';"
@@ -5131,14 +5237,18 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo=""):
     body = (f"<div class='p1f-hd'><div class='p1f-av'>{av}</div><div><div class='p1f-nm'>{esc(name)}</div>"
             f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
             f"<span class='p1f-chip ok'>Current Year: {esc(curyear)}</span></div></div></div>")
+    # Subject-wise marks maujood hon to purane khali single CCE columns dobara na dikhein
+    if cce:
+        cols = [c for c in cols if not (c in _P1F_CCE_LEGACY and str(rec[c]).strip() == "")]
     for icon, title, items in _p1f_sections(rec, cols, shown_names, show_empty):
         fields = "".join(
             f"<div class='{'p1f-w' if wide else ''}'><div class='p1f-l'>{esc(l)}</div>"
             f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>" for l, v, wide in items)
         body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div><div class='p1f-grid'>{fields}</div></div>"
+    body += p1f_cce_html(cce or [], show_empty)
     return css + body
 
-def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
+def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=None):
     """Card design + alag PDF aur Print button. Poora form (signature samet) ek hi A4 page par."""
     name = _p1f_head(rec)[0]
     fname = "Student_" + (re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "Details") + ".pdf"
@@ -5153,8 +5263,7 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
         ".col2{text-align:center;font-size:15px;font-weight:700;color:#8A6414;margin-bottom:2px}"
         ".hdr{display:flex;align-items:center;gap:14px;margin-bottom:6px}.hdr .lg{width:84px;height:84px;object-fit:contain;flex:none}"
         ".hdr .sp{width:84px;flex:none}.hdr .ht{flex:1}"
-        ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
-        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
+        + _P1F_SIGN_CSS +
         "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
         # photo ban jaye to wahi print hoti hai (hamesha 1 page); na bane to page chhota karke print
         "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}#pg{zoom:.62}"
@@ -5182,8 +5291,8 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo=""):
             "<div class='col2'>STUDENT DETAILS FORM</div>"
             + ("</div><div class='sp'></div></div>" if logo else "")
             + 
-            f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo)}"
-            "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
+            f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo, cce)}"
+            + p1f_sign_html() +
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
 def render_p1_master_list():
@@ -5289,6 +5398,10 @@ def render_p1_master_list():
                 _lg_uri = _photo_thumb_uri(_lg_f, os.path.getmtime(_lg_f), 200) if _lg_f else ""
             except Exception:
                 _lg_uri = ""
+            _cce_map = p1f_cce_map()
+            _msg = st.session_state.pop("p1m_cce_msg", None)
+            if _msg:
+                st.success(_msg)
             if pick == "__ALL__":
                 # 👥 Sabhi students ka form — har student alag page par
                 _items = []
@@ -5296,7 +5409,7 @@ def render_p1_master_list():
                     _r = _cand.loc[_i]
                     _items.append((_r, p1f_photo_uri(student_photo_file(_r) or p1f_photo_path(_r))))
                 st.caption(f"👥 {len(_items)} students ke form neeche hain — har student print / PDF me alag page par aayega.")
-                components.html(p1f_print_html_all(_items, cols, shown_names, show_empty, _lg_uri), height=1180, scrolling=True)
+                components.html(p1f_print_html_all(_items, cols, shown_names, show_empty, _lg_uri, _cce_map), height=1180, scrolling=True)
                 pick = None
             if pick is not None and pick not in _cand.index:
                 pick = _cand.index[0]
@@ -5324,8 +5437,10 @@ def render_p1_master_list():
                     st.caption("✅ Is student ki photo Master Database me hai: " + os.path.basename(_pf))
                 else:
                     st.caption("📷 Is student ki photo abhi nahi lagi (ya folder se hat gayi) — upar se photo lagayein; tab tak form me naam ke initials dikhte hain.")
-                _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri, _lg_uri)
-                components.html(_ph, height=1180, scrolling=True)
+                _rows = _cce_map.get(p1f_cce_app(rec), [])
+                _ph = p1f_print_html(rec, cols, shown_names, show_empty, _puri, _lg_uri, _rows)
+                components.html(_ph, height=1380, scrolling=True)
+                p1f_cce_delete_ui(rec, _rows)
 
     out = view[cols].rename(columns=shown_names)
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
@@ -5335,7 +5450,7 @@ def render_p1_master_list():
         render_inline_filter_table(out, height=560)
 
 
-def p1f_print_html_all(items, cols, shown_names, show_empty, logo=""):
+def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=None):
     """👥 Sabhi Students: har student ka form alag A4 page par — ek saath Print / PDF. items = [(rec, photo_uri), ...]"""
     css = (
         "*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
@@ -5347,8 +5462,7 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo=""):
         ".col2{text-align:center;font-size:15px;font-weight:700;color:#8A6414;margin-bottom:2px}"
         ".hdr{display:flex;align-items:center;gap:14px;margin-bottom:6px}.hdr .lg{width:84px;height:84px;object-fit:contain;flex:none}"
         ".hdr .sp{width:84px;flex:none}.hdr .ht{flex:1}"
-        ".sig{display:flex;justify-content:space-between;margin-top:40px;font-size:14px;font-weight:700}"
-        ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
+        + _P1F_SIGN_CSS +
         ".pg{padding-bottom:18px;margin-bottom:22px;border-bottom:2px dashed #ccc}"
         "@page{size:A4 portrait;margin:8mm}"
         "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}.pg{zoom:.62;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
@@ -5358,8 +5472,8 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo=""):
             "<div class='col2'>STUDENT DETAILS FORM</div>"
             + ("</div><div class='sp'></div></div>" if logo else ""))
     pages = "".join(
-        "<div class='pg'>" + head + p1f_screen_html(rec, cols, shown_names, show_empty, photo)
-        + "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div></div>"
+        "<div class='pg'>" + head + p1f_screen_html(rec, cols, shown_names, show_empty, photo, (cce_map or {}).get(p1f_cce_app(rec), []))
+        + p1f_sign_html() + "</div>"
         for rec, photo in items)
     js = (
         "<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>"
@@ -6424,6 +6538,65 @@ def render_p9_result():
                 st.rerun()
 
 
+_P2_CSS = """
+<style>
+.p2-hero{position:relative;overflow:hidden;border-radius:22px;padding:24px 28px 20px;margin:4px 0 18px;color:#FFF6DC;
+  background:radial-gradient(circle at 88% -20%,rgba(233,201,137,.38),transparent 46%),linear-gradient(125deg,#3B0A14 0%,#5A1422 55%,#7A2335 100%);
+  border-bottom:5px solid #D4A84B;box-shadow:0 14px 34px rgba(59,10,20,.32);}
+.p2-top{display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+.p2-medal{width:68px;height:68px;border-radius:18px;flex:none;display:flex;align-items:center;justify-content:center;
+  font:700 26px 'Newsreader',serif;color:#3B0A14;background:linear-gradient(145deg,#F6E2AE,#C9A24B);box-shadow:0 6px 16px rgba(0,0,0,.35);}
+.p2-head{flex:1 1 260px;}
+.p2-title{font:700 34px/1.12 'Newsreader',serif;color:#FFF6DC;}
+.p2-sub{font-size:13.5px;color:rgba(255,246,220,.78);margin-top:3px;}
+.p2-saved{font-size:12px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(233,201,137,.45);}
+.p2-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px;}
+.p2-stat{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(233,201,137,.28);}
+.p2-stat i{font-style:normal;font-size:24px;}
+.p2-stat b{display:block;font:700 26px/1.05 'Newsreader',serif;color:#F6E2AE;}
+.p2-stat span{font-size:12px;color:rgba(255,246,220,.75);}
+/* kaam chunne wale bade tabs */
+.st-key-p2_job [data-testid="stWidgetLabel"]{display:none;}
+.st-key-p2_job [role="radiogroup"]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:100%;}
+.st-key-p2_job,.st-key-p2_job>div,.st-key-p2_list,.st-key-p2_list>div{width:100%!important;}
+@media (max-width:720px){.st-key-p2_job [role="radiogroup"]{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.st-key-p2_job [role="radiogroup"] label,.st-key-p2_list [role="radiogroup"] label{margin:0!important;width:100%;cursor:pointer;
+  background:#FBF6EA!important;border:1.5px solid #E6D3A6;border-radius:14px;padding:13px 14px!important;transition:transform .14s,box-shadow .14s,background .14s;}
+.st-key-p2_job [role="radiogroup"] label{justify-content:center;}
+.st-key-p2_job [role="radiogroup"] label:hover,.st-key-p2_list [role="radiogroup"] label:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(90,20,34,.18);}
+.st-key-p2_job label>div:first-child:not(:only-child),.st-key-p2_list label>div:first-child:not(:only-child),
+.st-key-p2_job label div:has(+[data-testid="stMarkdownContainer"]),.st-key-p2_list label div:has(+[data-testid="stMarkdownContainer"]){display:none!important;}
+.st-key-p2_job label>div:has([data-testid="stMarkdownContainer"]),.st-key-p2_list label>div:has([data-testid="stMarkdownContainer"]){display:flex!important;}
+.st-key-p2_job [role="radiogroup"]>div,.st-key-p2_list [role="radiogroup"]>div{width:100%;display:flex;}
+.st-key-p2_job label p{white-space:nowrap;}
+.st-key-p2_job label p,.st-key-p2_list label p{color:#3B0A14!important;font-weight:700;font-size:14.5px;}
+.st-key-p2_job label:has(input:checked),.st-key-p2_list label:has(input:checked){background:linear-gradient(135deg,#5A1422,#7A2335)!important;
+  border-color:#D4A84B;box-shadow:0 8px 20px rgba(90,20,34,.32);}
+.st-key-p2_job label:has(input:checked) p,.st-key-p2_list label:has(input:checked) p{color:#FFF6DC!important;}
+.st-key-p2_list [data-testid="stWidgetLabel"] p{font-weight:800;}
+.st-key-p2_list [role="radiogroup"]{gap:8px;width:100%;}
+.p2-listhead{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:16px;margin-bottom:12px;
+  background:#FBF6EA;border:1.5px solid #E6D3A6;border-left:6px solid #7A2335;color:#3B0A14;}
+.p2-listhead .ic{font-size:30px;}
+.p2-listhead .nm{font:700 24px/1.15 'Newsreader',serif;color:#3B0A14;}
+.p2-listhead .ds{font-size:12.5px;color:#6b5a45;}
+.p2-listhead .ct{margin-left:auto;text-align:center;background:#5A1422;color:#F6E2AE;border-radius:12px;padding:6px 16px;font:700 24px/1.1 'Newsreader',serif;}
+.p2-listhead .ct small{display:block;font:600 10.5px 'Public Sans',sans-serif;color:#FFF6DC;opacity:.8;}
+.st-key-p2_undo button{border-radius:14px;min-height:50px;border:1.5px solid #C9A24B;font-weight:700;}
+</style>
+"""
+
+def _p2_stats(lists):
+    """Hero ke andar chaar chhote number."""
+    try:
+        n_students = len(load_live_data())
+    except Exception:
+        n_students = 0
+    n_photos = len([f for f in os.listdir(STUDENT_PHOTO_DIR) if f.lower().endswith(_PHOTO_EXTS)]) if os.path.isdir(STUDENT_PHOTO_DIR) else 0
+    return [("🎓", n_students, "Students (Master DB)"), ("📷", n_photos, "Student photos"),
+            ("📝", len(cce_marks_load()), "CCE marks entries"),
+            ("🗂️", len(lists), f"Lists · {sum(len(v) for v in lists.values())} items")]
+
 def render_p1_list_manager():
     ss = st.session_state
     for k, v in DEFAULT_DYNAMIC_LISTS.items():
@@ -6431,20 +6604,21 @@ def render_p1_list_manager():
             ss.dynamic_lists[k] = list(v)
     lists = ss.dynamic_lists
 
-    st.markdown(_P1_CSS, unsafe_allow_html=True)
+    st.markdown(_P1_CSS + _P2_CSS, unsafe_allow_html=True)
+    tiles = "".join(f"<div class='p2-stat'><i>{i}</i><div><b>{v}</b><span>{_html_escape_lib.escape(t)}</span></div></div>"
+                    for i, v, t in _p2_stats(lists))
     st.markdown(
-        f"""<div class="p1-hero"><div>
-        <div class="p1-eyebrow">PANEL 2</div>
-        <div class="p1-title">{_html_escape_lib.escape(get_panel_title('P2'))}</div>
-        <div class="p1-sub">Pehle neeche se kaam chunein. Har badlav turant save hota hai.</div>
-        </div><div class="p1-pill">💾 {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'Abhi koi badlav nahi')))}</div></div>""",
-        unsafe_allow_html=True)
+        "<div class='p2-hero'><div class='p2-top'><div class='p2-medal'>P2</div>"
+        f"<div class='p2-head'><div class='p2-title'>{_html_escape_lib.escape(get_panel_title('P2'))}</div>"
+        "<div class='p2-sub'>Pehle neeche se kaam chunein. Har badlav turant save hota hai.</div></div>"
+        f"<div class='p2-saved'>💾 {_html_escape_lib.escape(str(ss.get('p1_last_saved', 'Abhi koi badlav nahi')))}</div></div>"
+        f"<div class='p2-stats'>{tiles}</div></div>", unsafe_allow_html=True)
     flash = ss.pop("p1_flash", None)
     if flash:
         st.toast(flash[0], icon=flash[1])
 
     menu = ["📋 Lists", "🔄 Data Update", "📷 Student Photo", "🕘 History / Backup"]
-    m1, m2 = st.columns([5, 1])
+    m1, m2 = st.columns([7, 1], vertical_alignment="center")
     job = m1.radio("Kya karna hai?", menu, horizontal=True, key="p2_job")
     hist = ss.get("p1_history", [])
     if m2.button("↩️ Undo", disabled=not hist, use_container_width=True, key="p2_undo",
@@ -6454,7 +6628,7 @@ def render_p1_list_manager():
         _p1_bump()
         _p1_flash("Aakhri badlav wapas ho gaya.", "↩️")
         st.rerun()
-    st.divider()
+    st.write("")
 
     if job == menu[1]:
         _p1_render_data_update_tab()
@@ -6477,7 +6651,8 @@ def render_p1_list_manager():
             with st.expander("➕ Nayi list banayein"):
                 _p1_render_new_list_tab()
         with right:
-            _p1_render_list_tab(key)
+            with st.container(border=True):
+                _p1_render_list_tab(key)
 
 
 # ==========================================================
