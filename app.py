@@ -5121,11 +5121,12 @@ def p1f_cce_map():
     return out
 
 def p1f_cce_html(rows):
-    """CCE marks ki table — "Exam & Result" section ke andar lagti hai."""
-    if not rows:
-        return ""
+    """CCE + Exam marks ki table. Exam Marks / Grand Total khali rehte hain (haath se bharne ke liye)."""
     esc = _html_escape_lib.escape
-    cell = lambda v: esc(str(v).strip()) or "—"
+    cell = lambda v: esc(str(v).strip())
+    if not rows:                 # CCE marks na hon tab bhi likhne ki jagah rahe
+        rows = [{"Semester/Year": "", "Paper/Subject": f"Paper {i}", "CCE-I": "", "CCE-II": "", "CCE-III": "", "CCE Total": ""}
+                for i in range(1, 7)]
     # Semester har paper ke saath dobara nahi likhte: ek hi baar, uske sabhi papers ke saamne merged box me
     groups = {}
     for r in rows:
@@ -5135,9 +5136,12 @@ def p1f_cce_html(rows):
         for i, r in enumerate(grp):
             sem = f"<td class='sm' rowspan='{len(grp)}'>{cell(r['Semester/Year'])}</td>" if i == 0 else ""
             trs += (f"<tr{' class=gs' if i == 0 else ''}>{sem}<td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
-                    f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>")
-    return ("<table class='p1f-tb'><thead><tr><th>Semester / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th>"
-            f"<th>CCE-II</th><th>CCE-III</th><th>Total</th></tr></thead><tbody>{trs}</tbody></table>")
+                    f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td>"
+                    "<td class='ex'></td><td class='ex'></td></tr>")
+    return ("<table class='p1f-tb'><thead><tr><th>Sem. / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th><th>CCE-II</th>"
+            "<th>CCE-III</th><th>CCE<br>Total</th><th class='ex'>Exam<br>Marks</th><th class='ex'>Grand<br>Total</th></tr></thead>"
+            f"<tbody>{trs}</tbody></table>"
+            "<div class='p1f-res'><span>Result :</span><span>Percentage :</span><span>Division :</span></div>")
 
 # ---------- 📄 Paper ke marks (P9 Exam Result se) ----------
 @functools.lru_cache(maxsize=4)
@@ -5176,21 +5180,10 @@ def p1f_paper_html(rec):
 
 # ---------- ✍️ Signature ki jagah ----------
 _P1F_SIGN_CSS = (
-    ".sig{display:flex;justify-content:space-between;margin-top:120px;font-size:14px;font-weight:700;break-inside:avoid;page-break-inside:avoid}"
-    ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
-    # Print / PDF: chhote gap aur 6 column, taaki poora form bade akshar me ek A4 page par aaye
-    "#pg .p1f-hd,.pg .p1f-hd{padding:9px 18px;margin:2px 0 8px;gap:16px}"
-    "#pg .p1f-av,.pg .p1f-av{width:78px;height:78px}"
-    "#pg .p1f-nm,.pg .p1f-nm{font-size:27px}"
-    "#pg .p1f-chips,.pg .p1f-chips{margin-top:5px}"
-    "#pg .p1f-sec,.pg .p1f-sec{padding:5px 12px 7px;margin-bottom:6px}"
-    "#pg .p1f-t,.pg .p1f-t{font-size:13.5px;margin-bottom:5px;padding-bottom:2px}"
-    "#pg .p1f-grid,.pg .p1f-grid{grid-template-columns:repeat(6,1fr);gap:4px 12px}"
-    "#pg .p1f-w,.pg .p1f-w{grid-column:span 2}"
-    "#pg .p1f-l,.pg .p1f-l{font-size:10px;letter-spacing:.2px}"
-    "#pg .p1f-v,.pg .p1f-v{font-size:13.5px}"
-    "#pg .p1f-tb th,.pg .p1f-tb th{padding:3px 6px}"
-    "#pg .p1f-tb td,.pg .p1f-tb td{padding:2px 6px;font-size:12.5px}")
+    # har student ka form poore A4 page par; signature hamesha page ke neeche
+    "#pg,.pg{display:flex;flex-direction:column;min-height:1320px}"
+    ".sig{display:flex;justify-content:space-between;margin-top:auto;padding-top:110px;font-size:16px;font-weight:700;break-inside:avoid;page-break-inside:avoid}"
+    ".sig div{border-top:1.5px solid #222;padding-top:6px;width:27%;text-align:center}")
 
 def p1f_sign_html():
     return "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
@@ -5240,35 +5233,33 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     initials = "".join(w[0] for w in name.split()[:2]).upper() or "—"
     css = (
         "<style>.p1f-hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:linear-gradient(135deg,#3B0A14,#7A2335);"
-        "border-radius:18px;padding:22px 26px;margin:8px 0 16px;border-bottom:5px solid #D4A84B;}"
-        ".p1f-av img{width:100%;height:100%;border-radius:50%;display:block;}"
-        ".p1f-av{transition:width .25s,height .25s,border-radius .25s;flex:none;overflow:hidden;border:3px solid #D4A84B;width:104px;height:104px;border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:800;}"
-        ".p1f-nm{color:#FFF6DC;font-size:34px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
+        "border-radius:18px;padding:11px 20px;margin:4px 0 2px;border-bottom:5px solid #D4A84B;}"
+        ".p1f-av{transition:width .25s,height .25s,border-radius .25s;flex:none;overflow:hidden;border:3px solid #D4A84B;width:100px;height:100px;"
+        "border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;}"
+        ".p1f-nm{color:#FFF6DC;font-size:32px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
         ".p1f-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}"
-        ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:14px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
+        ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:15px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
         ".p1f-chip.ok{background:#DCF3E3;color:#14532D;}"
-        ".p1f-sec{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:12px 16px 16px;margin-bottom:14px;}"
-        ".p1f-t{font-size:15px;font-weight:800;color:#B8862B;border-bottom:2px solid rgba(212,168,75,.45);padding-bottom:6px;margin-bottom:10px;}"
-        ".p1f-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 18px;}"
-        ".p1f-w{grid-column:1/-1;}"
-        ".p1f-l{font-size:11px;font-weight:700;opacity:.6;text-transform:uppercase;letter-spacing:.4px;}"
-        ".p1f-v{font-size:15.5px;font-weight:600;word-break:break-word;}.p1f-v.e{opacity:.3;}"
-        ".p1f-tb{width:100%;border-collapse:collapse;font-size:13.5px;}"
-        ".p1f-tb th{background:#5A1422;color:#FFF6DC;padding:6px 8px;font-size:12px;border:1px solid #5A1422;}"
-        ".p1f-tb td{border:1px solid #cbb9a0;padding:5px 8px;text-align:center;font-weight:600;}"
-        ".p1f-tb .l{text-align:left;}.p1f-tb .tt{background:#FBF4E4;font-weight:800;}"
-        ".p1f-tb td.sm{background:#F3E6C8;color:#5A1422;font-weight:800;vertical-align:middle;white-space:nowrap;width:1%;padding-left:14px;padding-right:14px;}"
-        ".p1f-tb tr.gs td{border-top:2px solid #5A1422;}"
-        ".p1f-cap{font-size:13px;font-weight:800;color:#5A1422;margin:10px 0 4px;}"
-        ".p1f-grid+.p1f-tb{margin-top:10px;}</style>")
+        ".p1f-t{font-size:16px;font-weight:800;color:#fff;background:#5A1422;padding:3px 10px;margin-top:5px;}"
+        ".p1f-info{width:100%;border-collapse:collapse;table-layout:fixed;}"
+        ".p1f-info td{border:1px solid #b9a58c;padding:2.5px 9px;line-height:1.25;font-size:15.5px;font-weight:700;color:#111;word-break:break-word;vertical-align:middle;}"
+        ".p1f-info td.k{background:#F6EEDC;color:#5A1422;font-size:13.5px;}"
+        ".p1f-tb{width:100%;border-collapse:collapse;font-size:15px;color:#111;}"
+        ".p1f-tb th{background:#F3E6C8;color:#3B0A14;padding:6px 5px;font-size:13.5px;border:1px solid #6b4a3a;}"
+        ".p1f-tb td{border:1px solid #6b4a3a;padding:3px 5px;height:28px;text-align:center;font-weight:700;}"
+        ".p1f-tb .l{text-align:left;padding-left:9px;}.p1f-tb .tt{background:#FBF4E4;font-weight:800;}"
+        ".p1f-tb th.ex,.p1f-tb td.ex{width:11%;}"
+        ".p1f-tb td.sm{background:#FBF4E4;color:#5A1422;font-weight:800;white-space:nowrap;width:1%;padding-left:12px;padding-right:12px;}"
+        ".p1f-tb tr.gs td{border-top:2.5px solid #5A1422;}"
+        ".p1f-res{display:flex;border:1px solid #6b4a3a;border-top:0;font-size:15px;font-weight:800;color:#5A1422;}"
+        ".p1f-res span{flex:1;padding:8px 12px;border-right:1px solid #6b4a3a;}.p1f-res span:last-child{border-right:0;}"
+        ".p1f-cap{font-size:14px;font-weight:800;color:#5A1422;margin:10px 0 4px;}</style>")
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
-    _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';"
-             "if(b){a.setAttribute('data-big','0');a.style.width='104px';a.style.height='104px';a.style.borderRadius='50%';"
-             "this.style.borderRadius='50%';this.style.cursor='zoom-in';this.title='Badi photo dekhne ke liye click karein';}"
-             "else{a.setAttribute('data-big','1');a.style.width='min(340px,80vw)';a.style.height='min(340px,80vw)';a.style.borderRadius='18px';"
-             "this.style.borderRadius='15px';this.style.cursor='zoom-out';this.title='Chhoti karne ke liye dobara click karein';}")
-    av = (f"<img src='{photo}' alt='' title='Badi photo dekhne ke liye click karein' "
-          f"style='cursor:zoom-in;object-fit:cover' onclick=\"{_zoom}\">") if photo else esc(initials)
+    _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';a.setAttribute('data-big',b?'0':'1');"
+             "a.style.width=a.style.height=b?'100px':'min(340px,80vw)';a.style.borderRadius=this.style.borderRadius=b?'50%':'18px';"
+             "this.style.cursor=b?'zoom-in':'zoom-out';")
+    av = (f"<img src='{photo}' alt='' style='width:100%;height:100%;border-radius:50%;object-fit:cover;cursor:zoom-in' onclick=\"{_zoom}\">"
+          if photo else esc(initials))
     body = (f"<div class='p1f-hd'><div class='p1f-av'>{av}</div><div><div class='p1f-nm'>{esc(name)}</div>"
             f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
             f"<span class='p1f-chip ok'>Current Year: {esc(curyear)}</span></div></div></div>")
@@ -5276,21 +5267,36 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     if cce:
         cols = [c for c in cols if not (c in _P1F_CCE_LEGACY and str(rec[c]).strip() == "")]
     sections = _p1f_sections(rec, cols, shown_names, show_empty)
-    exam_at = next((i for i, x in enumerate(sections) if x[1] == "Exam & Result"), None)
-    table = p1f_cce_html(cce or []) + p1f_paper_html(rec)
-    if exam_at is None and table:      # exam ke columns na hon tab bhi marks dikhein
+    if not any(x[1] == "Exam & Result" for x in sections):
         sections.append(("📝", "Exam & Result", []))
+    table = p1f_cce_html(cce or []) + p1f_paper_html(rec)
+
+    def info_table(items):
+        """Label | Value ki bordered table: ek line me do jodi; lambi value poori line leti hai."""
+        trs, half = [], []
+        kv = lambda l, v, span="": f"<td class='k'>{esc(l)}</td><td{span}>{esc(v) if v else '—'}</td>"
+        def flush():
+            if half:
+                trs.append("<tr>" + half.pop() + "<td class='k'></td><td></td></tr>")
+        for l, v, wide in items:
+            if wide:
+                flush()
+                trs.append("<tr>" + kv(l, v, " colspan='3'") + "</tr>")
+            elif half:
+                trs.append("<tr>" + half.pop() + kv(l, v) + "</tr>")
+            else:
+                half.append(kv(l, v))
+        flush()
+        if not trs:
+            return ""
+        return ("<table class='p1f-info'><colgroup><col style='width:19%'><col style='width:31%'><col style='width:19%'><col style='width:31%'></colgroup>"
+                + "".join(trs) + "</table>")
+
     for icon, title, items in sections:
         is_exam = title == "Exam & Result"
         if is_exam:                    # jo bhara nahi hai wo yahan nahi dikhta
             items = [x for x in items if x[1]]
-            if not items and not table:
-                continue
-        fields = "".join(
-            f"<div class='{'p1f-w' if wide else ''}'><div class='p1f-l'>{esc(l)}</div>"
-            f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>" for l, v, wide in items)
-        inner = f"<div class='p1f-grid'>{fields}</div>" if fields else ""
-        body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div>{inner}{table if is_exam else ''}</div>"
+        body += f"<div class='p1f-sec'><div class='p1f-t'>{title}</div>{info_table(items)}{table if is_exam else ''}</div>"
     return css + body
 
 def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=None):
@@ -5311,7 +5317,7 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
         + _P1F_SIGN_CSS +
         "#pi{display:none}@page{size:A4 portrait;margin:8mm}"
         # photo ban jaye to wahi print hoti hai (hamesha 1 page); na bane to page chhota karke print
-        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}#pg{zoom:.62}"
+        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}#pg{zoom:.8;width:900px}"
         "body.ready #pg{display:none}body.ready #pi{display:block;margin:0 auto;max-width:194mm;max-height:278mm}}")
     js = (
         "<script src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'></script>"
@@ -5510,7 +5516,7 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
         + _P1F_SIGN_CSS +
         ".pg{padding-bottom:18px;margin-bottom:22px;border-bottom:2px dashed #ccc}"
         "@page{size:A4 portrait;margin:8mm}"
-        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}.pg{zoom:.62;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
+        "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}.pg{zoom:.8;width:900px;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
         ".pg:last-child{break-after:auto;page-break-after:auto}}")
     head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
             + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
