@@ -4055,6 +4055,23 @@ class _P15BytesUpload:
     def getvalue(self):
         return self._d
 
+def master_normalize_headers(df):
+    """Excel / CSV ke column naam ko Master DB schema ke naam me badalta hai (dot, underscore, 'Number' vs 'No.', spacing ka fark ignore).
+    Jaise 'Enrollment No' / 'Enrollment Number' / 'ENROLLMENT_NO' -> 'Enrollment No.'. Schema ke bahar ke columns jaise ke taise rehte hain."""
+    simp = lambda t: re.sub(r"[^a-z0-9]", "", str(t).casefold()).replace("number", "no").replace("enrolment", "enrollment")
+    exact = {" ".join(c.split()).casefold(): c for c in DEFAULT_COLUMNS}
+    loose = {}
+    for c in DEFAULT_COLUMNS:
+        loose.setdefault(simp(c), c)
+    loose.update({"enrollmentid": "Enrollment No.", "enrollment": "Enrollment No.", "enrollmentno": "Enrollment No."})
+    ren, used = {}, set()
+    for c in df.columns:
+        tgt = exact.get(" ".join(str(c).split()).casefold()) or loose.get(simp(c))
+        if tgt and tgt not in used:
+            ren[c] = tgt
+            used.add(tgt)
+    return df.rename(columns=ren)
+
 def p15_read_master_zip(data):
     """P15 wali password-protected ZIP kholo. Return (DataFrame, andar ki file ka naam).
     Pehle master_database_backup.csv (asli DB ki copy) lete hain; wo na ho to ZIP ki .xlsx / .csv."""
@@ -4072,16 +4089,33 @@ def p15_read_master_zip(data):
         files = [i for i in z.infolist() if not i.is_dir() and "student_photos/" not in i.filename.replace("\\", "/") and "cce_mark_backups/" not in i.filename.replace("\\", "/")]
         def _pick(pred):
             return next((i for i in files if pred(os.path.basename(i.filename).lower())), None)
-        info = (_pick(lambda n: n in ("master_database_backup.csv", "master_database.csv"))
-                or _pick(lambda n: n.endswith(".xlsx") and not n.startswith("~$"))
-                or _pick(lambda n: n.endswith(".csv")))
+        info_csv = _pick(lambda n: n in ("master_database_backup.csv", "master_database.csv"))
+        info_xl = _pick(lambda n: n.endswith(".xlsx") and not n.startswith("~$"))
+        info = info_xl or info_csv or _pick(lambda n: n.endswith(".csv"))
         if info is None:
             raise ValueError("ZIP ke andar Excel / CSV file nahi mili.")
         try:
             raw = z.read(info)
+            raw_csv = z.read(info_csv) if (info_csv is not None and info_csv is not info) else None
         except RuntimeError as e:
             raise ValueError("ZIP ka password galat hai ya ZIP kharab hai.") from e
-    return read_uploaded_file_as_csv_df(_P15BytesUpload(os.path.basename(info.filename), raw)), os.path.basename(info.filename)
+    df = master_normalize_headers(read_uploaded_file_as_csv_df(_P15BytesUpload(os.path.basename(info.filename), raw)))
+    # 🟢 ZIP me Excel ho to wahi (aapke badle hue data wali) file use hoti hai — pehle hamesha purani CSV copy padhi jaati thi,
+    # isliye Excel me bhara Enrollment (ya koi bhi badlav) aata hi nahi tha. Excel me jo columns nahi hain, wo CSV copy se
+    # Application Number match karke bhar diye jate hain.
+    if raw_csv is not None and not df.empty:
+        try:
+            base = master_normalize_headers(read_uploaded_file_as_csv_df(_P15BytesUpload("master_database_backup.csv", raw_csv)))
+            _k = "Admission Application Number"
+            if _k in df.columns and _k in base.columns:
+                _nk = lambda ser: ser.astype(str).str.strip().str.replace(r"\.0+$", "", regex=True)
+                miss = [c for c in base.columns if c in DEFAULT_COLUMNS and c not in df.columns]
+                if miss:
+                    b2 = base.assign(_kk=_nk(base[_k])).drop_duplicates("_kk")[["_kk"] + miss]
+                    df = df.assign(_kk=_nk(df[_k])).merge(b2, on="_kk", how="left").drop(columns="_kk").fillna("")
+        except Exception:
+            pass
+    return df, os.path.basename(info.filename)
 
 def _p1_render_photo_backup_ui(pfx):
     ss = st.session_state
