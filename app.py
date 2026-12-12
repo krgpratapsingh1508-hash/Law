@@ -4443,7 +4443,7 @@ def _p1_render_master_file_update():
         files = _upd_backup_files(MASTER_BACKUP_DIR, "Master DB Backup - ")
         if not files:
             st.info("Abhi koi backup nahi hai. Pehla update apply karte hi yahan dikhega.")
-        for fn in files[:8]:
+        for fn in files[:6]:
             p = os.path.join(MASTER_BACKUP_DIR, fn)
             r1, r2, r3 = st.columns([4, 1.3, 1.3])
             r1.markdown(f"**{fn[:-4]}**  \n<span class='p1-muted'>{os.path.getsize(p)//1024} KB</span>", unsafe_allow_html=True)
