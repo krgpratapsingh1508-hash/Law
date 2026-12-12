@@ -5119,29 +5119,22 @@ def p1f_cce_map():
         rows.sort(key=lambda r: (_cce_nat_key(r["Semester/Year"]), _cce_nat_key(r["Paper/Subject"])))
     return out
 
-def p1f_cce_html(rows, show_empty):
-    esc = _html_escape_lib.escape
+def p1f_cce_html(rows):
+    """CCE marks ki table — "Exam & Result" section ke andar lagti hai."""
     if not rows:
-        if not show_empty:
-            return ""
-        inner = "<div class='p1f-none'>Is student ke CCE marks abhi save nahi hain.</div>"
-    else:
-        cell = lambda v: esc(str(v).strip()) or "—"
-        trs = "".join(
-            f"<tr><td>{cell(r['Semester/Year'])}</td><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
-            f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>" for r in rows)
-        inner = ("<table class='p1f-tb'><thead><tr><th>Semester / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th>"
-                 f"<th>CCE-II</th><th>CCE-III</th><th>Total</th></tr></thead><tbody>{trs}</tbody></table>")
-    return f"<div class='p1f-sec'><div class='p1f-t'>📝 CCE Marks (Internal Evaluation)</div>{inner}</div>"
+        return ""
+    esc = _html_escape_lib.escape
+    cell = lambda v: esc(str(v).strip()) or "—"
+    trs = "".join(
+        f"<tr><td>{cell(r['Semester/Year'])}</td><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
+        f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>" for r in rows)
+    return ("<table class='p1f-tb'><thead><tr><th>Semester / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th>"
+            f"<th>CCE-II</th><th>CCE-III</th><th>Total</th></tr></thead><tbody>{trs}</tbody></table>")
 
 # ---------- ✍️ Signature ki jagah ----------
 _P1F_SIGN_CSS = (
-    ".sig{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px;break-inside:avoid;page-break-inside:avoid}"
-    ".sig .bx{border:1.5px solid #7A2335;border-radius:10px;overflow:hidden;background:#fff}"
-    ".sig .sp2{height:140px}"
-    ".sig .nm{border-top:1.5px solid #7A2335;background:#FBF4E4;color:#3B0A14;text-align:center;font-size:14px;font-weight:800;padding:5px 4px}"
-    ".sig .dt{font-size:12px;color:#444;padding:6px 10px;border-top:1px dashed #bbb}"
-    ".decl{margin-top:8px;font-size:12px;line-height:1.45;color:#222}"
+    ".sig{display:flex;justify-content:space-between;margin-top:60px;font-size:14px;font-weight:700;break-inside:avoid;page-break-inside:avoid}"
+    ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
     # Print / PDF: chhote gap aur 6 column, taaki poora form bade akshar me ek A4 page par aaye
     "#pg .p1f-hd,.pg .p1f-hd{padding:9px 18px;margin:2px 0 8px;gap:16px}"
     "#pg .p1f-av,.pg .p1f-av{width:78px;height:78px}"
@@ -5157,11 +5150,7 @@ _P1F_SIGN_CSS = (
     "#pg .p1f-tb td,.pg .p1f-tb td{padding:2px 6px;font-size:12.5px}")
 
 def p1f_sign_html():
-    boxes = "".join(f"<div class='bx'><div class='sp2'></div><div class='dt'>Date: ______________</div><div class='nm'>{t}</div></div>"
-                    for t in ("Student Signature", "Clerk / Incharge", "Principal (Seal)"))
-    return ("<div class='decl'>Main ghoshit karta / karti hoon ki upar di gayi jaankari sahi hai. "
-            " &nbsp;/&nbsp; I declare that the details given above are correct.</div>"
-            f"<div class='sig'>{boxes}</div>")
+    return "<div class='sig'><div>Student Signature</div><div>Clerk / Incharge</div><div>Principal</div></div>"
 
 def p1f_cce_delete_ui(rec, rows):
     """Form ke saath: is student ke CCE marks delete karna (pehle apne aap backup)."""
@@ -5225,7 +5214,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
         ".p1f-tb th{background:#5A1422;color:#FFF6DC;padding:6px 8px;font-size:12px;border:1px solid #5A1422;}"
         ".p1f-tb td{border:1px solid #cbb9a0;padding:5px 8px;text-align:center;font-weight:600;}"
         ".p1f-tb .l{text-align:left;}.p1f-tb .tt{background:#FBF4E4;font-weight:800;}"
-        ".p1f-none{font-size:13.5px;opacity:.65;}</style>")
+        ".p1f-grid+.p1f-tb{margin-top:10px;}</style>")
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
     _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';"
              "if(b){a.setAttribute('data-big','0');a.style.width='104px';a.style.height='104px';a.style.borderRadius='50%';"
@@ -5240,12 +5229,22 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     # Subject-wise marks maujood hon to purane khali single CCE columns dobara na dikhein
     if cce:
         cols = [c for c in cols if not (c in _P1F_CCE_LEGACY and str(rec[c]).strip() == "")]
-    for icon, title, items in _p1f_sections(rec, cols, shown_names, show_empty):
+    sections = _p1f_sections(rec, cols, shown_names, show_empty)
+    exam_at = next((i for i, x in enumerate(sections) if x[1] == "Exam & Result"), None)
+    table = p1f_cce_html(cce or [])
+    if exam_at is None and table:      # exam ke columns na hon tab bhi marks dikhein
+        sections.append(("📝", "Exam & Result", []))
+    for icon, title, items in sections:
+        is_exam = title == "Exam & Result"
+        if is_exam:                    # jo bhara nahi hai wo yahan nahi dikhta
+            items = [x for x in items if x[1]]
+            if not items and not table:
+                continue
         fields = "".join(
             f"<div class='{'p1f-w' if wide else ''}'><div class='p1f-l'>{esc(l)}</div>"
             f"<div class='p1f-v{'' if v else ' e'}'>{esc(v) if v else '—'}</div></div>" for l, v, wide in items)
-        body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div><div class='p1f-grid'>{fields}</div></div>"
-    body += p1f_cce_html(cce or [], show_empty)
+        inner = f"<div class='p1f-grid'>{fields}</div>" if fields else ""
+        body += f"<div class='p1f-sec'><div class='p1f-t'>{icon} {title}</div>{inner}{table if is_exam else ''}</div>"
     return css + body
 
 def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=None):
