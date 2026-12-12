@@ -4878,6 +4878,37 @@ def student_photo_set_ref(photo_path, ref):
         save_live_data(db)
     return int(match.sum())
 
+def student_photo_delete(recs):
+    """Diye gaye students ki photo hatata hai (file + Master DB ka 'Student Photo' column). Same Enrollment No. wale
+    students ki shared photo bhi hat jaati hai. Return: hatayi gayi files ki sankhya."""
+    db = load_live_data()
+    emap = _enr_photo_map()
+    files = set()
+    for r in recs:
+        f = _own_photo_file(r)
+        if f:
+            files.add(os.path.abspath(f))
+        k = _enr_key(r["Enrollment No."]) if "Enrollment No." in r.index else ""
+        if k and emap.get(k):
+            files.add(os.path.abspath(emap[k]))
+    n = 0
+    for f in files:
+        try:
+            os.remove(f)
+            n += 1
+        except Exception:
+            pass
+    if not db.empty and PHOTO_COL in db.columns:
+        gone = {os.path.basename(f) for f in files}
+        refs = db[PHOTO_COL].astype(str).str.strip()
+        m = refs.map(lambda x: os.path.basename(x) in gone) | db.apply(
+            lambda r: os.path.abspath(p1f_photo_path(r)) in files or os.path.abspath(_p1f_legacy_photo_path(r)) in files, axis=1)
+        if m.any():
+            db.loc[m, PHOTO_COL] = ""
+            save_live_data(db)
+    _ENR_PHOTO_CACHE["sig"] = None
+    return n
+
 def student_photo_sync_from_folder(dry_run=False):
     """student_photos/ me jin students ki photo file hai par Master DB ke 'Student Photo' column me naam nahi, unme bhar do."""
     db = load_live_data()
@@ -5215,11 +5246,14 @@ def _p1_render_photo_tab():
                     student_photo_set_ref(_pp, os.path.basename(_pp))
                 except Exception as e:
                     st.error(f"Photo save nahi hui: {e}")
-            if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p2ph_del_{_pp}"):
-                os.remove(_pp)
-                student_photo_set_ref(_pp, "")
+            if student_photo_file(rec) and st.button("🗑️ Photo hatayein (is student ki)", key=f"p2ph_del_{_pp}"):
+                student_photo_delete([rec])
                 st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
+                st.session_state["p2ph_del_msg"] = "✅ Is student ki photo hata di gayi (same Enrollment No. wale students ki bhi)."
                 st.rerun()
+            _dm = st.session_state.pop("p2ph_del_msg", None)
+            if _dm:
+                st.success(_dm)
         with c_img:
             _pf = student_photo_file(rec)
             if _pf:
@@ -5228,6 +5262,28 @@ def _p1_render_photo_tab():
                 st.image(_institute_logo_file(), width=140, caption="Photo nahi — Institute logo")
             else:
                 st.caption("Photo nahi lagi.")
+
+    with st.expander("🗑️ Bulk photo hatayein — kai students ki photo ek saath", expanded=False):
+        _has = [i for i in db.index if student_photo_file(db.loc[i])]
+        st.caption(f"Abhi {len(_has)} students ki photo lagi hai.")
+        _mode = st.selectbox("Kiski photo hatani hai?", ["Chune hue students ki", "Sabhi students ki photo"], key="p2ph_bulk_del_mode")
+        def _dl(i):
+            r = db.loc[i]
+            _ap = next((str(r[c]).strip() for c in key_cols if str(r[c]).strip()), "")
+            return " | ".join([str(r.get("Student Name", "")).strip() or "(naam nahi)"] + ([f"ID: {_ap}"] if _ap else []))
+        _sel = []
+        if _mode == "Chune hue students ki":
+            _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has, format_func=_dl, key="p2ph_bulk_del_sel")
+            _targets = _sel
+        else:
+            _targets = _has
+            st.warning(f"⚠️ Sabhi {len(_has)} students ki photo hat jayegi.")
+        _ok = st.checkbox("Haan, pakka hatani hai", key="p2ph_bulk_del_ok") if _targets else False
+        if st.button("🗑️ Photo hatayein", type="primary", key="p2ph_bulk_del_btn", disabled=not (_targets and _ok)):
+            _n = student_photo_delete([db.loc[i] for i in _targets])
+            st.session_state["p2ph_bulk_del_ok"] = False
+            st.session_state["p2ph_del_msg"] = f"✅ {len(_targets)} students ki photo hata di gayi ({_n} file)."
+            st.rerun()
 
     with st.expander("📦 Bulk photo upload — file ka naam = Application No. / Unique ID / Roll No.", expanded=False):
         st.caption("Jaise: 2025001.jpg ya 2025001.png — file ke naam se student pehchana jata hai.")
