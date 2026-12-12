@@ -8,6 +8,7 @@ import io
 import time
 import re as _re_notice_link  # 🟢 Notice Board me URL detect karke clickable link banane ke liye
 import html as _html_escape_lib  # 🟢 Notice text ko safely HTML-escape karne ke liye
+import functools
 import requests  # 🟢 P10 naam-transliteration (Google Input Tools) ke liye
 import streamlit.components.v1 as components
 
@@ -5125,15 +5126,57 @@ def p1f_cce_html(rows):
         return ""
     esc = _html_escape_lib.escape
     cell = lambda v: esc(str(v).strip()) or "—"
-    trs = "".join(
-        f"<tr><td>{cell(r['Semester/Year'])}</td><td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
-        f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>" for r in rows)
+    # Semester har paper ke saath dobara nahi likhte: ek hi baar, uske sabhi papers ke saamne merged box me
+    groups = {}
+    for r in rows:
+        groups.setdefault(str(r["Semester/Year"]).strip().upper(), []).append(r)
+    trs = ""
+    for grp in groups.values():
+        for i, r in enumerate(grp):
+            sem = f"<td class='sm' rowspan='{len(grp)}'>{cell(r['Semester/Year'])}</td>" if i == 0 else ""
+            trs += (f"<tr{' class=gs' if i == 0 else ''}>{sem}<td class='l'>{cell(r['Paper/Subject'])}</td><td>{cell(r['CCE-I'])}</td>"
+                    f"<td>{cell(r['CCE-II'])}</td><td>{cell(r['CCE-III'])}</td><td class='tt'>{cell(r['CCE Total'])}</td></tr>")
     return ("<table class='p1f-tb'><thead><tr><th>Semester / Year</th><th class='l'>Paper / Subject</th><th>CCE-I</th>"
             f"<th>CCE-II</th><th>CCE-III</th><th>Total</th></tr></thead><tbody>{trs}</tbody></table>")
 
+# ---------- 📄 Paper ke marks (P9 Exam Result se) ----------
+@functools.lru_cache(maxsize=4)
+def _p1f_paper_data(stamp):
+    """P9 ka data ek hi baar padhte hain (files badalne par 'stamp' badal jata hai)."""
+    cfg = _p9_cfg()
+    return cfg, _p9_compute(_p9_load(cfg), cfg), _p9u_load()
+
+def p1f_paper_html(rec):
+    """Student ke paper-wise marks / result ki table. Milan: Application No., ya Roll No. + Student Name dono."""
+    stamp = tuple(os.path.getmtime(f) if os.path.exists(f) else 0 for f in (P9_FILE, P9U_FILE, P9_CFG_FILE))
+    cfg, res, upl = _p1f_paper_data(stamp)
+    esc = _html_escape_lib.escape
+    norm = lambda v: re.sub(r"\.0$", "", " ".join(str(v).split()).casefold())
+    get = lambda c: norm(rec[c]) if c in rec.index else ""
+    roll, name, app = get("Roll No."), get("Student Name"), norm(p1f_cce_app(rec))
+    same = lambda r: bool(roll) and norm(r["Roll No."]) == roll and norm(r["Student Name"]) == name
+    exam = " | ".join(x for x in (str(cfg["exam"]).strip(), str(cfg["session"]).strip()) if x)
+    cap = f"<div class='p1f-cap'>Paper ke marks{' — ' + esc(exam) if exam else ''}</div>"
+    out = ""
+    for _, r in res.iterrows():          # P9 "Paper-wise marks entry"
+        if not same(r):
+            continue
+        subs = cfg["subjects"]
+        head = "".join(f"<th>{esc(str(x['Subject']))}<br>/{esc(_p9_fmt(float(x['Max Marks'])))}</th>" for x in subs)
+        vals = "".join(f"<td>{esc(str(r[x['Subject']])) or '—'}</td>" for x in subs)
+        total = f"{r['Total']} / {r['Max']}" if r["Total"] else "—"
+        out += (f"<table class='p1f-tb'><thead><tr>{head}<th>Total</th><th>%</th><th>Result</th></tr></thead><tbody><tr>{vals}"
+                f"<td class='tt'>{esc(total)}</td><td>{esc(r['Percentage']) or '—'}</td><td class='tt'>{esc(r['Result'])}</td></tr></tbody></table>")
+    for _, r in upl.iterrows():          # P9 "Result file upload"
+        if not ((bool(app) and norm(r["Applicant ID"]) == app) or same(r)):
+            continue
+        out += ("<table class='p1f-tb'><thead><tr><th>Obtained / Total</th><th>% / AGPA</th><th>Result</th></tr></thead><tbody><tr>"
+                f"<td class='tt'>{esc(r['OBT/TOT']) or '—'}</td><td>{esc(r['PER/AGPA']) or '—'}</td><td class='tt'>{esc(r['Result']) or '—'}</td></tr></tbody></table>")
+    return cap + out if out else ""
+
 # ---------- ✍️ Signature ki jagah ----------
 _P1F_SIGN_CSS = (
-    ".sig{display:flex;justify-content:space-between;margin-top:60px;font-size:14px;font-weight:700;break-inside:avoid;page-break-inside:avoid}"
+    ".sig{display:flex;justify-content:space-between;margin-top:120px;font-size:14px;font-weight:700;break-inside:avoid;page-break-inside:avoid}"
     ".sig div{border-top:1px solid #444;padding-top:4px;width:27%;text-align:center}"
     # Print / PDF: chhote gap aur 6 column, taaki poora form bade akshar me ek A4 page par aaye
     "#pg .p1f-hd,.pg .p1f-hd{padding:9px 18px;margin:2px 0 8px;gap:16px}"
@@ -5214,6 +5257,9 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
         ".p1f-tb th{background:#5A1422;color:#FFF6DC;padding:6px 8px;font-size:12px;border:1px solid #5A1422;}"
         ".p1f-tb td{border:1px solid #cbb9a0;padding:5px 8px;text-align:center;font-weight:600;}"
         ".p1f-tb .l{text-align:left;}.p1f-tb .tt{background:#FBF4E4;font-weight:800;}"
+        ".p1f-tb td.sm{background:#F3E6C8;color:#5A1422;font-weight:800;vertical-align:middle;white-space:nowrap;width:1%;padding-left:14px;padding-right:14px;}"
+        ".p1f-tb tr.gs td{border-top:2px solid #5A1422;}"
+        ".p1f-cap{font-size:13px;font-weight:800;color:#5A1422;margin:10px 0 4px;}"
         ".p1f-grid+.p1f-tb{margin-top:10px;}</style>")
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
     _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';"
@@ -5231,7 +5277,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
         cols = [c for c in cols if not (c in _P1F_CCE_LEGACY and str(rec[c]).strip() == "")]
     sections = _p1f_sections(rec, cols, shown_names, show_empty)
     exam_at = next((i for i, x in enumerate(sections) if x[1] == "Exam & Result"), None)
-    table = p1f_cce_html(cce or [])
+    table = p1f_cce_html(cce or []) + p1f_paper_html(rec)
     if exam_at is None and table:      # exam ke columns na hon tab bhi marks dikhein
         sections.append(("📝", "Exam & Result", []))
     for icon, title, items in sections:
