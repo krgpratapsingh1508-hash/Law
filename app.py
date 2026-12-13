@@ -7060,6 +7060,10 @@ st.markdown(f"""
         .il-topbar .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
         .il-top-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; }}
         .il-top-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
+        /* 🔍 Logo par tap => poori screen par; dobara tap => wapas */
+        .law-logo-wrap[open] {{ z-index: 1000002 !important; }}
+        .law-logo-wrap[open] summary {{ position: fixed !important; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000002; display: flex !important; align-items: center; justify-content: center; background: rgba(25,5,9,0.95); }}
+        .law-logo-wrap[open] summary .law-logo {{ width: min(92vw, 88vh) !important; height: min(92vw, 88vh) !important; border-radius: 8px !important; box-shadow: none !important; }}
         .il-loginbar {{ flex-direction: column; align-items: flex-start; gap: 18px; padding: 18px 22px 30px; margin-bottom: 0; }}
         .il-loginbar .il-top-title {{ margin-top: 4px; }}
         .il-login-law {{ font-family: var(--serif); font-size: clamp(14px, 3.6vw, 22px); letter-spacing: 0.22em; color: var(--brass-lt); }}
@@ -7078,7 +7082,7 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
-def nyay_taraju_html():
+def nyay_taraju_html(logo_b64=""):
     """⚖️ Login page: "न्याय क्या है" — 20 second ki chalti kahani, ek sunehre taraju se. Sirf SVG + CSS (koi image file nahi)."""
     T = "20s"
     def pan(x, load, cls):
@@ -7103,10 +7107,12 @@ def nyay_taraju_html():
                 ("पर दूसरी ओर एक अकेले इंसान का <b>सच</b> भी जलता है।", "On the other side burns one person's truth."),
                 ("<b>न्याय</b> वज़न धन का नहीं, <b>सत्य</b> का करता है।", "Justice weighs truth, not money."),
                 ("कानून के सामने <b>सब बराबर</b> — यही न्याय है।", "Equality before law — Article 14."))
-    css = ('.ny-box{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#732435 0%,#5E1626 50%,#4F111C 100%);padding:22px 12px 24px;text-align:center;}'
-           '.ny-head{font-family:Georgia,"Noto Serif Devanagari",serif;color:#F6E3B0;font-size:clamp(24px,6vw,38px);font-weight:700;text-shadow:0 0 24px rgba(255,205,110,.45);}'
-           '.ny-sub{color:#BFA77A;font-size:clamp(11px,2.8vw,13px);letter-spacing:.22em;margin-top:2px;}'
-           '.ny-svg{display:block;width:100%;max-width:700px;height:auto;margin:6px auto 0;}'
+    css = ('.ny-box{position:relative;overflow:hidden;background:radial-gradient(ellipse at 25% 40%,#732435 0%,#5E1626 50%,#4F111C 100%);'
+           'display:grid;grid-template-columns:minmax(0,44%) minmax(0,1fr);align-items:center;gap:10px;padding:16px 14px;}'
+           '.ny-text{position:relative;text-align:center;}'
+           '.ny-head{font-family:Georgia,"Noto Serif Devanagari",serif;color:#F6E3B0;font-size:clamp(20px,4.6vw,32px);font-weight:700;text-shadow:0 0 24px rgba(255,205,110,.45);}'
+           '.ny-sub{color:#D9C595;font-size:clamp(9px,1.8vw,12px);letter-spacing:.2em;}'
+           '.ny-svg{display:block;width:100%;height:auto;overflow:visible;}'
            f'.ny-beam{{transform-origin:360px 92px;animation:ny-tip {T} ease-in-out infinite;}}'
            f'.ny-pan{{animation:ny-level {T} ease-in-out infinite;}}'
            '@keyframes ny-tip{0%,4%{transform:rotate(0)}18%,44%{transform:rotate(-11deg)}58%,70%{transform:rotate(11deg)}80%,100%{transform:rotate(0)}}'
@@ -7119,17 +7125,22 @@ def nyay_taraju_html():
            '.ny-aura{animation:ny-breathe 3s ease-in-out infinite;}@keyframes ny-breathe{0%,100%{opacity:.55}50%{opacity:1}}'
            '.ny-rays{transform-origin:360px 92px;animation:ny-turn 90s linear infinite;}@keyframes ny-turn{to{transform:rotate(360deg)}}'
            '.ny-dust{animation:ny-float 12s linear infinite;}@keyframes ny-float{0%{opacity:0;transform:translateY(20px)}30%,70%{opacity:.8}100%{opacity:0;transform:translateY(-60px)}}'
-           '.ny-caps{display:grid;min-height:74px;margin-top:4px;}'
-           f'.ny-cap{{grid-area:1/1;opacity:0;animation:ny-say {T} infinite;color:#F4EBD8;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:clamp(15px,4.2vw,22px);line-height:1.5;padding:0 6px;}}'
-           '.ny-cap b{color:#FFD779;}.ny-cap small{display:block;color:#D9C595;font-size:clamp(11px,3vw,13px);font-style:italic;margin-top:2px;}'
+           '.ny-caps{display:grid;margin-top:10px;}'
+           f'.ny-cap{{grid-area:1/1;opacity:0;animation:ny-say {T} infinite;color:#F4EBD8;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:clamp(13px,2.7vw,19px);line-height:1.5;}}'
+           '.ny-cap b{color:#FFD779;}.ny-cap small{display:block;color:#D9C595;font-size:clamp(10px,2vw,13px);font-style:italic;margin-top:2px;}'
            '@keyframes ny-say{0%{opacity:0;transform:translateY(8px)}4%,21%{opacity:1;transform:translateY(0)}25%,100%{opacity:0;transform:translateY(0)}}'
-           '.ny-pre{margin:12px auto 0;max-width:620px;border-top:1px solid rgba(220,197,133,.35);padding-top:12px;color:#D9C595;font-size:clamp(12px,3.2vw,14px);line-height:1.7;}'
+           '.ny-pre{margin-top:10px;border-top:1px solid rgba(220,197,133,.35);padding-top:8px;color:#D9C595;font-size:clamp(10px,2.1vw,13px);line-height:1.7;}'
            '@media (prefers-reduced-motion:reduce){.ny-box *{animation:none!important}.ny-cap:last-child{opacity:1}}'
+           '.ny-inst{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:14px;border-bottom:1px solid rgba(220,197,133,.45);padding-bottom:10px;}'
+           '.ny-inst b{font-family:Georgia,serif;font-size:clamp(16px,3.8vw,27px);letter-spacing:.2em;color:#F6E3B0;}'
+           '.ny-inst .law-logo{width:var(--ls);height:var(--ls);display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:50%;border:2px solid #DCC585;}'
+           '.ny-inst .law-logo img{width:100%;height:100%;object-fit:contain;display:block;}'
+           '.ny-motto{grid-column:1/-1;text-align:center;border-top:1px solid rgba(220,197,133,.45);padding-top:10px;color:#FFD779;font-weight:700;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:clamp(14px,3.2vw,22px);line-height:1.6;}'
            '@media print{.ny-box{display:none}}')
     p = [f'<style>{css}</style>',
          '<div class="ny-box">',
-         '<div class="ny-head">न्याय क्या है?</div><div class="ny-sub">WHAT IS JUSTICE</div>',
-         '<svg class="ny-svg" viewBox="0 0 720 420" role="img" aria-label="A golden balance scale weighing wealth against the flame of truth">',
+         '<div class="ny-inst">' + law_round_logo_html(logo_b64, 62) + '<b>INSTITUTE OF LAW</b></div>',
+         '<svg class="ny-svg" viewBox="56 8 608 402" role="img" aria-label="A golden balance scale weighing wealth against the flame of truth">',
          '<defs>',
          '<linearGradient id="nyGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4C9"/><stop offset=".3" stop-color="#E3B75A"/><stop offset=".62" stop-color="#8A5F1B"/><stop offset=".82" stop-color="#D9AE55"/><stop offset="1" stop-color="#5E3F0E"/></linearGradient>',
          # userSpaceOnUse: seedhi (vertical) rekhaon par bhi gradient dikhe
@@ -7154,8 +7165,11 @@ def nyay_taraju_html():
          '<circle cx="360" cy="92" r="17" fill="url(#nyGold)" stroke="#3A2608" stroke-width="2"/><circle cx="360" cy="92" r="5" fill="#2A1A06"/>',
          dust,
          '</svg>',
+         '<div class="ny-text"><div class="ny-head">न्याय क्या है?</div><div class="ny-sub">WHAT IS JUSTICE</div>',
          '<div class="ny-caps">' + "".join(f'<div class="ny-cap" style="animation-delay:{i*5}s">{hi}<small>{en}</small></div>' for i, (hi, en) in enumerate(captions)) + '</div>',
          '<div class="ny-pre">भारत का संविधान हर नागरिक को वचन देता है<br><b style="color:#FFD779">न्याय — सामाजिक, आर्थिक और राजनीतिक</b></div>',
+         '</div>',
+         '<div class="ny-motto">“यहाँ कानून सिर्फ़ पढ़ा नहीं जाता, न्याय को जीना सीखा जाता है।”</div>',
          '</div>']
     return "".join(p)   # ek hi line: markdown ise code-block na samjhe
 
@@ -7189,7 +7203,7 @@ if st.session_state.user_role is None:
             <div class="il-login-law">⚖ INSTITUTE OF LAW</div>
         </div>
         <div class="il-masthead">
-            {nyay_taraju_html()}
+            {nyay_taraju_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path))}
             <div class="il-pillars"><div><b>Justice</b><span>न्याय</span></div><div><b>Integrity</b><span>सत्यनिष्ठा</span></div><div><b>Confidentiality</b><span>गोपनीयता</span></div></div>
         </div>
         """
