@@ -7075,6 +7075,69 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
+def lady_justice_html():
+    """⚖️ Login page ki Nyay Devi (Lady Justice) — haath me jhoolta hua taraju. Sirf SVG + CSS, koi image file nahi chahiye."""
+    def pan(x):
+        return (f'<g class="lj-pan" style="transform-origin:{x}px 118px">'
+                f'<path d="M{x} 118 L{x-27} 180 M{x} 118 L{x+27} 180 M{x} 118 L{x} 180" stroke="#E9CF8E" stroke-width="1.4" fill="none"/>'
+                f'<path d="M{x-31} 180 H{x+31} C{x+26} 200 {x-26} 200 {x-31} 180 Z" fill="url(#ljGold)"/>'
+                f'<ellipse cx="{x}" cy="180" rx="31" ry="3.5" fill="#FFF0C4"/>'
+                f'<circle cx="{x}" cy="118" r="3" fill="#FFF0C4"/></g>')
+    parts = [
+        '<style>',
+        '.lj-wrap{display:flex;justify-content:center;padding:14px 8px 4px;}',
+        '.lj-svg{width:min(330px,88vw);height:auto;overflow:visible;}',
+        '.lj-beam{transform-origin:100px 118px;animation:lj-swing 4s ease-in-out infinite;}',
+        '.lj-pan{animation:lj-level 4s ease-in-out infinite;}',
+        '.lj-halo{animation:lj-glow 4s ease-in-out infinite;}',
+        '@keyframes lj-swing{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}',
+        '@keyframes lj-level{0%,100%{transform:rotate(9deg)}50%{transform:rotate(-9deg)}}',
+        '@keyframes lj-glow{0%,100%{opacity:.55}50%{opacity:1}}',
+        '@media (prefers-reduced-motion:reduce){.lj-beam,.lj-pan,.lj-halo{animation:none}}',
+        '@media print{.lj-wrap{display:none}}',
+        '</style>',
+        '<div class="lj-wrap"><svg class="lj-svg" viewBox="20 20 320 410" role="img" aria-label="Lady Justice holding a swinging balance scale">',
+        '<defs>',
+        '<linearGradient id="ljGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C4"/><stop offset=".5" stop-color="#D9B56A"/><stop offset="1" stop-color="#9C7430"/></linearGradient>',
+        '<linearGradient id="ljRobe" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B98F45"/><stop offset=".45" stop-color="#F3DFA8"/><stop offset="1" stop-color="#A27A33"/></linearGradient>',
+        '<radialGradient id="ljHalo"><stop offset="0" stop-color="#FFE7A6" stop-opacity=".45"/><stop offset="1" stop-color="#FFE7A6" stop-opacity="0"/></radialGradient>',
+        '</defs>',
+        '<circle class="lj-halo" cx="220" cy="130" r="92" fill="url(#ljHalo)"/>',
+        # chabutra (pedestal)
+        '<path d="M150 388 H290 L298 402 H142 Z" fill="url(#ljGold)"/><rect x="128" y="404" width="184" height="12" rx="2" fill="url(#ljRobe)"/>',
+        # talwar (dahine haath me, neeche ki taraf)
+        '<path d="M293 232 L299 232 L298 372 L296 386 L294 372 Z" fill="#EDEDED"/><path d="M280 228 H312" stroke="url(#ljGold)" stroke-width="6" stroke-linecap="round"/>',
+        '<path d="M296 228 V206" stroke="#9C7430" stroke-width="7"/><circle cx="296" cy="202" r="6" fill="url(#ljGold)"/>',
+        # kapde (robe)
+        '<path d="M198 160 C210 152 232 152 244 160 L252 222 C262 280 274 334 290 388 C258 396 238 380 222 390 C202 380 180 396 152 388 C170 334 182 280 190 222 Z" fill="url(#ljRobe)"/>',
+        '<path d="M206 236 C202 290 190 340 176 384 M221 236 C222 290 214 340 205 385 M234 236 C240 290 244 340 243 384 M246 244 C256 292 262 340 270 383" stroke="#8A6425" stroke-width="2" fill="none" opacity=".7"/>',
+        '<path d="M198 162 C214 184 236 200 250 222 L244 232 C224 212 206 196 192 190 Z" fill="#C79F52"/>',
+        '<path d="M190 218 C210 228 232 228 252 218 L254 230 C232 240 210 240 188 230 Z" fill="#8A6425"/>',
+        # baayan haath (taraju wala, upar utha hua)
+        '<path d="M202 164 C178 168 160 166 142 150 C128 136 112 112 104 92" stroke="url(#ljRobe)" stroke-width="15" stroke-linecap="round" fill="none"/>',
+        # dahina haath (talwar wala)
+        '<path d="M242 164 C262 176 270 198 272 210 C276 224 284 222 294 218" stroke="url(#ljRobe)" stroke-width="14" stroke-linecap="round" fill="none"/>',
+        '<circle cx="296" cy="217" r="8" fill="#F3DFA8"/>',
+        # sir, baal, patti (blindfold), mukut
+        '<path d="M212 140 h18 v20 h-18 z" fill="#E9CF8E"/>',
+        '<path d="M199 122 C196 96 210 86 223 87 C240 88 250 102 245 126 C252 140 250 150 240 156 C242 140 238 132 234 126 L206 126 C202 134 202 144 206 152 C195 148 192 136 199 122 Z" fill="#8A6425"/>',
+        '<ellipse cx="221" cy="122" rx="18" ry="23" fill="#F6E4B4"/>',
+        '<path d="M202 112 C214 117 229 117 240 112 L240 123 C229 128 214 128 202 123 Z" fill="#5E1626"/><path d="M240 116 C252 122 254 136 262 140 M240 120 C246 132 244 142 250 150" stroke="#5E1626" stroke-width="4" fill="none" stroke-linecap="round"/>',
+        '<path d="M214 137 Q221 141 228 137" stroke="#8A4B2A" stroke-width="2" fill="none" stroke-linecap="round"/>',
+        '<path d="M203 100 L201 78 L212 90 L221 72 L230 90 L241 78 L239 100 C228 93 214 93 203 100 Z" fill="url(#ljGold)"/>',
+        # haath + taraju ki dori
+        '<circle cx="102" cy="88" r="9" fill="#F6E4B4"/><path d="M100 90 V118" stroke="#E9CF8E" stroke-width="2.5"/><circle cx="100" cy="78" r="5" fill="none" stroke="#E9CF8E" stroke-width="2"/>',
+        # jhoolta taraju
+        '<g class="lj-beam">',
+        '<path d="M34 118 Q100 108 166 118" stroke="url(#ljGold)" stroke-width="5" fill="none" stroke-linecap="round"/>',
+        pan(34), pan(166),
+        '</g>',
+        '<circle cx="100" cy="115" r="7" fill="url(#ljGold)" stroke="#5E1626" stroke-width="1.5"/>',
+        '</svg></div>',
+    ]
+    return "".join(parts)   # ek hi line: markdown ise code-block na samjhe
+
+
 # ==========================================================
 # 🛑स्टेप 5: सुरक्षित लॉगिन ऑथेंटिकेशन गेटवे (Bold Mantra & Shadow Border Added)
 # ==========================================================
@@ -7099,6 +7162,7 @@ if st.session_state.user_role is None:
             <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
             <div class="il-frieze">INSTITUTE OF LAW</div>
             <div class="il-columns"></div>
+            {lady_justice_html()}
             <div class="il-mast-body">
                 {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}
                 <div class="il-mast-text">
