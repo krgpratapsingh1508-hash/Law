@@ -576,7 +576,7 @@ def _p7_gemini_rows(data_url, prompt):
     except Exception:
         return None, "'requests' package नहीं मिला — requirements.txt में requests जोड़ें।"
     _key = _p7_gemini_key()
-    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+);base64,(.*)", str(data_url), _re.S)
+    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), _re.S)
     if not _m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     _body = {
@@ -6750,18 +6750,24 @@ def _pn_rows_from_ai(raw, default_scope=""):
     return out
 
 def _pn_read_image(file_bytes):
-    """Photo se Semester / Paper number / Paper naam padhta hai (Gemini, warna Claude). Return: (rows, error)."""
-    from PIL import Image, ImageOps
-    try:
-        im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
-    except Exception as e:
-        return None, f"Photo khul nahi payi: {e}"
-    im.thumbnail((2200, 2200))
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=90)
-    b64 = base64.b64encode(buf.getvalue()).decode()
+    """Photo ya PDF se Semester / Paper number / Paper naam padhta hai (Gemini, warna Claude). Return: (rows, error)."""
+    if file_bytes[:1024].find(b"%PDF") >= 0:
+        if len(file_bytes) > 14 * 1024 * 1024:
+            return None, "PDF 14 MB se badi hai — sirf paper list wale pages ki PDF banakar daalein."
+        media, data = "application/pdf", file_bytes
+    else:
+        from PIL import Image, ImageOps
+        try:
+            im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+        except Exception as e:
+            return None, f"File khul nahi payi: {e}"
+        im.thumbnail((2200, 2200))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=90)
+        media, data = "image/jpeg", buf.getvalue()
+    b64 = base64.b64encode(data).decode()
     prompt = (
-        "This image lists the papers (subjects) of a college course, for example a syllabus page or an examination scheme. "
+        "This file (an image or a PDF; read every page) lists the papers (subjects) of a college course, for example a syllabus page or an examination scheme. "
         "It may cover one or several semesters or years, in English or Hindi.\n"
         "Return every paper. For each: semester = the semester or year number as a plain number (convert Roman numerals; "
         "empty string if the image does not say), kind = \"sem\" or \"year\", paper = the paper number within that semester "
@@ -6770,7 +6776,7 @@ def _pn_read_image(file_bytes):
         'Return ONLY valid JSON: {"rows":[{"semester":"1","kind":"sem","paper":"1","name":"Law of Contract"}]}'
     )
     if _p7_gemini_key():
-        return _p7_gemini_rows("data:image/jpeg;base64," + b64, prompt)
+        return _p7_gemini_rows(f"data:{media};base64," + b64, prompt)
     try:
         key = st.secrets.get("ANTHROPIC_API_KEY")
     except Exception:
@@ -6783,7 +6789,8 @@ def _pn_read_image(file_bytes):
         resp = anthropic.Anthropic(api_key=key).messages.create(
             model=F7_OCR_MODEL, max_tokens=8000,
             messages=[{"role": "user", "content": [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
+                {"type": "document" if media == "application/pdf" else "image",
+                 "source": {"type": "base64", "media_type": media, "data": b64}},
                 {"type": "text", "text": prompt}]}])
         txt = "".join(getattr(x, "text", "") for x in resp.content if getattr(x, "type", "") == "text")
         return list(json.loads(txt[txt.find("{"):txt.rfind("}") + 1]).get("rows", [])), None
@@ -6825,8 +6832,8 @@ def _pn_save(course, rows):
     return len(clean), None
 
 def _p2_render_paper_name_tab():
-    st.markdown("#### 📸 Paper ke Naam — photo se apne aap")
-    st.caption("Course chunein aur syllabus / paper list ki saaf photo daalein. Naam jaanch kar Save karein — "
+    st.markdown("#### 📸 Paper ke Naam — photo / PDF se apne aap")
+    st.caption("Course chunein aur syllabus / paper list ki saaf photo ya PDF daalein. Naam jaanch kar Save karein — "
                "wo P7 foil aur marks form me apne-apne Semester aur Paper par dikhenge.")
     db = load_live_data()
     courses = sorted({" ".join(str(v).split()) for c in ("Subject", "Branch") if c in db.columns for v in db[c]
@@ -6841,14 +6848,14 @@ def _p2_render_paper_name_tab():
     scopes = [_pn_scope(i, "sem") for i in range(1, 13)] + [_pn_scope(i, "year") for i in range(1, 7)]
     default_scope = st.selectbox("Semester / Year (sirf tab chunein jab photo me likha na ho):", [""] + scopes,
                                  format_func=lambda x: x or "— photo se padho —", key="p2_pn_scope")
-    ups = st.file_uploader("📤 2. Photo daalein (ek ya kai)", type=["jpg", "jpeg", "png", "webp"],
+    ups = st.file_uploader("📤 2. Photo ya PDF daalein (ek ya kai)", type=["jpg", "jpeg", "png", "webp", "pdf"],
                            accept_multiple_files=True, key="p2_pn_files")
     if ups:
         import hashlib
         sig = hashlib.md5(b"".join(f.getvalue() for f in ups) + f"{course}|{default_scope}".encode()).hexdigest()
         if st.session_state.get("p2_pn_sig") != sig:
             raw, err = [], None
-            with st.spinner("Photo se paper ke naam padhe ja rahe hain..."):
+            with st.spinner("File se paper ke naam padhe ja rahe hain..."):
                 for f in ups:
                     got, err = _pn_read_image(f.getvalue())
                     if err:
@@ -6865,7 +6872,7 @@ def _p2_render_paper_name_tab():
                 st.rerun()
         rows = st.session_state.get("p2_pn_rows", [])
         if not rows and not err:
-            st.warning("Photo se koi paper naam nahi padha gaya. Saaf photo daalein ya neeche khud likhein.")
+            st.warning("File se koi paper naam nahi padha gaya. Saaf photo / PDF daalein ya neeche khud likhein.")
         st.markdown("**3. Jaanch karein** — galat ho to yahin theek karein, naya paper neeche jod sakte hain:")
         edited = st.data_editor(
             pd.DataFrame(rows, columns=["Semester/Year", "Paper No.", "Paper ka Naam"]),
