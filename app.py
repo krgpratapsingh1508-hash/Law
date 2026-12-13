@@ -7060,6 +7060,9 @@ st.markdown(f"""
         .il-topbar .law-logo img {{ width: 100%; height: 100%; object-fit: contain; display: block; }}
         .il-top-mantra {{ color: var(--brass-lt); font-family: var(--serif); font-weight: 600; }}
         .il-top-title {{ color: #fff; font-family: var(--serif); font-weight: 600; line-height: 1.2; }}
+        .il-loginbar {{ flex-direction: column; align-items: flex-start; gap: 18px; padding: 18px 22px 30px; margin-bottom: 0; }}
+        .il-loginbar .il-top-title {{ margin-top: 4px; }}
+        .il-login-law {{ font-family: var(--serif); font-size: clamp(14px, 3.6vw, 22px); letter-spacing: 0.22em; color: var(--brass-lt); }}
         .il-top-right {{ font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em; color: var(--brass-lt); }}
         .il-session {{ display: flex; align-items: center; gap: 10px; height: 100%; min-height: 44px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--g600); border-radius: 3px; font-size: 14px; }}
         .il-session i {{ width: 9px; height: 9px; border-radius: 50%; background: #2E9E6B; flex-shrink: 0; }}
@@ -7177,18 +7180,16 @@ if st.session_state.user_role is None:
         # ⚖️ Law Department HERO header — logo (square), mantra, title aur taraju divider ek hi saaf card me
         _hero_size = max(int(logo_w), 170)
         header_html = f"""
-        <div class="il-masthead">
-            <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
-            <div class="il-frieze">INSTITUTE OF LAW</div>
-            <div class="il-columns"></div>
-            {nyay_taraju_html()}
-            <div class="il-mast-body">
-                {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}
-                <div class="il-mast-text">
-                    <div class="il-mantra" style="font-size: clamp(16px, 5vw, {mantra_font_px}px);">{mantra}</div>
-                    <div class="il-title" style="font-size: clamp(20px, 6.2vw, {title_font_px}px);">{sys_title}</div>
-                </div>
+        <div class="il-topbar il-loginbar">
+            <div class="il-top-left">
+                {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), min(int(logo_w), 96))}
+                <div style="min-width:0;"><div class="il-top-mantra" style="font-size: clamp(14px, 4.2vw, {mantra_font_px}px);">{mantra}</div>
+                <div class="il-top-title" style="font-size: clamp(17px, 5vw, {title_font_px}px);">{sys_title}</div></div>
             </div>
+            <div class="il-login-law">⚖ INSTITUTE OF LAW</div>
+        </div>
+        <div class="il-masthead">
+            {nyay_taraju_html()}
             <div class="il-pillars"><div><b>Justice</b><span>न्याय</span></div><div><b>Integrity</b><span>सत्यनिष्ठा</span></div><div><b>Confidentiality</b><span>गोपनीयता</span></div></div>
         </div>
         """
