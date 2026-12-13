@@ -523,15 +523,30 @@ def _p7_subj_ctx(scope, paper):
     return str(scope).strip().upper() + "|" + _r0.sub(r"\s+", "", str(paper)).lower().replace("paper-", "paper")
 
 
-def _p7_subj_get(scope, paper):
-    return str(_p7_subj_map().get(_p7_subj_ctx(scope, paper), "") or "").strip()
+def _p7_subj_get(scope, paper, course=None):
+    """Paper ka naam: pehle chune hue course ka (P2 me photo se daala), phir haath se likha hua."""
+    m, ctx = _p7_subj_map(), _p7_subj_ctx(scope, paper)
+    courses = [course] if isinstance(course, str) else list(course or [])
+    courses = [c for c in courses if str(c).strip()] or [st.session_state.get("p7_active_course", "")]
+    courses = [" ".join(str(c).split()).upper() for c in courses if str(c).strip()]
+    for c in courses:
+        if m.get(f"{c}||{ctx}"):
+            return str(m[f"{c}||{ctx}"]).strip()
+    if m.get(ctx):
+        return str(m[ctx]).strip()
+    # course nahi chuna: sabhi course me ek hi naam ho tabhi dikhao
+    names = set() if courses else {str(v).strip() for k, v in m.items() if k.endswith("||" + ctx)}
+    return names.pop() if len(names) == 1 else ""
 
 
 def _p7_subj_set(scope, paper, subject):
     _m = _p7_subj_map()
-    _k = _p7_subj_ctx(scope, paper)
-    if str(_m.get(_k, "")) == str(subject):
+    if str(subject).strip() == _p7_subj_get(scope, paper):
         return
+    _k = _p7_subj_ctx(scope, paper)
+    _c = " ".join(str(st.session_state.get("p7_active_course", "")).split()).upper()
+    if _c:
+        _k = f"{_c}||{_k}"
     if subject:
         _m[_k] = subject
     else:
@@ -2795,7 +2810,8 @@ def cce_backup_bytes(session, df=None):
             ws.merge_cells(start_row=5, start_column=c0, end_row=5, end_column=c0 + 3)
             subj = ""
             try:
-                subj = _p7_subj_get(scope, p)
+                subj = _p7_subj_get(scope, p, [k.split("||")[0] for k in _p7_subj_map()
+                                              if "||" in k and k.split("||")[0] in " ".join(str(ex).split()).upper()])
             except Exception:
                 subj = ""
             lab = re.sub(r"(?i)^paper\s+(\d+)$", r"Paper-\1", p) + (f"\n{subj}" if subj else "")
@@ -5150,7 +5166,7 @@ def p1f_both_sems(rows, curyear=""):
     out.sort(key=lambda r: sem_no(r["Semester/Year"]))      # stable: Paper ka kram wahi rehta hai
     return out
 
-def p1f_cce_html(rows, curyear=""):
+def p1f_cce_html(rows, curyear="", course=None):
     """CCE + Exam marks ki table. Exam Marks / Grand Total khali rehte hain (haath se bharne ke liye)."""
     esc = _html_escape_lib.escape
     cell = lambda v: esc(str(v).strip())
@@ -5165,7 +5181,7 @@ def p1f_cce_html(rows, curyear=""):
     def pname(r):
         """'Paper 1' ke saath CCE panel me likha hua Subject ka naam (usi Semester + Paper ka)."""
         paper = str(r["Paper/Subject"]).strip()
-        subj = _p7_subj_get(r["Semester/Year"], paper)
+        subj = _p7_subj_get(r["Semester/Year"], paper, course)
         same = not subj or subj.casefold() == paper.casefold()
         return cell(paper) if same else f"{cell(paper)}<br>{cell(subj)}"
     res = "<div class='p1f-res'><span>Result :</span><span>Percentage :</span><span>Division :</span></div>"
@@ -5323,7 +5339,7 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     sections = _p1f_sections(rec, cols, shown_names, show_empty)
     if not any(x[1] == "Exam & Result" for x in sections):
         sections.append(("📝", "Exam & Result", []))
-    table = p1f_cce_html(cce or [], curyear) + p1f_paper_html(rec)
+    table = p1f_cce_html(cce or [], curyear, [subject, str(rec["Branch"]) if "Branch" in rec.index else ""]) + p1f_paper_html(rec)
 
     def info_table(items):
         """Label | Value ki bordered table: ek line me do jodi; lambi value poori line leti hai."""
@@ -6702,6 +6718,175 @@ def _p2_stats(lists):
             ("📝", len(cce_marks_load()), "CCE marks entries"),
             ("🗂️", len(lists), f"Lists · {sum(len(v) for v in lists.values())} items")]
 
+# ==========================================================
+# 📸 P2: Paper ke naam — Course chuno, photo daalo, naam apne aap Semester/Paper par baith jaate hain
+# Data p7_paper_subjects.json me: "COURSE||SEMESTER|paperN" -> Paper ka naam
+# ==========================================================
+def _pn_course(c):
+    return " ".join(str(c).split()).upper()
+
+def _pn_scope(n, kind):
+    n = int(n)
+    suf = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf} " + ("Year" if str(kind).lower().startswith("y") else "Sem.")
+
+def _pn_rows_from_ai(raw, default_scope=""):
+    """AI ke jawab ko table rows me badalta hai. Galat / adhuri rows chhod di jaati hain."""
+    out = []
+    for r in raw or []:
+        if not isinstance(r, dict):
+            continue
+        name = " ".join(str(r.get("name") or "").split())
+        num = re.search(r"\d+", str(r.get("paper") or ""))
+        sem = re.search(r"\d+", str(r.get("semester") or ""))
+        scope = _pn_scope(sem.group(), r.get("kind", "sem")) if sem and 1 <= int(sem.group()) <= 12 else default_scope
+        if name:
+            out.append({"Semester/Year": scope, "Paper No.": int(num.group()) if num else None, "Paper ka Naam": name})
+    # jinka Paper number photo me nahi tha, unhe us Semester me kram se number do
+    for row in out:
+        if row["Paper No."] is None:
+            used = {x["Paper No."] for x in out if x["Semester/Year"] == row["Semester/Year"]}
+            row["Paper No."] = next(i for i in range(1, 100) if i not in used)
+    return out
+
+def _pn_read_image(file_bytes):
+    """Photo se Semester / Paper number / Paper naam padhta hai (Gemini, warna Claude). Return: (rows, error)."""
+    from PIL import Image, ImageOps
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+    except Exception as e:
+        return None, f"Photo khul nahi payi: {e}"
+    im.thumbnail((2200, 2200))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=90)
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    prompt = (
+        "This image lists the papers (subjects) of a college course, for example a syllabus page or an examination scheme. "
+        "It may cover one or several semesters or years, in English or Hindi.\n"
+        "Return every paper. For each: semester = the semester or year number as a plain number (convert Roman numerals; "
+        "empty string if the image does not say), kind = \"sem\" or \"year\", paper = the paper number within that semester "
+        "(empty string if not printed), name = the paper name exactly as printed, without the paper number, code or marks.\n"
+        "Never invent or complete a name you cannot read.\n"
+        'Return ONLY valid JSON: {"rows":[{"semester":"1","kind":"sem","paper":"1","name":"Law of Contract"}]}'
+    )
+    if _p7_gemini_key():
+        return _p7_gemini_rows("data:image/jpeg;base64," + b64, prompt)
+    try:
+        key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        key = None
+    key = key or os.environ.get("ANTHROPIC_API_KEY")
+    if not key:
+        return None, "Photo padhne ke liye Streamlit Secrets me GEMINI_API_KEY (free) jodein — aistudio.google.com se milti hai."
+    try:
+        import anthropic
+        resp = anthropic.Anthropic(api_key=key).messages.create(
+            model=F7_OCR_MODEL, max_tokens=8000,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
+                {"type": "text", "text": prompt}]}])
+        txt = "".join(getattr(x, "text", "") for x in resp.content if getattr(x, "type", "") == "text")
+        return list(json.loads(txt[txt.find("{"):txt.rfind("}") + 1]).get("rows", [])), None
+    except Exception as e:
+        return None, f"Photo padhne me samasya: {e}"
+
+def _pn_save(course, rows):
+    """rows ko course ke naam se save karta hai. Jo Semester table me hai, uske purane naam badal jaate hain.
+    Return: (kitne naam save hue, error)."""
+    clean, seen = [], set()
+    for r in rows:
+        name = " ".join(str(r.get("Paper ka Naam") or "").split())
+        if not name or name.lower() in ("nan", "none"):
+            continue
+        scope = str(r.get("Semester/Year") or "").strip()
+        num = r.get("Paper No.")
+        if not scope or scope.lower() in ("nan", "none"):
+            return 0, f"'{name}' ka Semester/Year chunein."
+        if num is None or pd.isna(num) or int(num) < 1:
+            return 0, f"'{name}' ka Paper No. likhein."
+        key = _p7_subj_ctx(scope, f"Paper {int(num)}")
+        if key in seen:
+            return 0, f"{scope} me Paper {int(num)} do baar hai — number theek karein."
+        seen.add(key)
+        clean.append((key, name))
+    if not clean:
+        return 0, "Save karne ke liye koi naam nahi hai."
+    m = _p7_subj_map()
+    prefixes = tuple({f"{_pn_course(course)}||{k.split('|')[0]}|" for k, _ in clean})
+    for k in [k for k in m if k.startswith(prefixes)]:
+        m.pop(k)
+    for k, name in clean:
+        m[f"{_pn_course(course)}||{k}"] = name
+    tmp = _p7_subj_file() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(m, fh, ensure_ascii=False)
+    os.replace(tmp, _p7_subj_file())
+    st.session_state.pop("p7_uef_subj_ctx", None)
+    return len(clean), None
+
+def _p2_render_paper_name_tab():
+    st.markdown("#### 📸 Paper ke Naam — photo se apne aap")
+    st.caption("Course chunein aur syllabus / paper list ki saaf photo daalein. Naam jaanch kar Save karein — "
+               "wo P7 foil aur marks form me apne-apne Semester aur Paper par dikhenge.")
+    db = load_live_data()
+    courses = sorted({" ".join(str(v).split()) for c in ("Subject", "Branch") if c in db.columns for v in db[c]
+                      if str(v).strip() and str(v).strip().lower() not in ("nan", "none")})
+    other = "✍️ Naya naam likhein"
+    pick = st.selectbox("📘 1. Subject / Course chunein:", [""] + courses + [other], key="p2_pn_course",
+                        format_func=lambda x: x or "— chunein —")
+    course = st.text_input("Course ka naam:", key="p2_pn_course_new").strip() if pick == other else pick
+    if not course:
+        st.info("Pehle Subject / Course chunein.")
+        return
+    scopes = [_pn_scope(i, "sem") for i in range(1, 13)] + [_pn_scope(i, "year") for i in range(1, 7)]
+    default_scope = st.selectbox("Semester / Year (sirf tab chunein jab photo me likha na ho):", [""] + scopes,
+                                 format_func=lambda x: x or "— photo se padho —", key="p2_pn_scope")
+    ups = st.file_uploader("📤 2. Photo daalein (ek ya kai)", type=["jpg", "jpeg", "png", "webp"],
+                           accept_multiple_files=True, key="p2_pn_files")
+    if ups:
+        import hashlib
+        sig = hashlib.md5(b"".join(f.getvalue() for f in ups) + f"{course}|{default_scope}".encode()).hexdigest()
+        if st.session_state.get("p2_pn_sig") != sig:
+            raw, err = [], None
+            with st.spinner("Photo se paper ke naam padhe ja rahe hain..."):
+                for f in ups:
+                    got, err = _pn_read_image(f.getvalue())
+                    if err:
+                        break
+                    raw += got or []
+            st.session_state["p2_pn_sig"] = sig
+            st.session_state["p2_pn_rows"] = [] if err else _pn_rows_from_ai(raw, default_scope)
+            st.session_state["p2_pn_err"] = err
+        err = st.session_state.get("p2_pn_err")
+        if err:
+            st.error(err)
+            if st.button("🔁 Dobara koshish karein", key="p2_pn_retry"):
+                st.session_state.pop("p2_pn_sig", None)
+                st.rerun()
+        rows = st.session_state.get("p2_pn_rows", [])
+        if not rows and not err:
+            st.warning("Photo se koi paper naam nahi padha gaya. Saaf photo daalein ya neeche khud likhein.")
+        st.markdown("**3. Jaanch karein** — galat ho to yahin theek karein, naya paper neeche jod sakte hain:")
+        edited = st.data_editor(
+            pd.DataFrame(rows, columns=["Semester/Year", "Paper No.", "Paper ka Naam"]),
+            num_rows="dynamic", hide_index=True, use_container_width=True, key=f"p2_pn_ed_{sig}",
+            column_config={"Semester/Year": st.column_config.SelectboxColumn("Semester/Year", options=scopes),
+                           "Paper No.": st.column_config.NumberColumn("Paper No.", min_value=1, max_value=20, step=1)})
+        if st.button("💾 Save karein", type="primary", use_container_width=True, key="p2_pn_save"):
+            n, msg = _pn_save(course, edited.to_dict(orient="records"))
+            if msg:
+                st.error(msg)
+            else:
+                st.success(f"✅ {course}: {n} paper ke naam save ho gaye.")
+
+    prefix = _pn_course(course) + "||"
+    saved = [(k[len(prefix):].split("|"), v) for k, v in _p7_subj_map().items() if k.startswith(prefix)]
+    if saved:
+        with st.expander(f"📋 {course} ke save kiye hue naam ({len(saved)})"):
+            saved.sort(key=lambda x: (_cce_nat_key(x[0][0]), _cce_nat_key(x[0][1])))
+            st.dataframe(pd.DataFrame([{"Semester/Year": s.title(), "Paper": p.replace("paper", "Paper "), "Naam": v}
+                                       for (s, p), v in saved]), hide_index=True, use_container_width=True)
+
 def render_p1_list_manager():
     ss = st.session_state
     for k, v in DEFAULT_DYNAMIC_LISTS.items():
@@ -6722,7 +6907,7 @@ def render_p1_list_manager():
     if flash:
         st.toast(flash[0], icon=flash[1])
 
-    menu = ["📋 Lists", "🔄 Data Update", "📷 Student Photo", "🕘 History / Backup"]
+    menu = ["📋 Lists", "🔄 Data Update", "📷 Student Photo", "🕘 History / Backup", "📸 Paper Naam"]
     m1, m2 = st.columns([7, 1], vertical_alignment="center")
     job = m1.radio("Kya karna hai?", menu, horizontal=True, key="p2_job")
     hist = ss.get("p1_history", [])
@@ -6741,6 +6926,8 @@ def render_p1_list_manager():
         _p1_render_photo_tab()
     elif job == menu[3]:
         _p1_render_backup_tab()
+    elif job == menu[4]:
+        _p2_render_paper_name_tab()
     else:
         left, right = st.columns([1, 2.4], gap="large")
         with left:
@@ -8539,6 +8726,7 @@ else:
                     else:
                         unique_subjects = []
                     selected_subject = st.selectbox(f"📚 Select {'Branch (Major)' if selected_filter_column == 'Branch' else selected_filter_column} Filter:", options=["All Subjects"] + [s for s in unique_subjects if s != ""], key="p7_foil_subject_filter")
+                    st.session_state["p7_active_course"] = "" if selected_subject == "All Subjects" else selected_subject
                 with col_p7_2:
                     custom_year_options = [
                         "All Years", "1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", 
@@ -8729,7 +8917,7 @@ else:
                                     _u_pk0 = str(st.session_state.get("p7_uef_paper_custom", "")).strip()
                                 else:
                                     _u_pk0 = str(_u_sel0).replace("Paper-", "Paper ")
-                                _u_ctx0 = _p7_subj_ctx(chosen_option, _u_pk0)
+                                _u_ctx0 = f"{st.session_state.get('p7_active_course', '')}|{_p7_subj_ctx(chosen_option, _u_pk0)}"
                                 if st.session_state.get("p7_uef_subj_ctx") != _u_ctx0 or "p7_uef_subject" not in st.session_state:
                                     st.session_state["p7_uef_subj_ctx"] = _u_ctx0
                                     st.session_state["p7_uef_subject"] = _p7_subj_get(chosen_option, _u_pk0)
