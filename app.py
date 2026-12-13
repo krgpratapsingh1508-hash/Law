@@ -7064,7 +7064,7 @@ st.markdown(f"""
         .law-logo-wrap[open] {{ z-index: 1000002 !important; }}
         .law-logo-wrap[open] summary {{ position: fixed !important; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000002; display: flex !important; align-items: center; justify-content: center; background: rgba(25,5,9,0.95); }}
         .law-logo-wrap[open] summary .law-logo {{ width: min(92vw, 88vh) !important; height: min(92vw, 88vh) !important; border-radius: 8px !important; box-shadow: none !important; }}
-        .il-loginbar {{ flex-direction: column; align-items: flex-start; gap: 18px; padding: 18px 22px 30px; margin-bottom: 0; }}
+        .il-loginbar {{ flex-direction: column; align-items: flex-start; gap: 18px; padding: 18px 22px 24px; margin-bottom: 0; }}
         .il-loginbar .il-top-title {{ margin-top: 4px; }}
         .il-login-law {{ font-family: var(--serif); font-size: clamp(14px, 3.6vw, 22px); letter-spacing: 0.22em; color: var(--brass-lt); }}
         .il-top-right {{ font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em; color: var(--brass-lt); }}
@@ -7139,7 +7139,7 @@ def nyay_taraju_html(logo_b64=""):
            '@media print{.ny-box{display:none}}')
     p = [f'<style>{css}</style>',
          '<div class="ny-box">',
-         '<div class="ny-inst">' + law_round_logo_html(logo_b64, 62) + '<b>INSTITUTE OF LAW</b></div>',
+         '<div class="ny-inst"><b>INSTITUTE OF LAW</b></div>',
          '<svg class="ny-svg" viewBox="56 8 608 402" role="img" aria-label="A golden balance scale weighing wealth against the flame of truth">',
          '<defs>',
          '<linearGradient id="nyGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4C9"/><stop offset=".3" stop-color="#E3B75A"/><stop offset=".62" stop-color="#8A5F1B"/><stop offset=".82" stop-color="#D9AE55"/><stop offset="1" stop-color="#5E3F0E"/></linearGradient>',
@@ -7200,7 +7200,6 @@ if st.session_state.user_role is None:
                 <div style="min-width:0;"><div class="il-top-mantra" style="font-size: clamp(14px, 4.2vw, {mantra_font_px}px);">{mantra}</div>
                 <div class="il-top-title" style="font-size: clamp(17px, 5vw, {title_font_px}px);">{sys_title}</div></div>
             </div>
-            <div class="il-login-law">⚖ INSTITUTE OF LAW</div>
         </div>
         <div class="il-masthead">
             {nyay_taraju_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path))}
