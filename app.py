@@ -7103,7 +7103,7 @@ def nyay_taraju_html():
                 ("पर दूसरी ओर एक अकेले इंसान का <b>सच</b> भी जलता है।", "On the other side burns one person's truth."),
                 ("<b>न्याय</b> वज़न धन का नहीं, <b>सत्य</b> का करता है।", "Justice weighs truth, not money."),
                 ("कानून के सामने <b>सब बराबर</b> — यही न्याय है।", "Equality before law — Article 14."))
-    css = ('.ny-box{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#3B1A14 0%,#14080A 55%,#070304 100%);padding:22px 12px 24px;text-align:center;}'
+    css = ('.ny-box{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#732435 0%,#5E1626 50%,#4F111C 100%);padding:22px 12px 24px;text-align:center;}'
            '.ny-head{font-family:Georgia,"Noto Serif Devanagari",serif;color:#F6E3B0;font-size:clamp(24px,6vw,38px);font-weight:700;text-shadow:0 0 24px rgba(255,205,110,.45);}'
            '.ny-sub{color:#BFA77A;font-size:clamp(11px,2.8vw,13px);letter-spacing:.22em;margin-top:2px;}'
            '.ny-svg{display:block;width:100%;max-width:700px;height:auto;margin:6px auto 0;}'
@@ -7121,7 +7121,7 @@ def nyay_taraju_html():
            '.ny-dust{animation:ny-float 12s linear infinite;}@keyframes ny-float{0%{opacity:0;transform:translateY(20px)}30%,70%{opacity:.8}100%{opacity:0;transform:translateY(-60px)}}'
            '.ny-caps{display:grid;min-height:74px;margin-top:4px;}'
            f'.ny-cap{{grid-area:1/1;opacity:0;animation:ny-say {T} infinite;color:#F4EBD8;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:clamp(15px,4.2vw,22px);line-height:1.5;padding:0 6px;}}'
-           '.ny-cap b{color:#FFD779;}.ny-cap small{display:block;color:#A8957A;font-size:clamp(11px,3vw,13px);font-style:italic;margin-top:2px;}'
+           '.ny-cap b{color:#FFD779;}.ny-cap small{display:block;color:#D9C595;font-size:clamp(11px,3vw,13px);font-style:italic;margin-top:2px;}'
            '@keyframes ny-say{0%{opacity:0;transform:translateY(8px)}4%,21%{opacity:1;transform:translateY(0)}25%,100%{opacity:0;transform:translateY(0)}}'
            '.ny-pre{margin:12px auto 0;max-width:620px;border-top:1px solid rgba(220,197,133,.35);padding-top:12px;color:#D9C595;font-size:clamp(12px,3.2vw,14px);line-height:1.7;}'
            '@media (prefers-reduced-motion:reduce){.ny-box *{animation:none!important}.ny-cap:last-child{opacity:1}}'
