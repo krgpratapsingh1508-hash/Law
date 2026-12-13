@@ -7075,67 +7075,86 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
-def lady_justice_html():
-    """⚖️ Login page ki Nyay Devi (Lady Justice) — haath me jhoolta hua taraju. Sirf SVG + CSS, koi image file nahi chahiye."""
-    def pan(x):
-        return (f'<g class="lj-pan" style="transform-origin:{x}px 118px">'
-                f'<path d="M{x} 118 L{x-27} 180 M{x} 118 L{x+27} 180 M{x} 118 L{x} 180" stroke="#E9CF8E" stroke-width="1.4" fill="none"/>'
-                f'<path d="M{x-31} 180 H{x+31} C{x+26} 200 {x-26} 200 {x-31} 180 Z" fill="url(#ljGold)"/>'
-                f'<ellipse cx="{x}" cy="180" rx="31" ry="3.5" fill="#FFF0C4"/>'
-                f'<circle cx="{x}" cy="118" r="3" fill="#FFF0C4"/></g>')
-    parts = [
-        '<style>',
-        '.lj-wrap{display:flex;justify-content:center;padding:14px 8px 4px;}',
-        '.lj-svg{width:min(330px,88vw);height:auto;overflow:visible;}',
-        '.lj-beam{transform-origin:100px 118px;animation:lj-swing 4s ease-in-out infinite;}',
-        '.lj-pan{animation:lj-level 4s ease-in-out infinite;}',
-        '.lj-halo{animation:lj-glow 4s ease-in-out infinite;}',
-        '@keyframes lj-swing{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}',
-        '@keyframes lj-level{0%,100%{transform:rotate(9deg)}50%{transform:rotate(-9deg)}}',
-        '@keyframes lj-glow{0%,100%{opacity:.55}50%{opacity:1}}',
-        '@media (prefers-reduced-motion:reduce){.lj-beam,.lj-pan,.lj-halo{animation:none}}',
-        '@media print{.lj-wrap{display:none}}',
-        '</style>',
-        '<div class="lj-wrap"><svg class="lj-svg" viewBox="20 20 320 410" role="img" aria-label="Lady Justice holding a swinging balance scale">',
-        '<defs>',
-        '<linearGradient id="ljGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C4"/><stop offset=".5" stop-color="#D9B56A"/><stop offset="1" stop-color="#9C7430"/></linearGradient>',
-        '<linearGradient id="ljRobe" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B98F45"/><stop offset=".45" stop-color="#F3DFA8"/><stop offset="1" stop-color="#A27A33"/></linearGradient>',
-        '<radialGradient id="ljHalo"><stop offset="0" stop-color="#FFE7A6" stop-opacity=".45"/><stop offset="1" stop-color="#FFE7A6" stop-opacity="0"/></radialGradient>',
-        '</defs>',
-        '<circle class="lj-halo" cx="220" cy="130" r="92" fill="url(#ljHalo)"/>',
-        # chabutra (pedestal)
-        '<path d="M150 388 H290 L298 402 H142 Z" fill="url(#ljGold)"/><rect x="128" y="404" width="184" height="12" rx="2" fill="url(#ljRobe)"/>',
-        # talwar (dahine haath me, neeche ki taraf)
-        '<path d="M293 232 L299 232 L298 372 L296 386 L294 372 Z" fill="#EDEDED"/><path d="M280 228 H312" stroke="url(#ljGold)" stroke-width="6" stroke-linecap="round"/>',
-        '<path d="M296 228 V206" stroke="#9C7430" stroke-width="7"/><circle cx="296" cy="202" r="6" fill="url(#ljGold)"/>',
-        # kapde (robe)
-        '<path d="M198 160 C210 152 232 152 244 160 L252 222 C262 280 274 334 290 388 C258 396 238 380 222 390 C202 380 180 396 152 388 C170 334 182 280 190 222 Z" fill="url(#ljRobe)"/>',
-        '<path d="M206 236 C202 290 190 340 176 384 M221 236 C222 290 214 340 205 385 M234 236 C240 290 244 340 243 384 M246 244 C256 292 262 340 270 383" stroke="#8A6425" stroke-width="2" fill="none" opacity=".7"/>',
-        '<path d="M198 162 C214 184 236 200 250 222 L244 232 C224 212 206 196 192 190 Z" fill="#C79F52"/>',
-        '<path d="M190 218 C210 228 232 228 252 218 L254 230 C232 240 210 240 188 230 Z" fill="#8A6425"/>',
-        # baayan haath (taraju wala, upar utha hua)
-        '<path d="M202 164 C178 168 160 166 142 150 C128 136 112 112 104 92" stroke="url(#ljRobe)" stroke-width="15" stroke-linecap="round" fill="none"/>',
-        # dahina haath (talwar wala)
-        '<path d="M242 164 C262 176 270 198 272 210 C276 224 284 222 294 218" stroke="url(#ljRobe)" stroke-width="14" stroke-linecap="round" fill="none"/>',
-        '<circle cx="296" cy="217" r="8" fill="#F3DFA8"/>',
-        # sir, baal, patti (blindfold), mukut
-        '<path d="M212 140 h18 v20 h-18 z" fill="#E9CF8E"/>',
-        '<path d="M199 122 C196 96 210 86 223 87 C240 88 250 102 245 126 C252 140 250 150 240 156 C242 140 238 132 234 126 L206 126 C202 134 202 144 206 152 C195 148 192 136 199 122 Z" fill="#8A6425"/>',
-        '<ellipse cx="221" cy="122" rx="18" ry="23" fill="#F6E4B4"/>',
-        '<path d="M202 112 C214 117 229 117 240 112 L240 123 C229 128 214 128 202 123 Z" fill="#5E1626"/><path d="M240 116 C252 122 254 136 262 140 M240 120 C246 132 244 142 250 150" stroke="#5E1626" stroke-width="4" fill="none" stroke-linecap="round"/>',
-        '<path d="M214 137 Q221 141 228 137" stroke="#8A4B2A" stroke-width="2" fill="none" stroke-linecap="round"/>',
-        '<path d="M203 100 L201 78 L212 90 L221 72 L230 90 L241 78 L239 100 C228 93 214 93 203 100 Z" fill="url(#ljGold)"/>',
-        # haath + taraju ki dori
-        '<circle cx="102" cy="88" r="9" fill="#F6E4B4"/><path d="M100 90 V118" stroke="#E9CF8E" stroke-width="2.5"/><circle cx="100" cy="78" r="5" fill="none" stroke="#E9CF8E" stroke-width="2"/>',
-        # jhoolta taraju
-        '<g class="lj-beam">',
-        '<path d="M34 118 Q100 108 166 118" stroke="url(#ljGold)" stroke-width="5" fill="none" stroke-linecap="round"/>',
-        pan(34), pan(166),
-        '</g>',
-        '<circle cx="100" cy="115" r="7" fill="url(#ljGold)" stroke="#5E1626" stroke-width="1.5"/>',
-        '</svg></div>',
-    ]
-    return "".join(parts)   # ek hi line: markdown ise code-block na samjhe
+def nyay_taraju_html():
+    """⚖️ Login page: "न्याय क्या है" — 20 second ki chalti kahani, ek sunehre taraju se. Sirf SVG + CSS (koi image file nahi)."""
+    T = "20s"
+    def pan(x, load, cls):
+        return (f'<g class="ny-pan" style="transform-origin:{x}px 92px">'
+                f'<path d="M{x} 92L{x-74} 262M{x} 92L{x+74} 262M{x} 92L{x-26} 270M{x} 92L{x+26} 270" stroke="url(#nyChain)" stroke-width="1.6" fill="none"/>'
+                f'<circle cx="{x}" cy="92" r="6" fill="url(#nyGold)"/>'
+                f'<ellipse cx="{x}" cy="262" rx="78" ry="13" fill="#3A2608"/>'
+                f'<g class="{cls}">{load}</g>'
+                f'<path d="M{x-78} 262C{x-66} 296 {x-30} 304 {x} 304S{x+66} 296 {x+78} 262C{x+50} 278 {x-50} 278 {x-78} 262Z" fill="url(#nyGold)"/>'
+                f'<path d="M{x-78} 262C{x-50} 278 {x+50} 278 {x+78} 262" stroke="#FFF6D5" stroke-width="2" fill="none"/></g>')
+    # Baayan palda: taqat aur daulat (sikkon ke dher)
+    coins = "".join(f'<ellipse cx="{x}" cy="{266 - i*8}" rx="19" ry="6" fill="url(#nyGold)" stroke="#6E4C14" stroke-width="1"/>'
+                    for x, n in ((112, 4), (146, 7), (178, 3)) for i in range(n))
+    # Daayan palda: sach ka diya
+    diya = ('<circle class="ny-aura" cx="580" cy="232" r="56" fill="url(#nyFlameGlow)"/>'
+            '<path class="ny-flame" d="M580 206C594 226 598 240 580 252C562 240 566 226 580 206Z" fill="url(#nyFlame)"/>'
+            '<path d="M548 252Q580 262 612 252Q604 272 580 272Q556 272 548 252Z" fill="#9A4F28" stroke="#E0A468" stroke-width="1.5"/>')
+    dust = "".join(f'<circle class="ny-dust" cx="{x}" cy="{y}" r="{r}" fill="#FFE9B0" style="animation-delay:-{d}s"/>'
+                   for x, y, r, d in ((96,330,1.6,1), (190,180,1.1,6), (262,300,1.8,3), (318,150,1.2,9), (405,260,1.5,2),
+                                      (452,130,1.1,7), (505,335,1.7,4), (622,170,1.3,8), (668,300,1.6,5), (60,210,1.0,11)))
+    captions = (("पलड़े में <b>ताक़त और दौलत</b> हो, तो दुनिया अक्सर उधर झुक जाती है…", "Power and wealth often tilt the world."),
+                ("पर दूसरी ओर एक अकेले इंसान का <b>सच</b> भी जलता है।", "On the other side burns one person's truth."),
+                ("<b>न्याय</b> वज़न धन का नहीं, <b>सत्य</b> का करता है।", "Justice weighs truth, not money."),
+                ("कानून के सामने <b>सब बराबर</b> — यही न्याय है।", "Equality before law — Article 14."))
+    css = ('.ny-box{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#3B1A14 0%,#14080A 55%,#070304 100%);padding:22px 12px 24px;text-align:center;}'
+           '.ny-head{font-family:Georgia,"Noto Serif Devanagari",serif;color:#F6E3B0;font-size:clamp(24px,6vw,38px);font-weight:700;text-shadow:0 0 24px rgba(255,205,110,.45);}'
+           '.ny-sub{color:#BFA77A;font-size:clamp(11px,2.8vw,13px);letter-spacing:.22em;margin-top:2px;}'
+           '.ny-svg{display:block;width:100%;max-width:700px;height:auto;margin:6px auto 0;}'
+           f'.ny-beam{{transform-origin:360px 92px;animation:ny-tip {T} ease-in-out infinite;}}'
+           f'.ny-pan{{animation:ny-level {T} ease-in-out infinite;}}'
+           '@keyframes ny-tip{0%,4%{transform:rotate(0)}18%,44%{transform:rotate(-11deg)}58%,70%{transform:rotate(11deg)}80%,100%{transform:rotate(0)}}'
+           '@keyframes ny-level{0%,4%{transform:rotate(0)}18%,44%{transform:rotate(11deg)}58%,70%{transform:rotate(-11deg)}80%,100%{transform:rotate(0)}}'
+           f'.ny-coins{{animation:ny-coins {T} infinite;}}.ny-truth{{animation:ny-truth {T} infinite;}}'
+           '@keyframes ny-coins{0%,3%{opacity:0;transform:translateY(-70px)}13%,96%{opacity:1;transform:translateY(0)}100%{opacity:0}}'
+           '@keyframes ny-truth{0%,25%{opacity:0}40%,96%{opacity:1}100%{opacity:0}}'
+           '.ny-flame{transform-box:fill-box;transform-origin:50% 100%;animation:ny-flicker 1.3s ease-in-out infinite;}'
+           '@keyframes ny-flicker{0%,100%{transform:scale(1,1)}30%{transform:scale(.9,1.12) skewX(3deg)}65%{transform:scale(1.07,.93) skewX(-3deg)}}'
+           '.ny-aura{animation:ny-breathe 3s ease-in-out infinite;}@keyframes ny-breathe{0%,100%{opacity:.55}50%{opacity:1}}'
+           '.ny-rays{transform-origin:360px 92px;animation:ny-turn 90s linear infinite;}@keyframes ny-turn{to{transform:rotate(360deg)}}'
+           '.ny-dust{animation:ny-float 12s linear infinite;}@keyframes ny-float{0%{opacity:0;transform:translateY(20px)}30%,70%{opacity:.8}100%{opacity:0;transform:translateY(-60px)}}'
+           '.ny-caps{display:grid;min-height:74px;margin-top:4px;}'
+           f'.ny-cap{{grid-area:1/1;opacity:0;animation:ny-say {T} infinite;color:#F4EBD8;font-family:Georgia,"Noto Serif Devanagari",serif;font-size:clamp(15px,4.2vw,22px);line-height:1.5;padding:0 6px;}}'
+           '.ny-cap b{color:#FFD779;}.ny-cap small{display:block;color:#A8957A;font-size:clamp(11px,3vw,13px);font-style:italic;margin-top:2px;}'
+           '@keyframes ny-say{0%{opacity:0;transform:translateY(8px)}4%,21%{opacity:1;transform:translateY(0)}25%,100%{opacity:0;transform:translateY(0)}}'
+           '.ny-pre{margin:12px auto 0;max-width:620px;border-top:1px solid rgba(220,197,133,.35);padding-top:12px;color:#D9C595;font-size:clamp(12px,3.2vw,14px);line-height:1.7;}'
+           '@media (prefers-reduced-motion:reduce){.ny-box *{animation:none!important}.ny-cap:last-child{opacity:1}}'
+           '@media print{.ny-box{display:none}}')
+    p = [f'<style>{css}</style>',
+         '<div class="ny-box">',
+         '<div class="ny-head">न्याय क्या है?</div><div class="ny-sub">WHAT IS JUSTICE</div>',
+         '<svg class="ny-svg" viewBox="0 0 720 420" role="img" aria-label="A golden balance scale weighing wealth against the flame of truth">',
+         '<defs>',
+         '<linearGradient id="nyGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF4C9"/><stop offset=".3" stop-color="#E3B75A"/><stop offset=".62" stop-color="#8A5F1B"/><stop offset=".82" stop-color="#D9AE55"/><stop offset="1" stop-color="#5E3F0E"/></linearGradient>',
+         # userSpaceOnUse: seedhi (vertical) rekhaon par bhi gradient dikhe
+         '<linearGradient id="nyPost" gradientUnits="userSpaceOnUse" x1="346" y1="0" x2="374" y2="0"><stop offset="0" stop-color="#5E3F0E"/><stop offset=".35" stop-color="#FFEFB8"/><stop offset=".6" stop-color="#C69A41"/><stop offset="1" stop-color="#4A310A"/></linearGradient>',
+         '<linearGradient id="nyChain" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="270"><stop offset="0" stop-color="#FFF0BE"/><stop offset="1" stop-color="#A67C2E"/></linearGradient>',
+         '<radialGradient id="nyFlame" cx=".5" cy=".75" r=".6"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#FFD45A"/><stop offset="1" stop-color="#FF6A13"/></radialGradient>',
+         '<radialGradient id="nyFlameGlow"><stop offset="0" stop-color="#FFC45A" stop-opacity=".7"/><stop offset="1" stop-color="#FFC45A" stop-opacity="0"/></radialGradient>',
+         '<radialGradient id="nyRay" gradientUnits="userSpaceOnUse" cx="360" cy="92" r="330"><stop offset="0" stop-color="#FFDC8C" stop-opacity=".22"/><stop offset="1" stop-color="#FFDC8C" stop-opacity="0"/></radialGradient>',
+         '</defs>',
+         '<g class="ny-rays">' + "".join(f'<path d="M360 92L330 -240H390Z" fill="url(#nyRay)" transform="rotate({a} 360 92)"/>' for a in range(0, 360, 30)) + '</g>',
+         '<ellipse cx="360" cy="398" rx="190" ry="16" fill="#000" opacity=".55"/>',
+         # stambh (khambha) aur aadhaar
+         '<path d="M352 96L346 360H374L368 96Z" fill="url(#nyPost)"/>',
+         '<path d="M338 130H382M336 344H384" stroke="url(#nyGold)" stroke-width="9" stroke-linecap="round"/>',
+         '<path d="M330 360H390L404 376H316Z" fill="url(#nyGold)"/><rect x="282" y="376" width="156" height="14" rx="4" fill="url(#nyGold)"/><rect x="258" y="390" width="204" height="14" rx="4" fill="url(#nyGold)"/>',
+         '<path d="M360 28L370 54L360 78L350 54Z" fill="url(#nyGold)"/><circle cx="360" cy="22" r="7" fill="url(#nyGold)"/>',
+         # jhukne wali dandi + dono palde
+         '<g class="ny-beam">',
+         '<path d="M140 89C230 92 300 80 360 80S490 92 580 89V96C490 100 420 106 360 106S230 100 140 96Z" fill="url(#nyGold)"/>',
+         pan(140, coins, "ny-coins"), pan(580, diya, "ny-truth"),
+         '</g>',
+         '<circle cx="360" cy="92" r="17" fill="url(#nyGold)" stroke="#3A2608" stroke-width="2"/><circle cx="360" cy="92" r="5" fill="#2A1A06"/>',
+         dust,
+         '</svg>',
+         '<div class="ny-caps">' + "".join(f'<div class="ny-cap" style="animation-delay:{i*5}s">{hi}<small>{en}</small></div>' for i, (hi, en) in enumerate(captions)) + '</div>',
+         '<div class="ny-pre">भारत का संविधान हर नागरिक को वचन देता है<br><b style="color:#FFD779">न्याय — सामाजिक, आर्थिक और राजनीतिक</b></div>',
+         '</div>']
+    return "".join(p)   # ek hi line: markdown ise code-block na samjhe
 
 
 # ==========================================================
@@ -7162,7 +7181,7 @@ if st.session_state.user_role is None:
             <svg class="il-ped" viewBox="0 0 640 96" aria-hidden="true"><polygon points="8,92 320,6 632,92" fill="none" stroke="#DCC585" stroke-width="2"/><polygon points="44,86 320,24 596,86" fill="none" stroke="#DCC585" stroke-opacity=".4"/><circle cx="320" cy="63" r="17" fill="none" stroke="#DCC585" stroke-width="1.5"/><text x="320" y="71" text-anchor="middle" font-size="22" fill="#DCC585">⚖</text></svg>
             <div class="il-frieze">INSTITUTE OF LAW</div>
             <div class="il-columns"></div>
-            {lady_justice_html()}
+            {nyay_taraju_html()}
             <div class="il-mast-body">
                 {law_round_logo_html(first_existing_logo_b64("logo pratap singh.png", "pratap singh.png", logo_file_path), _hero_size)}
                 <div class="il-mast-text">
