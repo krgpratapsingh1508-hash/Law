@@ -3891,6 +3891,9 @@ def _p15_data_files():
     """(ZIP ke andar ka path bina panel folder, panel id, disk path) — restore hone wali files."""
     out = [("P2", os.path.basename(DYNAMIC_LISTS_FILE), DYNAMIC_LISTS_FILE),
            ("P7", CCE_ROSTER_FILE, CCE_ROSTER_FILE),
+           ("P7", CCE_MARKS_FILE, CCE_MARKS_FILE),                    # CCE ke numbers (asli file)
+           ("P7", os.path.basename(_p7_subj_file()), _p7_subj_file()),  # Paper -> Subject naam
+           ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
            ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE)]
     out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
@@ -4027,16 +4030,22 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
 def p15_restore_panels_from_zip(data):
     """Panel folders se P2 lists, P8, P9 aur P15 settings / syllabus wapas rakho. Return restored files count."""
     import zipfile
-    simple = {os.path.basename(f): f for f in (DYNAMIC_LISTS_FILE, CCE_ROSTER_FILE, P8_MARKS_FILE,
-                                               P9_FILE, P9_CFG_FILE, P9U_FILE)}
+    simple = {os.path.basename(f): f for f in (DYNAMIC_LISTS_FILE, CCE_ROSTER_FILE, CCE_MARKS_FILE, P8_MARKS_FILE,
+                                               P9_FILE, P9_CFG_FILE, P9U_FILE, _p7_subj_file(),
+                                               "p1_dropdown_config_schema.json")}
     settings = {os.path.basename(f): f for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)}
     n = 0
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
             parts = info.filename.replace("\\", "/").split("/")
-            if info.is_dir() or len(parts) < 2 or not re.match(r"P\d+-", parts[0]) or ".." in parts:
+            if info.is_dir() or ".." in parts or "__MACOSX" in parts or parts[-1].startswith("._"):
                 continue
+            # ZIP extract karke dobara banayi ho to upar ek extra folder aa jata hai — P<No>- folder se padhna shuru karo
+            start = next((i for i, x in enumerate(parts[:-1]) if re.match(r"P\d+-", x)), None)
+            if start is None:
+                continue
+            parts = parts[start:]
             base, target = parts[-1], None
             if len(parts) == 2:
                 target = simple.get(base)
@@ -4052,7 +4061,7 @@ def p15_restore_panels_from_zip(data):
     if n:
         st.cache_data.clear()
         for k in ("dynamic_lists", "p1_dropdown_schemas", "panel_names", "notice_text",
-                  "pre_login_config", "column_mappings"):
+                  "pre_login_config", "column_mappings", "p7_paper_subject_map"):
             st.session_state.pop(k, None)
     return n
 
@@ -4073,7 +4082,7 @@ def photos_restore_from_zip(data):
             pass
         for info in z.infolist():
             name = os.path.basename(info.filename)
-            if info.is_dir() or not name or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename:
+            if info.is_dir() or not name or name.startswith("._") or "__MACOSX" in info.filename or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename:
                 continue
             with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
                 fh.write(z.read(info))
@@ -4146,7 +4155,7 @@ def p15_restore_cce_from_zip(data):
             pass
         for info in z.infolist():
             _fn = info.filename.replace("\\", "/")
-            if info.is_dir() or "cce_mark_backups/" not in _fn or not _fn.lower().endswith(".xlsx") or os.path.basename(_fn).startswith("~$"):
+            if info.is_dir() or "cce_mark_backups/" not in _fn or not _fn.lower().endswith(".xlsx") or os.path.basename(_fn).startswith(("~$", "._")):
                 continue
             parsed = cce_restore_parse(z.read(info), "")
             _sh, _mk, _sk = cce_restore_apply(parsed, True)
@@ -10103,6 +10112,8 @@ body.blankmode #marksSet { display:none; }
 
             if st.session_state.get("p15_zip_restore_msg"):
                 st.success("✅ ZIP se restore ho gaya: " + st.session_state.pop("p15_zip_restore_msg"))
+            for _p15_e in st.session_state.pop("p15_zip_restore_errors", []):
+                st.error("⚠️ " + _p15_e)
             if st.session_state.get("p15_show_master_overwrite", True):
                 st.warning("यह एक अत्यंत संवेदनशील विकल्प है। यहाँ नई फ़ाइल अपलोड करने पर वर्तमान का पूरा लाइव डेटाबेस (`shared_student_database.csv`) स्थायी रूप से मिट जाएगा और नई फ़ाइल का डेटा नया मास्टर बन जाएगा।")
                 
@@ -10178,7 +10189,7 @@ body.blankmode #marksSet { display:none; }
                                             _p15_ph_back = photos_restore_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else 0
                                         except Exception as _p15_ph_err:
                                             _p15_ph_back = 0
-                                            st.warning(f"Photos restore nahi ho payin: {_p15_ph_err}")
+                                            st.session_state.setdefault("p15_zip_restore_errors", []).append(f"Photos restore nahi ho payin: {_p15_ph_err}")
                                         try:
                                             student_photo_sync_from_folder()
                                         except Exception:
@@ -10190,21 +10201,21 @@ body.blankmode #marksSet { display:none; }
                                             if _cf:
                                                 _p15_cce_msg = f" P7 CCE marks: {_cf} Excel se {_cm} entries restore ho gayin."
                                         except Exception as _p15_cce_err:
-                                            st.warning(f"P7 CCE marks restore nahi ho paye: {_p15_cce_err}")
+                                            st.session_state.setdefault("p15_zip_restore_errors", []).append(f"P7 CCE marks restore nahi ho paye: {_p15_cce_err}")
                                         _p15_p14_msg = ""
                                         try:
                                             _p14n = p15_restore_p14_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else None
                                             if _p14n is not None:
                                                 _p15_p14_msg = f" P14 Leave Application: {_p14n} records (aur naam/designation/department lists) restore ho gayin."
                                         except Exception as _p15_p14_err:
-                                            st.warning(f"P14 data restore nahi ho paya: {_p15_p14_err}")
+                                            st.session_state.setdefault("p15_zip_restore_errors", []).append(f"P14 data restore nahi ho paya: {_p15_p14_err}")
                                         _p15_pn_msg = ""
                                         try:
                                             _pn = p15_restore_panels_from_zip(uploaded_master_file.getvalue()) if _p15_is_zip else 0
                                             if _pn:
                                                 _p15_pn_msg = f" Panel folders se {_pn} files (lists, P8, P9, settings) restore ho gayin."
                                         except Exception as _p15_pn_err:
-                                            st.warning(f"Panel data restore nahi ho paya: {_p15_pn_err}")
+                                            st.session_state.setdefault("p15_zip_restore_errors", []).append(f"Panel data restore nahi ho paya: {_p15_pn_err}")
                                         st.session_state["p15_zip_restore_msg"] = f"{len(finalized_uploaded_master)} records (`{_p15_zip_inner}`) aur {_p15_ph_back} photos restore ho gayin." + _p15_cce_msg + _p15_p14_msg + _p15_pn_msg
                                         
                                         # 🔒 सुरक्षित रीसेट मैकेनिज्म: काउंटर बदलते ही विजेट फ्रेश रीबूट हो जाएगा और पुराना डेटा मिट जाएगा
