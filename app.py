@@ -799,19 +799,81 @@ def _p7_gemini_models(key):
     return list(GEMINI_OCR_MODELS)
 
 
+def _p7_shrink_image(mime, b64):
+    """Badi photo ko chhota (max 1800px, JPEG) karta hai -> Gemini jaldi jawab deta hai, timeout kam aata hai."""
+    try:
+        import base64 as _b64, io as _io
+        from PIL import Image as _Im
+        raw = _b64.b64decode(b64)
+        if len(raw) < 350_000:
+            return mime, b64
+        im = _Im.open(_io.BytesIO(raw))
+        im = im.convert("RGB")
+        im.thumbnail((1800, 1800))
+        buf = _io.BytesIO()
+        im.save(buf, format="JPEG", quality=82, optimize=True)
+        return "image/jpeg", _b64.b64encode(buf.getvalue()).decode()
+    except Exception:
+        return mime, b64
+
+
+def _p7_claude_rows(mime, b64, prompt):
+    """Backup: Gemini fail ho to Claude (agar ANTHROPIC_API_KEY ho). Return: (rows, error) ya (None, None) agar key nahi."""
+    _key = None
+    try:
+        _key = st.secrets.get("ANTHROPIC_API_KEY")
+    except Exception:
+        _key = None
+    _key = _key or os.environ.get("ANTHROPIC_API_KEY")
+    if not _key or mime == "application/pdf":
+        return None, None
+    try:
+        import anthropic
+        _c = anthropic.Anthropic(api_key=_key, timeout=90, max_retries=1)
+        _r = _c.messages.create(model=F7_OCR_MODEL, max_tokens=8000, messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}},
+            {"type": "text", "text": prompt}]}])
+        _t = "".join(getattr(x, "text", "") for x in _r.content if getattr(x, "type", "") == "text")
+        i, j = _t.find("{"), _t.rfind("}")
+        return list(json.loads(_t[i:j + 1]).get("rows", [])), None
+    except Exception as e:
+        return None, f"Claude backup bhi fail: {e}"
+
+
 def _p7_gemini_rows(data_url, prompt):
+    rows, err = _p7_gemini_rows_core(data_url, prompt)
+    if rows is not None:
+        return rows, None
+    m = re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), re.S)
+    if m:
+        r2, e2 = _p7_claude_rows(m.group(1), m.group(2), prompt)
+        if r2 is not None:
+            return r2, None
+    return None, err
+
+
+def _p7_gemini_rows_core(data_url, prompt):
     """Image + prompt Gemini ko bhejta hai. Return: (rows, error). Kul intezaar lagbhag 4 minute se zyada nahi."""
     m = re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), re.S)
     if not m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     key = _p7_gemini_key()
     is_pdf = m.group(1) == "application/pdf"
+    if not is_pdf:
+        _mt, _bd = _p7_shrink_image(m.group(1), m.group(2))
+        m = re.match(r"(.*)", "x")   # placeholder, neeche naya match object jaisa use hoga
+        class _M:
+            def group(self, n, _v=(None, _mt, _bd)):
+                return _v[n]
+        m = _M()
     limit = 240   # badi sheet (kai paper) padhne me time lagta hai
     start = time.time()
     models = _p7_gemini_models(key)
     good = st.session_state.get("p7_gemini_good_model")   # pichhli baar jo chala, wahi pehle
     if good in models:
         models = [good] + [x for x in models if x != good]
+    else:
+        models = sorted(models, key=lambda n: "lite" not in n)   # tez (lite) model pehle
     last = "Gemini से जवाब नहीं मिला।"
     queue = list(models)
     rounds, busy = 1, []
@@ -836,7 +898,7 @@ def _p7_gemini_rows(data_url, prompt):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
         try:
-            r = requests.post(url, headers=headers, json=body, timeout=min(left, 150))
+            r = requests.post(url, headers=headers, json=body, timeout=min(left, 60 if not is_pdf else 150))
             if r.status_code == 400 and "thinking" in r.text.lower():
                 config.pop("thinkingConfig", None)
                 r = requests.post(url, headers=headers, json=body, timeout=max(8, limit - (time.time() - start)))
