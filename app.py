@@ -266,6 +266,51 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     post("streamlit:setFrameHeight", {height: 650});
   }
 
+  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  (function() {
+    var picked = [], undo = null;
+    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    function touch(list) {
+      list.forEach(function(c) {
+        c.dispatchEvent(new Event('input', {bubbles: true}));
+        c.dispatchEvent(new Event('blur'));
+      });
+    }
+    document.addEventListener('keydown', function(e) {
+      var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && k === 'a') {
+        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+        if (!all.length || !all[0].offsetParent) { return; }
+        e.preventDefault(); unpick(); picked = all;
+        window.getSelection().removeAllRanges();
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+      } else if (picked.length && (k === 'delete' || k === 'backspace')) {
+        e.preventDefault();
+        var list = picked.slice(); unpick();
+        undo = list.map(function(c) { return [c, c.textContent]; });
+        list.forEach(function(c) { c.textContent = ''; });
+        touch(list);
+      } else if (ctrl && k === 'z' && undo) {
+        e.preventDefault();
+        var back = undo; undo = null;
+        back.forEach(function(x) { x[0].textContent = x[1]; });
+        touch(back.map(function(x) { return x[0]; }));
+      } else if (k === 'escape') { unpick(); }
+    }, true);
+    document.addEventListener('copy', function(e) {
+      if (!picked.length) { return; }
+      var lines = [], last = null;
+      picked.forEach(function(c) {
+        if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
+        lines[lines.length - 1].push((c.textContent || '').trim());
+      });
+      e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
+      e.preventDefault();
+    });
+    document.addEventListener('mousedown', unpick);
+  })();
+
   window.addEventListener("message", function(ev) {
     var d = ev.data;
     if (d && d.type === "streamlit:render") { onRender(d.args); }
@@ -458,6 +503,51 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     post("streamlit:setFrameHeight", {height: 650});
   }
 
+  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  (function() {
+    var picked = [], undo = null;
+    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    function touch(list) {
+      list.forEach(function(c) {
+        c.dispatchEvent(new Event('input', {bubbles: true}));
+        c.dispatchEvent(new Event('blur'));
+      });
+    }
+    document.addEventListener('keydown', function(e) {
+      var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && k === 'a') {
+        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+        if (!all.length || !all[0].offsetParent) { return; }
+        e.preventDefault(); unpick(); picked = all;
+        window.getSelection().removeAllRanges();
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+      } else if (picked.length && (k === 'delete' || k === 'backspace')) {
+        e.preventDefault();
+        var list = picked.slice(); unpick();
+        undo = list.map(function(c) { return [c, c.textContent]; });
+        list.forEach(function(c) { c.textContent = ''; });
+        touch(list);
+      } else if (ctrl && k === 'z' && undo) {
+        e.preventDefault();
+        var back = undo; undo = null;
+        back.forEach(function(x) { x[0].textContent = x[1]; });
+        touch(back.map(function(x) { return x[0]; }));
+      } else if (k === 'escape') { unpick(); }
+    }, true);
+    document.addEventListener('copy', function(e) {
+      if (!picked.length) { return; }
+      var lines = [], last = null;
+      picked.forEach(function(c) {
+        if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
+        lines[lines.length - 1].push((c.textContent || '').trim());
+      });
+      e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
+      e.preventDefault();
+    });
+    document.addEventListener('mousedown', unpick);
+  })();
+
   window.addEventListener("message", function(ev) {
     var d = ev.data;
     if (d && d.type === "streamlit:render") { onRender(d.args); }
@@ -592,20 +682,22 @@ def _p7_gemini_models(key):
 
 
 def _p7_gemini_rows(data_url, prompt):
-    """Image + prompt Gemini ko bhejta hai. Return: (rows, error). Kul intezaar lagbhag 90 second se zyada nahi."""
+    """Image + prompt Gemini ko bhejta hai. Return: (rows, error). Kul intezaar lagbhag 4 minute se zyada nahi."""
     m = re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), re.S)
     if not m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     key = _p7_gemini_key()
     is_pdf = m.group(1) == "application/pdf"
-    limit = 180 if is_pdf else 90
+    limit = 240   # badi sheet (kai paper) padhne me time lagta hai
     start = time.time()
     models = _p7_gemini_models(key)
     good = st.session_state.get("p7_gemini_good_model")   # pichhli baar jo chala, wahi pehle
     if good in models:
         models = [good] + [x for x in models if x != good]
     last = "Gemini से जवाब नहीं मिला।"
-    for model in models:
+    queue = list(models)
+    while queue:
+        model = queue.pop(0)
         left = limit - (time.time() - start)
         if left < 8:
             break
@@ -621,12 +713,13 @@ def _p7_gemini_rows(data_url, prompt):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
         try:
-            r = requests.post(url, headers=headers, json=body, timeout=min(left, limit if is_pdf else 45))
+            r = requests.post(url, headers=headers, json=body, timeout=min(left, 150))
             if r.status_code == 400 and "thinking" in r.text.lower():
                 config.pop("thinkingConfig", None)
                 r = requests.post(url, headers=headers, json=body, timeout=max(8, limit - (time.time() - start)))
         except requests.exceptions.Timeout:
             last = "Gemini ने समय पर जवाब नहीं दिया (server busy) — थोड़ी देर बाद दोबारा Upload करें।"
+            queue.sort(key=lambda n: "lite" not in n)   # time-out ke baad sabse tez (lite) model pehle
             continue
         except Exception as e:
             last = f"Gemini से connect नहीं हो पाया: {e}"
@@ -935,6 +1028,51 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     }
     post("streamlit:setFrameHeight", {height: 650});
   }
+
+  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  (function() {
+    var picked = [], undo = null;
+    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    function touch(list) {
+      list.forEach(function(c) {
+        c.dispatchEvent(new Event('input', {bubbles: true}));
+        c.dispatchEvent(new Event('blur'));
+      });
+    }
+    document.addEventListener('keydown', function(e) {
+      var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && k === 'a') {
+        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+        if (!all.length || !all[0].offsetParent) { return; }
+        e.preventDefault(); unpick(); picked = all;
+        window.getSelection().removeAllRanges();
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+      } else if (picked.length && (k === 'delete' || k === 'backspace')) {
+        e.preventDefault();
+        var list = picked.slice(); unpick();
+        undo = list.map(function(c) { return [c, c.textContent]; });
+        list.forEach(function(c) { c.textContent = ''; });
+        touch(list);
+      } else if (ctrl && k === 'z' && undo) {
+        e.preventDefault();
+        var back = undo; undo = null;
+        back.forEach(function(x) { x[0].textContent = x[1]; });
+        touch(back.map(function(x) { return x[0]; }));
+      } else if (k === 'escape') { unpick(); }
+    }, true);
+    document.addEventListener('copy', function(e) {
+      if (!picked.length) { return; }
+      var lines = [], last = null;
+      picked.forEach(function(c) {
+        if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
+        lines[lines.length - 1].push((c.textContent || '').trim());
+      });
+      e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
+      e.preventDefault();
+    });
+    document.addEventListener('mousedown', unpick);
+  })();
 
   window.addEventListener("message", function(ev) {
     var d = ev.data;
@@ -2560,6 +2698,51 @@ _P8_FOIL_SHELL_HTML = r"""<!DOCTYPE html>
     }
     post("streamlit:setFrameHeight", {height: 650});
   }
+
+  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  (function() {
+    var picked = [], undo = null;
+    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    function touch(list) {
+      list.forEach(function(c) {
+        c.dispatchEvent(new Event('input', {bubbles: true}));
+        c.dispatchEvent(new Event('blur'));
+      });
+    }
+    document.addEventListener('keydown', function(e) {
+      var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && k === 'a') {
+        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
+        if (!all.length || !all[0].offsetParent) { return; }
+        e.preventDefault(); unpick(); picked = all;
+        window.getSelection().removeAllRanges();
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+      } else if (picked.length && (k === 'delete' || k === 'backspace')) {
+        e.preventDefault();
+        var list = picked.slice(); unpick();
+        undo = list.map(function(c) { return [c, c.textContent]; });
+        list.forEach(function(c) { c.textContent = ''; });
+        touch(list);
+      } else if (ctrl && k === 'z' && undo) {
+        e.preventDefault();
+        var back = undo; undo = null;
+        back.forEach(function(x) { x[0].textContent = x[1]; });
+        touch(back.map(function(x) { return x[0]; }));
+      } else if (k === 'escape') { unpick(); }
+    }, true);
+    document.addEventListener('copy', function(e) {
+      if (!picked.length) { return; }
+      var lines = [], last = null;
+      picked.forEach(function(c) {
+        if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
+        lines[lines.length - 1].push((c.textContent || '').trim());
+      });
+      e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
+      e.preventDefault();
+    });
+    document.addEventListener('mousedown', unpick);
+  })();
 
   window.addEventListener("message", function(ev) {
     var d = ev.data;
