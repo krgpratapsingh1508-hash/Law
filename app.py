@@ -10899,7 +10899,7 @@ body.blankmode #marksSet { display:none; }
                             st.download_button(
                                 label=f"📥 Download Excel + Photos Backup (.zip) — कुल {len(live_db)} रिकॉर्ड्स, {len(_p15_ph_sig)} photos",
                                 data=p15_zip_bytes,
-                                file_name=f"master_database_{pd.Timestamp.now().strftime('%Y%m%d_%H%M')}.zip",
+                                file_name=f"Law Master Database {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%d.%m.%Y %I.%M')} {'am' if pd.Timestamp.now(tz='Asia/Kolkata').hour < 12 else 'pm'}.zip",   # IST
                                 mime="application/zip",
                                 use_container_width=True,
                                 key="p15_master_db_download_excel_btn",
