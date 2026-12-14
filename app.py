@@ -493,7 +493,7 @@ def _p7_get_foil_component_f7():
 # 🆓 FREE Image padhna: Google Gemini API (free tier) — GEMINI_API_KEY ho to pehle yahi use hota hai,
 #    nahi ho to purana Claude (ANTHROPIC_API_KEY) chalta hai.
 # ==========================================================
-GEMINI_OCR_MODELS = ["gemini-4-hydrogen", "gemini-flash-latest", "gemini-2.5-flash"]   # ✏️ pehla chalega; na mile (404) ya limit ho to agla try hoga
+GEMINI_OCR_MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite"]   # ✏️ sirf tab, jab Google se models ki list na mile
 
 
 # 📚 Paper ke hisab se Subject yaad rakhna: (Year/Sem + Paper) -> Subject  (S7.1 me type karo, S7.2 me wahi Paper ke sath aayega)
@@ -568,77 +568,115 @@ def _p7_gemini_key():
     return _k or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
 
 
+def _p7_gemini_models(key):
+    """Is key par chalne wale stable Flash models: naye 2, phir 1 lite (tez backup)."""
+    cached = st.session_state.get("p7_gemini_model_list")
+    if cached:
+        return cached
+    try:
+        r = requests.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+                         headers={"x-goog-api-key": key}, timeout=8)
+        full, lite = [], []
+        for m in (r.json().get("models", []) if r.status_code == 200 else []):
+            name = str(m.get("name", "")).replace("models/", "")
+            mt = re.fullmatch(r"gemini-(\d+(?:\.\d+)?)-flash(-lite)?", name)   # preview / image / tts wale bahar
+            if mt and "generateContent" in (m.get("supportedGenerationMethods") or []):
+                (lite if mt.group(2) else full).append((float(mt.group(1)), name))
+        found = [n for _, n in sorted(full, reverse=True)[:2]] + [n for _, n in sorted(lite, reverse=True)[:1]]
+    except Exception:
+        found = []
+    if found:
+        st.session_state["p7_gemini_model_list"] = found
+        return found
+    return list(GEMINI_OCR_MODELS)
+
+
 def _p7_gemini_rows(data_url, prompt):
-    """Image + prompt Gemini ko bhejta hai (free tier). Return: (rows, error). rows = JSON ke "rows" ki list."""
-    import re as _re, json as _json
-    try:
-        import requests as _rq
-    except Exception:
-        return None, "'requests' package नहीं मिला — requirements.txt में requests जोड़ें।"
-    _key = _p7_gemini_key()
-    _m = _re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), _re.S)
-    if not _m:
+    """Image + prompt Gemini ko bhejta hai. Return: (rows, error). Kul intezaar lagbhag 90 second se zyada nahi."""
+    m = re.match(r"data:(image/[A-Za-z0-9.+-]+|application/pdf);base64,(.*)", str(data_url), re.S)
+    if not m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
-    _body = {
-        "contents": [{"parts": [
-            {"inline_data": {"mime_type": _m.group(1), "data": _m.group(2)}},
-            {"text": prompt},
-        ]}],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
-    }
-    _last = "Gemini से जवाब नहीं मिला।"
-    _tried = []
-    _models = list(GEMINI_OCR_MODELS)
-    # 🔎 Google se is key ke liye abhi chalne wale models ki live list (naam badal jaye to bhi chalega)
-    try:
-        _lr = _rq.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
-                      headers={"x-goog-api-key": _key}, timeout=30)
-        if _lr.status_code == 200:
-            _found = []
-            for _mm in _lr.json().get("models", []):
-                _nm = str(_mm.get("name", "")).replace("models/", "")
-                _low = _nm.lower()
-                if ("generateContent" in (_mm.get("supportedGenerationMethods") or [])) and "flash" in _low \
-                        and not any(_x in _low for _x in ("image", "tts", "live", "audio", "embed", "robotics", "computer")):
-                    _found.append(_nm)
-            # lite wale baad me, baaki naya (bada naam) pehle
-            _found.sort(key=lambda _n: ("lite" in _n.lower(), _n), reverse=False)
-            _nolite = sorted([_n for _n in _found if "lite" not in _n.lower()], reverse=True)
-            _lite = sorted([_n for _n in _found if "lite" in _n.lower()], reverse=True)
-            _models = [_n for _n in (_nolite + _lite)] + [_m0 for _m0 in _models if _m0 not in _found]
-    except Exception:
-        pass
-    for _model in _models:
-        _tried.append(_model)
+    key = _p7_gemini_key()
+    is_pdf = m.group(1) == "application/pdf"
+    limit = 180 if is_pdf else 90
+    start = time.time()
+    models = _p7_gemini_models(key)
+    good = st.session_state.get("p7_gemini_good_model")   # pichhli baar jo chala, wahi pehle
+    if good in models:
+        models = [good] + [x for x in models if x != good]
+    last = "Gemini से जवाब नहीं मिला।"
+    for model in models:
+        left = limit - (time.time() - start)
+        if left < 8:
+            break
+        config = {"temperature": 0, "responseMimeType": "application/json"}
+        # zyada "sochna" band => jawab jaldi
+        if model.startswith("gemini-2.5-flash"):
+            config["thinkingConfig"] = {"thinkingBudget": 0}
+        elif re.match(r"gemini-3", model):
+            config["thinkingConfig"] = {"thinkingLevel": "low"}
+        body = {"contents": [{"parts": [{"inline_data": {"mime_type": m.group(1), "data": m.group(2)}},
+                                        {"text": prompt}]}],
+                "generationConfig": config}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
         try:
-            _r = _rq.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent",
-                headers={"x-goog-api-key": _key, "Content-Type": "application/json"},
-                json=_body, timeout=120,
-            )
-        except Exception as _e:
-            _last = f"Gemini से connect नहीं हो पाया: {_e}"
+            r = requests.post(url, headers=headers, json=body, timeout=min(left, limit if is_pdf else 45))
+            if r.status_code == 400 and "thinking" in r.text.lower():
+                config.pop("thinkingConfig", None)
+                r = requests.post(url, headers=headers, json=body, timeout=max(8, limit - (time.time() - start)))
+        except requests.exceptions.Timeout:
+            last = "Gemini ने समय पर जवाब नहीं दिया (server busy) — थोड़ी देर बाद दोबारा Upload करें।"
             continue
-        if _r.status_code == 200:
+        except Exception as e:
+            last = f"Gemini से connect नहीं हो पाया: {e}"
+            continue
+        if r.status_code == 200:
             try:
-                _parts = _r.json()["candidates"][0]["content"]["parts"]
-                _txt = "".join(_pt.get("text", "") for _pt in _parts)
-                _a, _b2 = _txt.find("{"), _txt.rfind("}")
-                if _a < 0 or _b2 <= _a:
-                    return None, "Image से कोई table नहीं पढ़ी जा सकी।"
-                return list(_json.loads(_txt[_a:_b2 + 1]).get("rows", [])), None
-            except Exception as _e:
-                return None, f"Gemini का जवाब समझ नहीं आया: {_e}"
-        if _r.status_code == 404:
-            _last = "Gemini का कोई model नहीं मिला (आज़माए: " + ", ".join(_tried[:6]) + ") — GEMINI_API_KEY जाँचें या GEMINI_OCR_MODELS में सही नाम लिखें।"
-            continue          # agla model try karo
-        if _r.status_code == 429:
-            _last = "Gemini की free limit (प्रति मिनट/दिन) अभी पूरी हो गई — थोड़ी देर बाद दोबारा कोशिश करें।"
-            continue          # ho sakta hai is model ki free limit na ho, agla try karo
-        if _r.status_code in (400, 401, 403):
-            return None, f"Gemini key/request में समस्या ({_r.status_code}): {_r.text[:200]}"
-        _last = f"Gemini error {_r.status_code}: {_r.text[:200]}"
-    return None, _last
+                parts = r.json()["candidates"][0]["content"]["parts"]
+                txt = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+                i, j = txt.find("{"), txt.rfind("}")
+                rows = list(json.loads(txt[i:j + 1]).get("rows", []))
+            except Exception:
+                last = "Gemini का जवाब समझ नहीं आया — साफ़ और सीधी photo दोबारा Upload करें।"
+                continue
+            st.session_state["p7_gemini_good_model"] = model
+            return rows, None
+        if r.status_code == 429:
+            last = "Gemini की free limit (प्रति मिनट/दिन) पूरी हो गई — थोड़ी देर बाद कोशिश करें।"
+        elif r.status_code in (400, 401, 403):
+            return None, f"Gemini key/request में समस्या ({r.status_code}): {r.text[:200]}"
+        else:
+            if r.status_code == 404:
+                st.session_state.pop("p7_gemini_model_list", None)
+            last = f"Gemini error {r.status_code}: {r.text[:150]}"
+    return None, last
+
+
+def _p7_match_ocr(ocr_rows, rolls):
+    """Image se padhi rows ko list ke students se jodta hai: pehle Roll No. se, phir S. No. se.
+    Jab dono taraf number wala Roll ho aur mel na khaye, to S. No. se nahi bharta (galat student me marks na jaayein)."""
+    def norm(v):
+        return re.sub(r"[\s./\-]+", "", re.sub(r"\.0+$", "", str(v).strip())).lower()
+    rows = [o for o in ocr_rows if isinstance(o, dict)]
+    by_roll, by_sno = {}, {}
+    for o in rows:
+        if norm(o.get("roll", "")):
+            by_roll.setdefault(norm(o.get("roll", "")), o)
+        if norm(o.get("s_no", "")):
+            by_sno.setdefault(norm(o.get("s_no", "")), o)
+    out = []
+    for i, roll in enumerate(rolls):
+        key = norm(roll)
+        o = by_roll.get(key) if key else None
+        if o is None:
+            c = by_sno.get(str(i + 1))
+            if c is not None:
+                other = norm(c.get("roll", ""))
+                if not (any(ch.isdigit() for ch in key) and any(ch.isdigit() for ch in other)):
+                    o = c
+        out.append(o)
+    return out
 
 
 F7_OCR_MODEL = "claude-sonnet-5-5"   # ✏️ image padhne wala model
@@ -676,7 +714,7 @@ def _p7_f7_ocr_image(data_url, n_papers):
     if not _m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     try:
-        _client = anthropic.Anthropic(api_key=_key)
+        _client = anthropic.Anthropic(api_key=_key, timeout=90, max_retries=1)
         _resp = _client.messages.create(
             model=F7_OCR_MODEL, max_tokens=8000,
             messages=[{"role": "user", "content": [
@@ -962,7 +1000,7 @@ def _p7_uef_ocr_image(data_url):
     if not _m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     try:
-        _client = anthropic.Anthropic(api_key=_key)
+        _client = anthropic.Anthropic(api_key=_key, timeout=90, max_retries=1)
         _resp = _client.messages.create(
             model=F7_OCR_MODEL, max_tokens=8000,
             messages=[{"role": "user", "content": [
@@ -2586,7 +2624,7 @@ def _p8_ocr_image(data_url):
     if not _m:
         return None, "Image पढ़ने लायक format में नहीं मिली।"
     try:
-        _client = anthropic.Anthropic(api_key=_key)
+        _client = anthropic.Anthropic(api_key=_key, timeout=90, max_retries=1)
         _resp = _client.messages.create(
             model=F7_OCR_MODEL, max_tokens=8000,
             messages=[{"role": "user", "content": [
@@ -9076,24 +9114,14 @@ else:
                                             with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                                 _u_ocr_rows, _u_ocr_err = _p7_uef_ocr_image(_u_ret.get("image"))
                                             if _u_ocr_err:
-                                                st.session_state["p7_uef_status"] = "❌ Upload fail"
+                                                st.session_state["p7_uef_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_u_ocr_err}"
                                                 st.session_state["p7_uef_err"] = _u_ocr_err
                                                 st.rerun()
                                             else:
-                                                _u_nr = lambda v: _re_u.sub(r"\s+", "", str(v)).lower()
-                                                _u_by_roll, _u_by_sno = {}, {}
-                                                for _o in _u_ocr_rows:
-                                                    if not isinstance(_o, dict):
-                                                        continue
-                                                    if _u_nr(_o.get("roll", "")):
-                                                        _u_by_roll.setdefault(_u_nr(_o.get("roll", "")), _o)
-                                                    if _u_nr(_o.get("s_no", "")):
-                                                        _u_by_sno.setdefault(_u_nr(_o.get("s_no", "")), _o)
+                                                _u_match = _p7_match_ocr(_u_ocr_rows, _u_rolls)
                                                 _u_fill_marks, _u_hit = [], 0
                                                 for _i in range(_u_total_n):
-                                                    _o = _u_by_roll.get(_u_nr(_u_rolls[_i])) if _u_nr(_u_rolls[_i]) else None
-                                                    if _o is None:
-                                                        _o = _u_by_sno.get(str(_i + 1))
+                                                    _o = _u_match[_i]
                                                     _mv = ""
                                                     if _o is not None:
                                                         _u_hit += 1
@@ -9762,27 +9790,18 @@ body.blankmode #marksSet { display:none; }
                                         st.session_state["p7_f7_last_ocr_nonce"] = _nonce_o
                                         if _f7_ret.get("sig") != _f7_data_sig:
                                             st.session_state["p7_f7_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                            st.rerun()
                                         else:
                                             with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                                 _ocr_rows, _ocr_err = _p7_f7_ocr_image(_f7_ret.get("image"), _f7_n)
                                             if _ocr_err:
-                                                st.session_state["p7_f7_status"] = "❌ Upload fail"
-                                                st.error(_ocr_err)
+                                                st.session_state["p7_f7_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_ocr_err}"
+                                                st.rerun()
                                             else:
-                                                _norm_r = lambda v: _re_f7.sub(r"\s+", "", str(v)).lower()
-                                                _by_roll, _by_sno = {}, {}
-                                                for _o in _ocr_rows:
-                                                    if not isinstance(_o, dict):
-                                                        continue
-                                                    if _norm_r(_o.get("roll", "")):
-                                                        _by_roll.setdefault(_norm_r(_o.get("roll", "")), _o)
-                                                    if _norm_r(_o.get("s_no", "")):
-                                                        _by_sno.setdefault(_norm_r(_o.get("s_no", "")), _o)
+                                                _match7 = _p7_match_ocr(_ocr_rows, _f7_rolls)
                                                 _fill_marks, _hit = [], 0
                                                 for _i in range(_f7_total_rows):
-                                                    _o = _by_roll.get(_norm_r(_f7_rolls[_i])) if _norm_r(_f7_rolls[_i]) else None
-                                                    if _o is None:
-                                                        _o = _by_sno.get(str(_i + 1))
+                                                    _o = _match7[_i]
                                                     _flat = [""] * (_f7_n * 3)
                                                     if _o is not None:
                                                         _hit += 1
@@ -10026,27 +10045,18 @@ body.blankmode #marksSet { display:none; }
                                 st.session_state["p8_last_ocr_nonce"] = _p8_n_o
                                 if _p8_ret.get("sig") != _p8_data_sig:
                                     st.session_state["p8_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                    st.rerun()
                                 else:
                                     with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                         _p8_ocr_rows, _p8_ocr_err = _p8_ocr_image(_p8_ret.get("image"))
                                     if _p8_ocr_err:
-                                        st.session_state["p8_status"] = "❌ Upload fail"
-                                        st.error(_p8_ocr_err)
+                                        st.session_state["p8_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_p8_ocr_err}"
+                                        st.rerun()
                                     else:
-                                        _p8_nr = lambda v: re.sub(r"\s+", "", str(v)).lower()
-                                        _p8_by_roll, _p8_by_sno = {}, {}
-                                        for _o in _p8_ocr_rows:
-                                            if not isinstance(_o, dict):
-                                                continue
-                                            if _p8_nr(_o.get("roll", "")):
-                                                _p8_by_roll.setdefault(_p8_nr(_o.get("roll", "")), _o)
-                                            if _p8_nr(_o.get("s_no", "")):
-                                                _p8_by_sno.setdefault(_p8_nr(_o.get("s_no", "")), _o)
+                                        _p8_match = _p7_match_ocr(_p8_ocr_rows, [_r["roll"] for _r in p8_rows])
                                         _p8_fill_marks, _p8_hit = [], 0
                                         for _i, _r in enumerate(p8_rows):
-                                            _o = _p8_by_roll.get(_p8_nr(_r["roll"])) if _p8_nr(_r["roll"]) else None
-                                            if _o is None:
-                                                _o = _p8_by_sno.get(str(_i + 1))
+                                            _o = _p8_match[_i]
                                             _pair = ["", ""]
                                             if _o is not None:
                                                 _p8_hit += 1
