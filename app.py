@@ -790,7 +790,7 @@ def _p7_gemini_models(key):
             mt = re.fullmatch(r"gemini-(\d+(?:\.\d+)?)-flash(-lite)?", name)   # preview / image / tts wale bahar
             if mt and "generateContent" in (m.get("supportedGenerationMethods") or []):
                 (lite if mt.group(2) else full).append((float(mt.group(1)), name))
-        found = [n for _, n in sorted(full, reverse=True)[:2]] + [n for _, n in sorted(lite, reverse=True)[:1]]
+        found = [n for _, n in sorted(full, reverse=True)[:3]] + [n for _, n in sorted(lite, reverse=True)[:2]]
     except Exception:
         found = []
     if found:
@@ -814,7 +814,12 @@ def _p7_gemini_rows(data_url, prompt):
         models = [good] + [x for x in models if x != good]
     last = "Gemini से जवाब नहीं मिला।"
     queue = list(models)
-    while queue:
+    rounds, busy = 1, []
+    while queue or (busy and rounds < 3 and limit - (time.time() - start) > 20):
+        if not queue:                 # sab busy the: thoda ruk kar dobara
+            time.sleep(6 * rounds)
+            rounds += 1
+            queue, busy = busy, []
         model = queue.pop(0)
         left = limit - (time.time() - start)
         if left < 8:
@@ -861,6 +866,9 @@ def _p7_gemini_rows(data_url, prompt):
             if r.status_code == 404:
                 st.session_state.pop("p7_gemini_model_list", None)
             last = f"Gemini error {r.status_code}: {r.text[:150]}"
+            if r.status_code in (500, 502, 503, 504):
+                busy.append(model)
+                last = "Google ka Gemini server abhi busy hai (503). Kai baar koshish ki — 5-10 minute baad dobara Upload karein."
     return None, last
 
 
@@ -9474,7 +9482,7 @@ else:
                                             with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                                 _u_ocr_rows, _u_ocr_err = _p7_uef_ocr_image(_u_ret.get("image"))
                                             if _u_ocr_err:
-                                                st.session_state["p7_uef_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_u_ocr_err}"
+                                                st.session_state["p7_uef_status"] = f"❌ {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%I:%M %p')} Upload fail: {_u_ocr_err}"
                                                 st.session_state["p7_uef_err"] = _u_ocr_err
                                                 st.rerun()
                                             else:
@@ -10155,7 +10163,7 @@ body.blankmode #marksSet { display:none; }
                                             with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                                 _ocr_rows, _ocr_err = _p7_f7_ocr_image(_f7_ret.get("image"), _f7_n)
                                             if _ocr_err:
-                                                st.session_state["p7_f7_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_ocr_err}"
+                                                st.session_state["p7_f7_status"] = f"❌ {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%I:%M %p')} Upload fail: {_ocr_err}"
                                                 st.rerun()
                                             else:
                                                 _match7 = _p7_match_ocr(_ocr_rows, _f7_rolls)
@@ -10410,7 +10418,7 @@ body.blankmode #marksSet { display:none; }
                                     with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
                                         _p8_ocr_rows, _p8_ocr_err = _p8_ocr_image(_p8_ret.get("image"))
                                     if _p8_ocr_err:
-                                        st.session_state["p8_status"] = f"❌ {time.strftime('%H:%M:%S')} Upload fail: {_p8_ocr_err}"
+                                        st.session_state["p8_status"] = f"❌ {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%I:%M %p')} Upload fail: {_p8_ocr_err}"
                                         st.rerun()
                                     else:
                                         _p8_match = _p7_match_ocr(_p8_ocr_rows, [_r["roll"] for _r in p8_rows])
