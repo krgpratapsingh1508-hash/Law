@@ -128,6 +128,10 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
   <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="selBtn" type="button" style="display:none">☑️ Select</button>
+  <button id="allBtn" type="button" style="display:none">✅ All Select</button>
+  <button id="delBtn" type="button" style="display:none">⌫ Delete (0)</button>
+  <button id="undoBtn" type="button" style="display:none">↩️ Undo</button>
   <button id="signBtn" type="button">📝 Sign. List</button>
   <button id="saveBtn" type="button">💾 Save to Database</button>
   <button id="printBtn" type="button">🖨️ Print</button>
@@ -266,49 +270,104 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     post("streamlit:setFrameHeight", {height: 650});
   }
 
-  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  // ☑️ Select mode + ⌨️ Ctrl+A / Ctrl+C / Backspace / Ctrl+Z
   (function() {
-    var picked = [], undo = null;
-    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    var picked = [], undo = null, selecting = false;
+    var selBtn = document.getElementById('selBtn'), allBtn = document.getElementById('allBtn');
+    var delBtn = document.getElementById('delBtn'), undoBtn = document.getElementById('undoBtn');
+    function cellsAll() { return Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed')); }
+    function paint() {
+      cellsAll().forEach(function(c) { c.style.backgroundColor = picked.indexOf(c) >= 0 ? '#9ec5fe' : ''; });
+      delBtn.textContent = '⌫ Delete (' + picked.length + ')';
+      delBtn.disabled = !picked.length;
+      undoBtn.style.display = undo ? '' : 'none';
+    }
+    function unpick() { picked = []; paint(); }
     function touch(list) {
       list.forEach(function(c) {
         c.dispatchEvent(new Event('input', {bubbles: true}));
         c.dispatchEvent(new Event('blur'));
       });
     }
+    function selectAll() {
+      var all = cellsAll();
+      if (!editing || !all.length || !all[0].offsetParent) { return false; }
+      window.getSelection().removeAllRanges();
+      if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+      picked = all; paint();
+      return true;
+    }
+    function erase() {
+      if (!picked.length) { return; }
+      var list = picked.slice(); picked = [];
+      undo = list.map(function(c) { return [c, c.textContent]; });
+      list.forEach(function(c) { c.textContent = ''; });
+      touch(list); paint();
+    }
+    function restore() {
+      if (!undo) { return; }
+      var back = undo; undo = null;
+      back.forEach(function(x) { x[0].textContent = x[1]; });
+      touch(back.map(function(x) { return x[0]; })); paint();
+    }
+    function setSelecting(on) {
+      if (on && ((typeof blanking !== 'undefined' && blanking) || (typeof signing !== 'undefined' && signing))) { return; }
+      if (on && !editing) { return; }
+      selecting = on; picked = [];
+      cellsAll().forEach(function(c) { c.contentEditable = (!on && editing) ? 'true' : 'false'; });   // select karte waqt keyboard na khule
+      selBtn.textContent = on ? '✖️ Select बंद' : '☑️ Select';
+      allBtn.style.display = delBtn.style.display = on ? '' : 'none';
+      paint();
+    }
+    // Select button sirf Data Entry Mode me dikhe
+    var wasEntry = false;
+    new MutationObserver(function() {
+      var on = document.body.classList.contains('entry');
+      if (on === wasEntry) { return; }
+      wasEntry = on;
+      selBtn.style.display = on ? '' : 'none';
+      if (!on) { undo = null; setSelecting(false); }
+    }).observe(document.body, {attributes: true, attributeFilter: ['class']});
+    selBtn.addEventListener('click', function() { setSelecting(!selecting); });
+    allBtn.addEventListener('click', function() { if (picked.length === cellsAll().length) { unpick(); } else { selectAll(); } });
+    delBtn.addEventListener('click', erase);
+    undoBtn.addEventListener('click', restore);
+    ['modeBtn', 'blankBtn', 'signBtn', 'saveBtn', 'printBtn'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('click', function() { undo = null; setSelecting(false); }); }
+    });
+    document.addEventListener('click', function(e) {
+      if (!selecting) { return; }
+      var td = e.target.closest ? e.target.closest('#marksSet td.ed') : null;
+      if (!td) { return; }
+      var k = picked.indexOf(td);
+      if (k >= 0) { picked.splice(k, 1); } else { picked.push(td); }
+      paint();
+    });
     document.addEventListener('keydown', function(e) {
       var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && k === 'a') {
-        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
-        if (!all.length || !all[0].offsetParent) { return; }
-        e.preventDefault(); unpick(); picked = all;
-        window.getSelection().removeAllRanges();
-        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
-        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+        if (selectAll()) { e.preventDefault(); if (!selecting) { delBtn.style.display = ''; } }
       } else if (picked.length && (k === 'delete' || k === 'backspace')) {
-        e.preventDefault();
-        var list = picked.slice(); unpick();
-        undo = list.map(function(c) { return [c, c.textContent]; });
-        list.forEach(function(c) { c.textContent = ''; });
-        touch(list);
+        e.preventDefault(); erase();
       } else if (ctrl && k === 'z' && undo) {
-        e.preventDefault();
-        var back = undo; undo = null;
-        back.forEach(function(x) { x[0].textContent = x[1]; });
-        touch(back.map(function(x) { return x[0]; }));
-      } else if (k === 'escape') { unpick(); }
+        e.preventDefault(); restore();
+      } else if (k === 'escape') { setSelecting(false); }
     }, true);
     document.addEventListener('copy', function(e) {
       if (!picked.length) { return; }
       var lines = [], last = null;
-      picked.forEach(function(c) {
+      cellsAll().forEach(function(c) {
+        if (picked.indexOf(c) < 0) { return; }
         if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
         lines[lines.length - 1].push((c.textContent || '').trim());
       });
       e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
       e.preventDefault();
     });
-    document.addEventListener('mousedown', unpick);
+    document.addEventListener('mousedown', function(e) {
+      if (!selecting && !(e.target.closest && e.target.closest('button'))) { unpick(); }
+    });
   })();
 
   window.addEventListener("message", function(ev) {
@@ -335,7 +394,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
   <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
-  <button id="selBtn" type="button">☑️ Select</button>
+  <button id="selBtn" type="button" style="display:none">☑️ Select</button>
   <button id="allBtn" type="button" style="display:none">✅ All Select</button>
   <button id="delBtn" type="button" style="display:none">⌫ Delete (0)</button>
   <button id="undoBtn" type="button" style="display:none">↩️ Undo</button>
@@ -528,7 +587,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     }
     function selectAll() {
       var all = cellsAll();
-      if (!all.length || !all[0].offsetParent) { return false; }
+      if (!editing || !all.length || !all[0].offsetParent) { return false; }
       window.getSelection().removeAllRanges();
       if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
       picked = all; paint();
@@ -548,19 +607,30 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
       touch(back.map(function(x) { return x[0]; })); paint();
     }
     function setSelecting(on) {
-      if (on && blanking) { return; }
-      if (on && editing) { setMode(false); }
+      if (on && ((typeof blanking !== 'undefined' && blanking) || (typeof signing !== 'undefined' && signing))) { return; }
+      if (on && !editing) { return; }
       selecting = on; picked = [];
+      cellsAll().forEach(function(c) { c.contentEditable = (!on && editing) ? 'true' : 'false'; });   // select karte waqt keyboard na khule
       selBtn.textContent = on ? '✖️ Select बंद' : '☑️ Select';
       allBtn.style.display = delBtn.style.display = on ? '' : 'none';
       paint();
     }
+    // Select button sirf Data Entry Mode me dikhe
+    var wasEntry = false;
+    new MutationObserver(function() {
+      var on = document.body.classList.contains('entry');
+      if (on === wasEntry) { return; }
+      wasEntry = on;
+      selBtn.style.display = on ? '' : 'none';
+      if (!on) { undo = null; setSelecting(false); }
+    }).observe(document.body, {attributes: true, attributeFilter: ['class']});
     selBtn.addEventListener('click', function() { setSelecting(!selecting); });
     allBtn.addEventListener('click', function() { if (picked.length === cellsAll().length) { unpick(); } else { selectAll(); } });
     delBtn.addEventListener('click', erase);
     undoBtn.addEventListener('click', restore);
-    ['modeBtn', 'blankBtn', 'saveBtn', 'printBtn'].forEach(function(id) {
-      document.getElementById(id).addEventListener('click', function() { undo = null; setSelecting(false); });
+    ['modeBtn', 'blankBtn', 'signBtn', 'saveBtn', 'printBtn'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('click', function() { undo = null; setSelecting(false); }); }
     });
     document.addEventListener('click', function(e) {
       if (!selecting) { return; }
@@ -889,6 +959,10 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
   <span id="statusLbl"></span>
   <span id="modeLbl">Mode: 🖨️ Print Ready</span>
   <button id="modeBtn" type="button">✏️ Data Entry Mode</button>
+  <button id="selBtn" type="button" style="display:none">☑️ Select</button>
+  <button id="allBtn" type="button" style="display:none">✅ All Select</button>
+  <button id="delBtn" type="button" style="display:none">⌫ Delete (0)</button>
+  <button id="undoBtn" type="button" style="display:none">↩️ Undo</button>
   <button id="blankBtn" type="button">📄 Blank List</button>
   <button id="saveBtn" type="button">💾 Save to Database</button>
   <button id="uploadBtn" type="button">📤 Upload Image</button>
@@ -1077,49 +1151,104 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     post("streamlit:setFrameHeight", {height: 650});
   }
 
-  // ⌨️ Ctrl+A = saare marks cells select, Ctrl+C = copy, Delete = khali, Ctrl+Z = wapas
+  // ☑️ Select mode + ⌨️ Ctrl+A / Ctrl+C / Backspace / Ctrl+Z
   (function() {
-    var picked = [], undo = null;
-    function unpick() { picked.forEach(function(c) { c.style.backgroundColor = ''; }); picked = []; }
+    var picked = [], undo = null, selecting = false;
+    var selBtn = document.getElementById('selBtn'), allBtn = document.getElementById('allBtn');
+    var delBtn = document.getElementById('delBtn'), undoBtn = document.getElementById('undoBtn');
+    function cellsAll() { return Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed')); }
+    function paint() {
+      cellsAll().forEach(function(c) { c.style.backgroundColor = picked.indexOf(c) >= 0 ? '#9ec5fe' : ''; });
+      delBtn.textContent = '⌫ Delete (' + picked.length + ')';
+      delBtn.disabled = !picked.length;
+      undoBtn.style.display = undo ? '' : 'none';
+    }
+    function unpick() { picked = []; paint(); }
     function touch(list) {
       list.forEach(function(c) {
         c.dispatchEvent(new Event('input', {bubbles: true}));
         c.dispatchEvent(new Event('blur'));
       });
     }
+    function selectAll() {
+      var all = cellsAll();
+      if (!editing || !all.length || !all[0].offsetParent) { return false; }
+      window.getSelection().removeAllRanges();
+      if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+      picked = all; paint();
+      return true;
+    }
+    function erase() {
+      if (!picked.length) { return; }
+      var list = picked.slice(); picked = [];
+      undo = list.map(function(c) { return [c, c.textContent]; });
+      list.forEach(function(c) { c.textContent = ''; });
+      touch(list); paint();
+    }
+    function restore() {
+      if (!undo) { return; }
+      var back = undo; undo = null;
+      back.forEach(function(x) { x[0].textContent = x[1]; });
+      touch(back.map(function(x) { return x[0]; })); paint();
+    }
+    function setSelecting(on) {
+      if (on && ((typeof blanking !== 'undefined' && blanking) || (typeof signing !== 'undefined' && signing))) { return; }
+      if (on && !editing) { return; }
+      selecting = on; picked = [];
+      cellsAll().forEach(function(c) { c.contentEditable = (!on && editing) ? 'true' : 'false'; });   // select karte waqt keyboard na khule
+      selBtn.textContent = on ? '✖️ Select बंद' : '☑️ Select';
+      allBtn.style.display = delBtn.style.display = on ? '' : 'none';
+      paint();
+    }
+    // Select button sirf Data Entry Mode me dikhe
+    var wasEntry = false;
+    new MutationObserver(function() {
+      var on = document.body.classList.contains('entry');
+      if (on === wasEntry) { return; }
+      wasEntry = on;
+      selBtn.style.display = on ? '' : 'none';
+      if (!on) { undo = null; setSelecting(false); }
+    }).observe(document.body, {attributes: true, attributeFilter: ['class']});
+    selBtn.addEventListener('click', function() { setSelecting(!selecting); });
+    allBtn.addEventListener('click', function() { if (picked.length === cellsAll().length) { unpick(); } else { selectAll(); } });
+    delBtn.addEventListener('click', erase);
+    undoBtn.addEventListener('click', restore);
+    ['modeBtn', 'blankBtn', 'signBtn', 'saveBtn', 'printBtn'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) { el.addEventListener('click', function() { undo = null; setSelecting(false); }); }
+    });
+    document.addEventListener('click', function(e) {
+      if (!selecting) { return; }
+      var td = e.target.closest ? e.target.closest('#marksSet td.ed') : null;
+      if (!td) { return; }
+      var k = picked.indexOf(td);
+      if (k >= 0) { picked.splice(k, 1); } else { picked.push(td); }
+      paint();
+    });
     document.addEventListener('keydown', function(e) {
       var k = (e.key || '').toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && k === 'a') {
-        var all = Array.prototype.slice.call(document.querySelectorAll('#marksSet td.ed'));
-        if (!all.length || !all[0].offsetParent) { return; }
-        e.preventDefault(); unpick(); picked = all;
-        window.getSelection().removeAllRanges();
-        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
-        picked.forEach(function(c) { c.style.backgroundColor = '#9ec5fe'; });
+        if (selectAll()) { e.preventDefault(); if (!selecting) { delBtn.style.display = ''; } }
       } else if (picked.length && (k === 'delete' || k === 'backspace')) {
-        e.preventDefault();
-        var list = picked.slice(); unpick();
-        undo = list.map(function(c) { return [c, c.textContent]; });
-        list.forEach(function(c) { c.textContent = ''; });
-        touch(list);
+        e.preventDefault(); erase();
       } else if (ctrl && k === 'z' && undo) {
-        e.preventDefault();
-        var back = undo; undo = null;
-        back.forEach(function(x) { x[0].textContent = x[1]; });
-        touch(back.map(function(x) { return x[0]; }));
-      } else if (k === 'escape') { unpick(); }
+        e.preventDefault(); restore();
+      } else if (k === 'escape') { setSelecting(false); }
     }, true);
     document.addEventListener('copy', function(e) {
       if (!picked.length) { return; }
       var lines = [], last = null;
-      picked.forEach(function(c) {
+      cellsAll().forEach(function(c) {
+        if (picked.indexOf(c) < 0) { return; }
         if (c.parentElement !== last) { last = c.parentElement; lines.push([]); }
         lines[lines.length - 1].push((c.textContent || '').trim());
       });
       e.clipboardData.setData('text/plain', lines.map(function(r) { return r.join('\t'); }).join('\n'));
       e.preventDefault();
     });
-    document.addEventListener('mousedown', unpick);
+    document.addEventListener('mousedown', function(e) {
+      if (!selecting && !(e.target.closest && e.target.closest('button'))) { unpick(); }
+    });
   })();
 
   window.addEventListener("message", function(ev) {
