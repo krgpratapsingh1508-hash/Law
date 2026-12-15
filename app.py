@@ -744,11 +744,11 @@ def _p7_get_foil_component_f7():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_f7_v3")
+            _d = os.path.join(_root, "_p7_foil_component_f7_v4")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_F7_SHELL_HTML))
-            return components.declare_component("p7_foil_marks_component_f7_v3", path=_d)
+            return components.declare_component("p7_foil_marks_component_f7_v4", path=_d)
         except Exception:
             continue
     return None
