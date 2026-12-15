@@ -1071,7 +1071,11 @@ def _p7_teacher_name(role_label, course="", scope="", paper=""):
             rv = str(r.get(key, "") or "").strip()
             if not rv:
                 continue
-            if nf(rv) == nf(val):
+            if key == "paper":   # ek se zyada Paper ho sakte hain: "Paper 1,Paper 3"
+                _hit = nf(val) in [nf(x) for x in rv.split(",") if x.strip()]
+            else:
+                _hit = nf(rv) == nf(val)
+            if _hit:
                 sc += 1
             else:
                 ok = False
@@ -9388,15 +9392,21 @@ else:
                         _tn_locked = bool(_tn.get("locked"))
                         _tn_can = role in ["full_admin", "p7_role"]
                         st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
-                                   "Branch / Semester / Paper खाली छोड़ने का मतलब 'सभी'। नाम तभी छपेगा जब list 🔒 **Lock** होगी; Lock न हो तो सिर्फ़ sign की लाइन छपेगी।")
-                        _tn_sub_opts, _tn_cols = [""], ["Type", "Branch/Subject", "Semester/Year", "Paper", "Teacher Name"]
+                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है (Paper tick की ज़रूरत नहीं)। **Subject Teacher** के लिए जिस Paper (1 से 6) के नाम चाहिए उसे ✔ tick करें — एक से ज़्यादा Paper भी tick कर सकते हैं (कोई tick नहीं = सभी Paper)। नाम तभी छपेगा जब list 🔒 **Lock** होगी; Lock न हो तो सिर्फ़ sign की लाइन छपेगी।")
+                        _tn_sub_opts, _tn_cols = [""], ["Type", "Branch/Subject", "Semester/Year"] + [f"Paper {_k}" for _k in range(1, 7)] + ["Teacher Name"]
                         for _c in ("Subject", "Branch"):
                             if _c in p7_authorized_db.columns:
                                 _tn_sub_opts += sorted({" ".join(str(x).split()) for x in p7_authorized_db[_c].dropna().astype(str) if str(x).strip() and str(x).strip().lower() != "nan"} - set(_tn_sub_opts))
                         _tn_scope_opts = [""] + ["1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
                                                  "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"]
-                        _tn_base = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
-                                                  "Paper": r.get("paper", ""), "Teacher Name": r.get("name", "")} for r in _tn.get("rows", [])], columns=_tn_cols)
+                        def _tn_row_disp(r):
+                            _ps = {_p7_tn_paper(x) for x in str(r.get("paper", "") or "").split(",") if x.strip()}
+                            _d = {"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", "")}
+                            for _k in range(1, 7):
+                                _d[f"Paper {_k}"] = (f"paper{_k}" in _ps)
+                            _d["Teacher Name"] = r.get("name", "")
+                            return _d
+                        _tn_base = pd.DataFrame([_tn_row_disp(r) for r in _tn.get("rows", [])], columns=_tn_cols)
                         _tn_ver = st.session_state.get("p7_teacher_ver", 0)
                         _tn_ed = st.data_editor(
                             _tn_base, hide_index=True, use_container_width=True, key=f"p7_teacher_editor_{_tn_ver}",
@@ -9405,7 +9415,7 @@ else:
                                 "Type": st.column_config.SelectboxColumn("Type", options=_P7_TEACHER_ROLES, required=True),
                                 "Branch/Subject": st.column_config.SelectboxColumn("Branch/Subject (खाली = सभी)", options=_tn_sub_opts),
                                 "Semester/Year": st.column_config.SelectboxColumn("Semester/Year (खाली = सभी)", options=_tn_scope_opts),
-                                "Paper": st.column_config.SelectboxColumn("Paper (Subject Teacher के लिए)", options=["", "Paper 1", "Paper 2", "Paper 3", "Paper 4", "Paper 5", "Paper 6"]),
+                                **{f"Paper {_k}": st.column_config.CheckboxColumn(f"Paper {_k}", default=False, width="small") for _k in range(1, 7)},
                                 "Teacher Name": st.column_config.TextColumn("Teacher का नाम"),
                             })
 
@@ -9414,8 +9424,10 @@ else:
                             for _r in _df.to_dict(orient="records"):
                                 _g = lambda k: ("" if (_r.get(k) is None or str(_r.get(k)).strip().lower() in ("nan", "none")) else " ".join(str(_r.get(k)).split()))
                                 if _g("Type") in _P7_TEACHER_ROLES and _g("Teacher Name"):
+                                    # Class Teacher: semester ke SABHI paper (paper tick ignore). Subject Teacher: jitne Paper tick, utne (koi nahi = sabhi)
+                                    _pp = ",".join(f"Paper {_k}" for _k in range(1, 7) if bool(_r.get(f"Paper {_k}"))) if _g("Type") == "Subject Teacher" else ""
                                     _o.append({"type": _g("Type"), "course": _g("Branch/Subject"), "scope": _g("Semester/Year"),
-                                               "paper": _g("Paper") if _g("Type") == "Subject Teacher" else "", "name": _g("Teacher Name")})
+                                               "paper": _pp, "name": _g("Teacher Name")})
                             return _o
 
                         if not _tn_can:
