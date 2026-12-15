@@ -134,10 +134,23 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
   <button id="undoBtn" type="button" style="display:none">↩️ Undo</button>
   <button id="signBtn" type="button">📝 Sign. List</button>
   <button id="saveBtn" type="button">💾 Save to Database</button>
+  <button id="uploadBtn" type="button">📤 Upload Image</button>
+  <input id="imgInput" type="file" accept="image/*" style="display:none">
+  <button id="camBtn" type="button">📷 Photo Khichein</button>
+  <input id="camInput" type="file" accept="image/*" capture="environment" style="display:none">
   <button id="printBtn" type="button">🖨️ Print</button>
 </div>
 <div id="marksSet"></div>
 <div id="signSet"></div>
+</div>
+<div id="camBox" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:#000;z-index:99999;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+  <div style="color:#fff;font:600 13px Arial;text-align:center;padding:0 10px;">📋 Marks wali list/copy poori frame me seedhi rakhein, roshni achhi ho, phir "Photo Lo" dabayein</div>
+  <video id="camVid" autoplay playsinline muted style="max-width:96%;max-height:72%;background:#111;"></video>
+  <div>
+    <button id="camSnap" type="button" style="padding:10px 22px;font-size:16px;font-weight:bold;cursor:pointer;">📸 Photo Lo</button>
+    <button id="camFlip" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">🔄 Camera badlein</button>
+    <button id="camClose" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">✖ Band</button>
+  </div>
 </div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, signing = false;
@@ -145,6 +158,8 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
   var btn = document.getElementById('modeBtn'), lbl = document.getElementById('modeLbl');
   var signBtn = document.getElementById('signBtn'), saveBtn = document.getElementById('saveBtn');
   var statusLbl = document.getElementById('statusLbl');
+  var uploadBtn = document.getElementById('uploadBtn'), imgInput = document.getElementById('imgInput');
+  var lastFillNonce = null;
 
   function normMark(t) { t = (t || '').trim(); if (/^a(b)?$/i.test(t)) { return 'AB'; } if (/^[0-9]+([.][0-9]+)?$/.test(t)) { var r = Math.floor(parseFloat(t) + 0.5); return (r < 10 ? '0' : '') + r; } return t; }
   function normCell(td) { var o = td.textContent || ''; var n = normMark(o); if (n !== o) { td.textContent = n; } return n; }
@@ -206,12 +221,95 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     tot.classList.add('has'); wd.classList.add('has');
   }
 
+  // 📷 Direct photo: live camera kholkar photo lo (na chale to phone ka camera / file chooser khulega)
+  function camSend(src, w, h) {
+    var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(w, h));
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    var cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(src, 0, 0, cv.width, cv.height);
+    post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+  }
+  var camBtn = document.getElementById('camBtn'), camInput = document.getElementById('camInput');
+  var camBox = document.getElementById('camBox'), camVid = document.getElementById('camVid');
+  var camStream = null, camFacing = 'environment';
+  function camStop() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    camVid.srcObject = null; camBox.style.display = 'none';
+  }
+  function camStart() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camInput.value = ''; camInput.click(); return; }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: camFacing, width: {ideal: 2560}, height: {ideal: 1440}}, audio: false}).then(function(st) {
+      camStream = st; camVid.srcObject = st; camBox.style.display = 'flex';
+      try { camVid.play(); } catch (e) {}
+    }).catch(function() {
+      statusLbl.textContent = '⚠️ Live camera nahi khula (permission/device) — phone camera / file se photo chunein';
+      camInput.value = ''; camInput.click();
+    });
+  }
+  camBtn.addEventListener('click', camStart);
+  document.getElementById('camClose').addEventListener('click', camStop);
+  document.getElementById('camFlip').addEventListener('click', function() { camFacing = (camFacing === 'environment') ? 'user' : 'environment'; camStart(); });
+  document.getElementById('camSnap').addEventListener('click', function() {
+    if (!camVid.videoWidth) { return; }
+    statusLbl.textContent = '⏳ Photo se numbers padh raha hoon...';
+    camSend(camVid, camVid.videoWidth, camVid.videoHeight);
+    camStop();
+  });
+  camInput.addEventListener('change', function() {
+    var f = camInput.files && camInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Photo padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() { camSend(im, im.width, im.height); };
+      im.onerror = function() { statusLbl.textContent = '❌ Photo khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
+  // 📤 Image upload: photo/screenshot chhota karke Python ko bhejte hain; wahan se padhe numbers wapas cells me bharte hain
+  uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
+  imgInput.addEventListener('change', function() {
+    var f = imgInput.files && imgInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Image padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() { camSend(im, im.width, im.height); };
+      im.onerror = function() { statusLbl.textContent = '❌ Image khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
+  function applyFill(fl) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#marksSet tbody tr'));
+    var n = 0;
+    rows.forEach(function(tr, i) {
+      var vals = fl.marks[i] || [];
+      var eds = tr.querySelectorAll('td.ed');
+      for (var j = 0; j < eds.length; j++) {
+        var v = (vals[j] == null ? '' : String(vals[j])).trim();
+        if (v !== '') { eds[j].textContent = v; n++; }
+      }
+      calcRow(tr);
+    });
+    setMode(true);   // check/sudhaar karke Save kar sakein
+    statusLbl.textContent = fl.msg || ('✅ ' + n + ' cells bhare');
+  }
+
   function setSign(on) {
     if (on && editing) { setMode(false); }
     signing = on;
     document.body.classList.toggle('signmode', on);
     signBtn.textContent = on ? '↩️ Marks List (वापस)' : '📝 Sign. List';
-    btn.disabled = on; saveBtn.disabled = on;
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on; camBtn.disabled = on;
     lbl.textContent = on ? 'Mode: 📝 Sign. List' : 'Mode: 🖨️ Print Ready';
   }
   function setMode(on) {
@@ -253,6 +351,17 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
       });
       td.addEventListener('input', function() { calcRow(td.parentElement); });
       td.addEventListener('blur', function() { normCell(td); calcRow(td.parentElement); });
+      // Cursor hamesha text ke RIGHT (end) me aaye: focus / click par caret end me
+      function caretEnd() {
+        if (td.contentEditable !== 'true') { return; }
+        try {
+          var r = document.createRange(); r.selectNodeContents(td); r.collapse(false);
+          var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+        } catch (e) {}
+      }
+      td.addEventListener('focus', function() { caretEnd(); setTimeout(caretEnd, 0); });
+      td.addEventListener('mouseup', function() { setTimeout(caretEnd, 0); });
+      td.addEventListener('touchend', function() { setTimeout(caretEnd, 0); });
     });
     document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);   // Database se aaye marks ka Total/green/In Words
     editing = false;
@@ -266,7 +375,13 @@ _F5_SHELL_HTML = r"""<!DOCTYPE html>
     document.getElementById('dyn').textContent = a.css;
     if (a.dom_sig !== domSig) { domSig = a.dom_sig; build(a); }
     saveBtn.style.display = a.can_save ? '' : 'none';
+    uploadBtn.style.display = a.can_save ? '' : 'none';
+    camBtn.style.display = a.can_save ? '' : 'none';
     statusLbl.textContent = a.status || '';
+    if (a.fill && a.fill.sig === a.data_sig && a.fill.nonce !== lastFillNonce) {
+      lastFillNonce = a.fill.nonce;
+      applyFill(a.fill);
+    }
     post("streamlit:setFrameHeight", {height: 650});
   }
 
@@ -746,6 +861,114 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
 
 
 @st.cache_resource(show_spinner=False)
+# ==========================================================
+# 📥📤 S7.1 / S7.2 / S7.3 — Excel Download / Upload (marks) helpers
+# Upload ke numbers foil ke cells me "fill" ke roop me bharte hain -> jaanch karke foil ka 💾 Save dabayein.
+# Matching: pehle "Application No.", na mile to Roll No. / Unique ID se.
+# ==========================================================
+def _p7_xl_read(upload, apps, rolls, cols):
+    """Excel/CSV padhkar list ke har student ke liye [len(cols) values] banata hai.
+    Return: (rows, info, err)  rows[i] = [str,...] ; info = dict(hit, nomatch, bad, cells, missing)"""
+    try:
+        _b = upload.getvalue()
+        if upload.name.lower().endswith(".csv"):
+            _df = pd.read_csv(io.BytesIO(_b), dtype=str, keep_default_na=False)
+        else:
+            _df = pd.read_excel(io.BytesIO(_b), dtype=str, keep_default_na=False)
+    except Exception as _e:
+        return None, None, f"Excel पढ़ने में समस्या: {_e}"
+    _df.columns = [" ".join(str(c).split()) for c in _df.columns]
+    _lc = {c.lower(): c for c in _df.columns}
+    _app_c = _lc.get("application no.") or _lc.get("application no") or _lc.get("admission application number")
+    _roll_c = None
+    for _k in ("roll no./unique id", "roll no./ student name", "roll no.", "unique id"):
+        if _k in _lc:
+            _roll_c = _lc[_k]
+            break
+    if not (_app_c or _roll_c):
+        return None, None, "Excel में 'Application No.' या Roll No./Unique ID column नहीं मिला। कृपया Download की हुई Excel का ही उपयोग करें।"
+    _missing = [c for c in cols if c.lower() not in _lc]
+    if len(_missing) == len(cols):
+        return None, None, "Marks वाला column नहीं मिला (" + ", ".join(cols) + ")। शायद Excel किसी और CCE/फ़ॉर्मेट की है।"
+    _ck = lambda v: re.sub(r"\.0+$", "", str(v).strip()).upper()
+    _app_pos = {_ck(a): i for i, a in enumerate(apps) if a}
+    _roll_pos = {}
+    for _i, _rl in enumerate(rolls):
+        if _rl:
+            _roll_pos.setdefault(_ck(_rl), _i)
+    _rows = [[""] * len(cols) for _ in apps]
+    _hit, _nom, _bad, _cells = set(), 0, [], 0
+    for _ri in range(len(_df)):
+        _pos = None
+        if _app_c:
+            _pos = _app_pos.get(_ck(_df.iloc[_ri][_app_c]))
+        if _pos is None and _roll_c:
+            _pos = _roll_pos.get(_ck(_df.iloc[_ri][_roll_c]))
+        if _pos is None:
+            if any(str(_df.iloc[_ri][c]).strip() for c in _df.columns):
+                _nom += 1
+            continue
+        _hit.add(_pos)
+        for _j, _cn in enumerate(cols):
+            _col = _lc.get(_cn.lower())
+            if not _col:
+                continue
+            _cv = _cce_mark_fmt(_df.iloc[_ri][_col])
+            if _cv == "":
+                continue
+            _ok = _cv == "AB"
+            if not _ok:
+                try:
+                    float(_cv)
+                    _ok = True
+                except ValueError:
+                    _ok = False
+            if _ok:
+                _rows[_pos][_j] = _cv
+                _cells += 1
+            else:
+                _bad.append(str(_pos + 1))
+    return _rows, {"hit": len(_hit), "nomatch": _nom, "bad": sorted(set(_bad), key=int), "cells": _cells, "missing": _missing}, None
+
+
+def _p7_xl_panel(kp, df_cur, df_blank, fname, apps, rolls, cols, can_edit, fill_key, sig, to_marks, status_key, caption):
+    """Foil ke upar 'Excel Download / Upload' expander."""
+    with st.expander("📥📤 Excel से Download / Upload (marks)", expanded=False):
+        st.caption(caption)
+        _c1, _c2 = st.columns(2)
+        with _c1:
+            try:
+                st.download_button("⬇️ Excel Download (अभी के marks के साथ)", data=dataframe_to_excel_bytes(df_cur, "CCE Marks"),
+                                   file_name=f"{fname}.xlsx",
+                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                   key=f"{kp}_xl_dl", use_container_width=True)
+                st.download_button("⬇️ खाली Excel Download (सिर्फ़ नाम, marks खाली)", data=dataframe_to_excel_bytes(df_blank, "CCE Marks"),
+                                   file_name=f"{fname} - Blank.xlsx",
+                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                   key=f"{kp}_xl_dl_blank", use_container_width=True)
+            except Exception as _e:
+                st.error(f"Excel बनाने में समस्या: {_e}")
+        with _c2:
+            if not can_edit:
+                st.info("🔒 Excel Upload सिर्फ़ Full Admin / P7 role के लिए है।")
+                return
+            _up = st.file_uploader("📤 भरी हुई Excel चुनें (.xlsx / .xls / .csv)", type=["xlsx", "xls", "csv"], key=f"{kp}_xl_up")
+            if _up is not None and st.button("✅ Excel के numbers foil में भरें", type="primary", key=f"{kp}_xl_apply", use_container_width=True):
+                _rows, _info, _err = _p7_xl_read(_up, apps, rolls, cols)
+                if _err:
+                    st.error("❌ " + _err)
+                else:
+                    _msg = f"✅ Excel से {_info['hit']}/{len(apps)} छात्रों के {_info['cells']} numbers भरे — जाँचकर 💾 Save करें"
+                    if _info["nomatch"]:
+                        _msg += f" (⚠️ {_info['nomatch']} Excel rows इस list में नहीं मिलीं)"
+                    if _info["bad"]:
+                        _msg += " (⚠️ नंबर/AB के अलावा कुछ और लिखा था — S.No.: " + ", ".join(_info["bad"][:15]) + ")"
+                    st.session_state[fill_key] = {"nonce": f"xl{time.time_ns()}", "sig": sig,
+                                                  "marks": [to_marks(r) for r in _rows], "msg": _msg}
+                    st.session_state[status_key] = ""
+                    st.success(_msg)
+
+
 def _p7_get_foil_component_f7():
     """F7 ka alag two-way component (F5 wale se bilkul alag folder/naam)."""
     import tempfile
@@ -1105,10 +1328,21 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
   <button id="saveBtn" type="button">💾 Save to Database</button>
   <button id="uploadBtn" type="button">📤 Upload Image</button>
   <input id="imgInput" type="file" accept="image/*" style="display:none">
+  <button id="camBtn" type="button">📷 Photo Khichein</button>
+  <input id="camInput" type="file" accept="image/*" capture="environment" style="display:none">
   <button id="printBtn" type="button">🖨️ Print</button>
 </div>
 <div id="marksSet"></div>
 <div id="blankSet"></div>
+</div>
+<div id="camBox" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:#000;z-index:99999;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+  <div style="color:#fff;font:600 13px Arial;text-align:center;padding:0 10px;">📋 Marks wali list/copy poori frame me seedhi rakhein, roshni achhi ho, phir "Photo Lo" dabayein</div>
+  <video id="camVid" autoplay playsinline muted style="max-width:96%;max-height:72%;background:#111;"></video>
+  <div>
+    <button id="camSnap" type="button" style="padding:10px 22px;font-size:16px;font-weight:bold;cursor:pointer;">📸 Photo Lo</button>
+    <button id="camFlip" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">🔄 Camera badlein</button>
+    <button id="camClose" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">✖ Band</button>
+  </div>
 </div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, blanking = false;
@@ -1183,6 +1417,57 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     setHdr('.h-max', mx === null ? '' : String(Math.round(mx * 100) / 100), 14);
   }
 
+  // 📷 Direct photo: live camera kholkar photo lo (na chale to phone ka camera / file chooser khulega)
+  function camSend(src, w, h) {
+    var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(w, h));
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    var cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(src, 0, 0, cv.width, cv.height);
+    post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+  }
+  var camBtn = document.getElementById('camBtn'), camInput = document.getElementById('camInput');
+  var camBox = document.getElementById('camBox'), camVid = document.getElementById('camVid');
+  var camStream = null, camFacing = 'environment';
+  function camStop() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    camVid.srcObject = null; camBox.style.display = 'none';
+  }
+  function camStart() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camInput.value = ''; camInput.click(); return; }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: camFacing, width: {ideal: 2560}, height: {ideal: 1440}}, audio: false}).then(function(st) {
+      camStream = st; camVid.srcObject = st; camBox.style.display = 'flex';
+      try { camVid.play(); } catch (e) {}
+    }).catch(function() {
+      statusLbl.textContent = '⚠️ Live camera nahi khula (permission/device) — phone camera / file se photo chunein';
+      camInput.value = ''; camInput.click();
+    });
+  }
+  camBtn.addEventListener('click', camStart);
+  document.getElementById('camClose').addEventListener('click', camStop);
+  document.getElementById('camFlip').addEventListener('click', function() { camFacing = (camFacing === 'environment') ? 'user' : 'environment'; camStart(); });
+  document.getElementById('camSnap').addEventListener('click', function() {
+    if (!camVid.videoWidth) { return; }
+    statusLbl.textContent = '⏳ Photo se numbers padh raha hoon...';
+    camSend(camVid, camVid.videoWidth, camVid.videoHeight);
+    camStop();
+  });
+  camInput.addEventListener('change', function() {
+    var f = camInput.files && camInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Photo padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() { camSend(im, im.width, im.height); };
+      im.onerror = function() { statusLbl.textContent = '❌ Photo khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
   // 📤 Image upload: photo/screenshot chhota karke Python ko bhejte hain; wahan se padhe numbers wapas cells me bharte hain
   uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
   imgInput.addEventListener('change', function() {
@@ -1224,7 +1509,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     blanking = on;
     document.body.classList.toggle('blankmode', on);
     blankBtn.textContent = on ? '↩️ Marks List (वापस)' : '📄 Blank List';
-    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on;
+    btn.disabled = on; saveBtn.disabled = on; uploadBtn.disabled = on; camBtn.disabled = on;
     lbl.textContent = on ? 'Mode: 📄 Blank List' : 'Mode: 🖨️ Print Ready';
   }
   function setMode(on) {
@@ -1266,6 +1551,17 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
       });
       td.addEventListener('input', recalc);
       td.addEventListener('blur', function() { normCell(td); recalc(); });
+      // Cursor hamesha text ke RIGHT (end) me aaye: focus / click par caret end me
+      function caretEnd() {
+        if (td.contentEditable !== 'true') { return; }
+        try {
+          var r = document.createRange(); r.selectNodeContents(td); r.collapse(false);
+          var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+        } catch (e) {}
+      }
+      td.addEventListener('focus', function() { caretEnd(); setTimeout(caretEnd, 0); });
+      td.addEventListener('mouseup', function() { setTimeout(caretEnd, 0); });
+      td.addEventListener('touchend', function() { setTimeout(caretEnd, 0); });
     });
     editing = false;
     document.body.classList.remove('entry');
@@ -1281,6 +1577,7 @@ _UEF_SHELL_HTML = r"""<!DOCTYPE html>
     recalc();
     saveBtn.style.display = a.can_save ? '' : 'none';
     uploadBtn.style.display = a.can_save ? '' : 'none';
+    camBtn.style.display = a.can_save ? '' : 'none';
     statusLbl.textContent = a.status || '';
     if (a.fill && a.fill.sig === a.data_sig && a.fill.nonce !== lastFillNonce) {
       lastFillNonce = a.fill.nonce;
@@ -1410,11 +1707,11 @@ def _p7_get_foil_component_uef():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_uef_v3")
+            _d = os.path.join(_root, "_p7_foil_component_uef_v4")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_UEF_SHELL_HTML))
-            return components.declare_component("p7_foil_marks_component_uef_v3", path=_d)
+            return components.declare_component("p7_foil_marks_component_uef_v4", path=_d)
         except Exception:
             continue
     return None
@@ -1481,11 +1778,11 @@ def _p7_get_foil_component():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_v3")
+            _d = os.path.join(_root, "_p7_foil_component_v4")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_F5_SHELL_HTML))
-            return components.declare_component("p7_foil_marks_component_v3", path=_d)
+            return components.declare_component("p7_foil_marks_component_v4", path=_d)
         except Exception:
             continue
     return None
@@ -9573,6 +9870,7 @@ else:
                         td.ab { color:#d00; }
                         td.low { color:#d00 !important; background:#ffd6d6; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
                         body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; background:#fffde7; }
+body.entry td.ed { text-align:right !important; padding-right:8px !important; direction:ltr; unicode-bidi:plaintext; }
                         body.entry td.ed:focus { outline:2px solid #0b57d0; }
                         .note { border:1px solid #000; padding:5px; font-size:9px; line-height:1.2; margin-bottom:10px; text-align:justify; }
                         .sg { font-size:10px; line-height:1.6; font-weight:bold; }
@@ -9587,6 +9885,17 @@ else:
                             _u_dom_sig = _hl_u.md5((_u_css + _u_pages + _u_blank_pages).encode("utf-8")).hexdigest()[:12]
                             _u_can_edit = role in ["full_admin", "p7_role"]
                             _u_hdr = {"exam": _u_cce, "subject": _u_subject, "paper": _u_paper_label, "minpass": _u_min_show}
+
+                            # 📥📤 Excel Download / Upload (chuna hua CCE ke marks)
+                            _u_xcol = f"{_u_cce} Marks"
+                            _u_xrows = [{"S.No.": _i + 1, "Roll No./Unique ID": _u_rolls[_i], "Student Name": _u_clean(records_list[_i].get("Student Name", "")),
+                                         "Application No.": _u_apps[_i], _u_xcol: _u_marks[_i]} for _i in range(_u_total_n)]
+                            _u_xdf = pd.DataFrame(_u_xrows, columns=["S.No.", "Roll No./Unique ID", "Student Name", "Application No.", _u_xcol])
+                            _u_xdf_b = _u_xdf.copy(); _u_xdf_b[_u_xcol] = ""
+                            _u_xname = _p15_safe(f"S7.1 {_u_cce} {_u_paper_label} - {selected_subject} {_u_scope_lbl} - {st.session_state.get('p7_session_pick', '')}".replace("  ", " "))
+                            _p7_xl_panel("p7_uef", _u_xdf, _u_xdf_b, _u_xname, _u_apps, _u_rolls, [_u_xcol], bool(_u_can_edit and _u_paper_key),
+                                         "p7_uef_fill", _u_data_sig, lambda r: r[0], "p7_uef_status",
+                                         f"1️⃣ Excel Download करें → 2️⃣ '{_u_xcol}' column में numbers भरें (नंबर या AB) → 3️⃣ यहाँ Upload करके 'foil में भरें' दबाएँ → 4️⃣ जाँचकर foil का 💾 Save दबाएँ। (Application No. / Roll No. column बदलें नहीं; सिर्फ़ चुने हुए {_u_cce} के marks सेव होते हैं।)")
 
                             _u_comp = _p7_get_foil_component_uef()
                             if _u_comp is None:
@@ -9886,6 +10195,7 @@ td.f { font-size:__FS8__px; }
 td.tot.has, td.wd.has { font-size:__FS10__px; font-weight:bold; }
 td.hi { background:#92d050; -webkit-print-color-adjust:exact; print-color-adjust:exact; font-weight:bold; }
 body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
+body.entry td.ed { text-align:right !important; padding-right:8px !important; direction:ltr; unicode-bidi:plaintext; }
 body.entry td.ed:focus { outline:2px solid #0b57d0; }
 #signSet { display:none; }
 body.signmode #signSet { display:block; }
@@ -9901,6 +10211,29 @@ body.signmode #marksSet { display:none; }
                                 )
                                 _f5_dom_sig = _hashlib_f5.md5((_f5_css + f5_pages_html + f5_sign_html).encode("utf-8")).hexdigest()[:12]
 
+                                # 📥📤 Excel Download / Upload (CCE-I / II / III)
+                                _f5_rolls = []
+                                for _r in records_list:
+                                    if _f5_show_uid:
+                                        _f5_rolls.append(_f5_clean(_r.get("_orig_roll", "")) if _f5_first_hdr == "Roll No." else _f5_clean(_r.get("Unique Id", _r.get("Unique ID", ""))))
+                                    else:
+                                        _f5_rolls.append(_f5_clean(_r.get("Roll No.", "")))
+                                _f5_xc = ["CCE-I", "CCE-II", "CCE-III"]
+                                _f5_xrows = []
+                                for _i, _r in enumerate(records_list):
+                                    _d = {"S.No.": _i + 1, "Roll No./Unique ID": _f5_rolls[_i], "Student Name": _f5_clean(_r.get("Student Name", "")), "Application No.": _f5_apps[_i]}
+                                    for _c, _cn in enumerate(_f5_xc):
+                                        _d[_cn] = _f5_vals[_i][_c]
+                                    _d["Total (auto)"] = _f5_calc_total(_f5_vals[_i])
+                                    _f5_xrows.append(_d)
+                                _f5_xdf = pd.DataFrame(_f5_xrows, columns=["S.No.", "Roll No./Unique ID", "Student Name", "Application No."] + _f5_xc + ["Total (auto)"])
+                                _f5_xdf_b = _f5_xdf.copy()
+                                for _cn in _f5_xc + ["Total (auto)"]:
+                                    _f5_xdf_b[_cn] = ""
+                                _f5_xname = _p15_safe(f"S7.2 {_f5_paper} - {_f5_exam} - {st.session_state.get('p7_session_pick', '')}".replace("  ", " "))
+                                _p7_xl_panel("p7_f5", _f5_xdf, _f5_xdf_b, _f5_xname, _f5_apps, _f5_rolls, _f5_xc, bool(_f5_can_edit and _f5_paper),
+                                             "p7_f5_fill", _f5_data_sig, lambda r: r, "p7_f5_status",
+                                             "1️⃣ Excel Download करें → 2️⃣ CCE-I / CCE-II / CCE-III में numbers भरें (नंबर या AB) → 3️⃣ यहाँ Upload करके 'foil में भरें' दबाएँ → 4️⃣ जाँचकर foil का 💾 Save दबाएँ। (Total अपने-आप बनता है; Application No. / Roll No. column बदलें नहीं। Save के लिए ऊपर Subject/Paper चुनना ज़रूरी है।)")
                                 _f5_comp = _p7_get_foil_component()
                                 if _f5_comp is None:
                                     st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
@@ -9910,8 +10243,42 @@ body.signmode #marksSet { display:none; }
                                         prefill_html=_f5_fill_html, topn=int(F5_TOPN), data_sig=_f5_data_sig,
                                         dom_sig=_f5_dom_sig, can_save=bool(_f5_can_edit and _f5_paper),
                                         status=st.session_state.get("p7_f5_status", ""),
+                                        fill=(st.session_state.get("p7_f5_fill") if (st.session_state.get("p7_f5_fill") or {}).get("sig") == _f5_data_sig else None),
                                         key="p7_f5_foil_component", default=None
                                     )
+                                    # 📤 / 📷 Image se aaya hua data -> OCR -> cells me bharne ke liye wapas bhejo
+                                    if isinstance(_f5_ret, dict) and _f5_ret.get("action") == "ocr" and _f5_can_edit:
+                                        _f5_nonce_o = str(_f5_ret.get("nonce"))
+                                        if st.session_state.get("p7_f5_last_ocr_nonce") != _f5_nonce_o:
+                                            st.session_state["p7_f5_last_ocr_nonce"] = _f5_nonce_o
+                                            if _f5_ret.get("sig") != _f5_data_sig:
+                                                st.session_state["p7_f5_status"] = "⚠️ List बदल गई थी, दोबारा Upload करें"
+                                                st.rerun()
+                                            else:
+                                                with st.spinner("🔍 Image से numbers पढ़े जा रहे हैं..."):
+                                                    _f5_ocr_rows, _f5_ocr_err = _p7_f7_ocr_image(_f5_ret.get("image"), 1)
+                                                if _f5_ocr_err:
+                                                    st.session_state["p7_f5_status"] = f"❌ {pd.Timestamp.now(tz='Asia/Kolkata').strftime('%I:%M %p')} Upload fail: {_f5_ocr_err}"
+                                                    st.rerun()
+                                                else:
+                                                    _f5_match = _p7_match_ocr(_f5_ocr_rows, _f5_rolls)
+                                                    _f5_fm, _f5_hit = [], 0
+                                                    for _i in range(_f5_total):
+                                                        _o = _f5_match[_i]
+                                                        _flat = ["", "", ""]
+                                                        if _o is not None:
+                                                            _f5_hit += 1
+                                                            _pv = ((_o.get("papers") or [[]])[0]) or []
+                                                            for _c, _cv in enumerate(list(_pv)[:3]):
+                                                                _cv = _f5_norm(_cv)
+                                                                if _f5_valid(_cv):
+                                                                    _flat[_c] = _cv
+                                                        _f5_fm.append(_flat)
+                                                    _f5_fn = sum(1 for _r2 in _f5_fm for _v in _r2 if _v != "")
+                                                    _f5_msg_o = f"✅ Image se {_f5_hit}/{_f5_total} students के {_f5_fn} numbers भरे — जाँचकर 💾 Save करें"
+                                                    st.session_state["p7_f5_fill"] = {"nonce": _f5_nonce_o, "sig": _f5_data_sig, "marks": _f5_fm, "msg": _f5_msg_o}
+                                                    st.session_state["p7_f5_status"] = ""
+                                                    st.rerun()
                                     # 💾 Foil ke "Save to Database" button se aaya hua data -> Master Database
                                     if isinstance(_f5_ret, dict) and _f5_ret.get("action") == "save" and _f5_can_edit:
                                         _nonce = str(_f5_ret.get("nonce"))
@@ -10093,6 +10460,36 @@ body.signmode #marksSet { display:none; }
                               {_f6_pages}
                             </body></html>
                             """
+                            # 📥 Excel Download (isi list ki)
+                            try:
+                                _f6_xrows = []
+                                for _i, _rec in enumerate(records_list):
+                                    _rl = _f6_clean(_rec.get("_orig_roll", _rec.get("Roll No.", ""))) if _f6_has_roll else _f6_clean(_rec.get("Unique Id", _rec.get("Unique ID", "")))
+                                    _d = {"S.No.": _i + 1, _f6_roll_hdr: _rl, "Name": _f6_clean(_rec.get("Student Name", "")).upper(),
+                                          "Father Name": _f6_clean(_rec.get("Father Name", "")).upper()}
+                                    _rc = _f6_cells[_i]
+                                    for _k, _cv in enumerate(_rc, start=1):
+                                        _d[f"P-{_k}"] = _cv
+                                    _gt = ""
+                                    if _rc and all(_c != "" for _c in _rc):
+                                        _sm = 0.0
+                                        for _c in _rc:
+                                            if "AB" not in _c.upper():
+                                                try:
+                                                    _sm += float(_c)
+                                                except ValueError:
+                                                    pass
+                                        _sm = round(_sm, 2)
+                                        _gt = str(int(_sm)) if _sm == int(_sm) else str(_sm)
+                                    _d["Total"] = _gt
+                                    _f6_xrows.append(_d)
+                                _f6_xname = _p15_safe(f"S7.3 CCE List - {_f6_filter_txt} {_f6_scope} - {st.session_state.get('p7_session_pick', '')}".replace("  ", " "))
+                                st.download_button("⬇️ Excel Download (यही list)", data=dataframe_to_excel_bytes(pd.DataFrame(_f6_xrows), "CCE List"),
+                                                   file_name=f"{_f6_xname}.xlsx",
+                                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                   key="p7_f6_xl_dl")
+                            except Exception as _f6_xe:
+                                st.error(f"Excel बनाने में समस्या: {_f6_xe}")
                             st.components.v1.html(_p7_pdf_inject(_f6_html), height=650, scrolling=True)
 
                         # --- फ़ॉर्मेट 7: CCE LIST — har Paper (Paper-1..Paper-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
