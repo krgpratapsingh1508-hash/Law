@@ -1008,6 +1008,88 @@ def _p7_get_foil_component_f7():
 GEMINI_OCR_MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite"]   # ✏️ sirf tab, jab Google se models ki list na mile
 
 
+# 👩‍🏫 Teacher Names (P7): Class Teacher / Subject Teacher ke naam — S7.2 (Subject Teacher), S7.3 & S7.4 (Class Teacher) ki aakhri page ke Sign ke neeche
+# List "Lock" hone par hi naam chhapta hai. File: p7_teacher_names.json  (P15 ke backup ZIP me bhi jaati hai)
+_P7_TEACHER_ROLES = ["Class Teacher", "Subject Teacher"]
+
+
+def _p7_teacher_file():
+    try:
+        _b = os.path.dirname(os.path.abspath(__file__))
+    except NameError:
+        _b = os.getcwd()
+    return os.path.join(_b, "p7_teacher_names.json")
+
+
+def _p7_teacher_load():
+    if "p7_teacher_data" not in st.session_state:
+        _d = {}
+        try:
+            with open(_p7_teacher_file(), "r", encoding="utf-8") as _fh:
+                _d = json.load(_fh) or {}
+        except Exception:
+            _d = {}
+        if not isinstance(_d, dict):
+            _d = {}
+        _d.setdefault("locked", False)
+        _d.setdefault("rows", [])
+        st.session_state["p7_teacher_data"] = _d
+    return st.session_state["p7_teacher_data"]
+
+
+def _p7_teacher_save(d):
+    st.session_state["p7_teacher_data"] = d
+    try:
+        with open(_p7_teacher_file(), "w", encoding="utf-8") as _fh:
+            json.dump(d, _fh, ensure_ascii=False, indent=1)
+    except Exception:
+        pass
+
+
+def _p7_tn_norm(v):
+    return " ".join(str(v if v is not None else "").split()).upper()
+
+
+def _p7_tn_paper(v):
+    return re.sub(r"\s+", "", str(v if v is not None else "")).lower().replace("paper-", "paper")
+
+
+def _p7_teacher_name(role_label, course="", scope="", paper=""):
+    """Lock ho tabhi naam deta hai. Khali Branch/Semester/Paper = 'sabhi' (kam specific match). Sabse specific row jeetti hai."""
+    d = _p7_teacher_load()
+    if not d.get("locked"):
+        return ""
+    course = "" if str(course).strip().lower() in ("all subjects", "all") else course
+    scope = "" if str(scope).strip().lower() == "all years" else scope
+    best, best_sc = "", -1
+    for r in d.get("rows", []):
+        if r.get("type") != role_label or not str(r.get("name", "")).strip():
+            continue
+        sc = 0
+        ok = True
+        for key, val, nf in (("course", course, _p7_tn_norm), ("scope", scope, _p7_tn_norm), ("paper", paper, _p7_tn_paper)):
+            rv = str(r.get(key, "") or "").strip()
+            if not rv:
+                continue
+            if nf(rv) == nf(val):
+                sc += 1
+            else:
+                ok = False
+                break
+        if ok and sc > best_sc:
+            best, best_sc = str(r.get("name", "")).strip(), sc
+    return best
+
+
+def _p7_teacher_sign_html(role_label, name):
+    import html as _h
+    nm = (_h.escape(name) + "<br>") if name else ""
+    return ('<div class="tsign" style="display:flex;justify-content:flex-end;margin-top:34px;padding-right:12px;page-break-inside:avoid;break-inside:avoid;">'
+            '<div style="text-align:center;min-width:230px;font:bold 12px Arial,sans-serif;color:#000;">'
+            '<div style="height:38px;"></div>'
+            f'<div style="border-top:1px solid #000;padding-top:3px;">{nm}{role_label}</div></div></div>')
+
+
 # 📚 Paper ke hisab se Subject yaad rakhna: (Year/Sem + Paper) -> Subject  (S7.1 me type karo, S7.2 me wahi Paper ke sath aayega)
 def _p7_subj_file():
     try:
@@ -4755,6 +4837,7 @@ def _p15_data_files():
            ("P7", CCE_ROSTER_FILE, CCE_ROSTER_FILE),
            ("P7", CCE_MARKS_FILE, CCE_MARKS_FILE),                    # CCE ke numbers (asli file)
            ("P7", os.path.basename(_p7_subj_file()), _p7_subj_file()),  # Paper -> Subject naam
+           ("P7", os.path.basename(_p7_teacher_file()), _p7_teacher_file()),  # Class / Subject Teacher ke naam
            ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
            ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE)]
@@ -4846,6 +4929,12 @@ def _p15_panel_excels():
         for (no, title), sheets7 in zip(_P15_S7, s7):   # sub-panel ka folder nahi: ek Excel, har semester ki sheet
             out.append(("P7", _p15_safe(f"{no}-{title}") + ".xlsx", _p15_xlsx(sheets7)))
 
+    _tn_rows = _p7_teacher_load().get("rows", [])
+    if _tn_rows:
+        _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
+                                "Paper": r.get("paper", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
+        out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
+
     p8 = p8_load()
     if not p8.empty:
         out.append(("P8", "Project & Viva Marks.xlsx",
@@ -4894,7 +4983,7 @@ def p15_restore_panels_from_zip(data):
     import zipfile
     simple = {os.path.basename(f): f for f in (DYNAMIC_LISTS_FILE, CCE_ROSTER_FILE, CCE_MARKS_FILE, P8_MARKS_FILE,
                                                P9_FILE, P9_CFG_FILE, P9U_FILE, _p7_subj_file(),
-                                               "p1_dropdown_config_schema.json")}
+                                               _p7_teacher_file(), "p1_dropdown_config_schema.json")}
     settings = {os.path.basename(f): f for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)}
     n = 0
@@ -4923,7 +5012,7 @@ def p15_restore_panels_from_zip(data):
     if n:
         st.cache_data.clear()
         for k in ("dynamic_lists", "p1_dropdown_schemas", "panel_names", "notice_text",
-                  "pre_login_config", "column_mappings", "p7_paper_subject_map"):
+                  "pre_login_config", "column_mappings", "p7_paper_subject_map", "p7_teacher_data"):
             st.session_state.pop(k, None)
     return n
 
@@ -9294,6 +9383,65 @@ else:
                 if _p7_sub is None:
                     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                     st.subheader("📝 1. CCE Data Entry Desk & 22-Columns Student List")
+                    with st.expander("👩‍🏫 Teacher Names — Class Teacher / Subject Teacher (Sign के नीचे छपेंगे)", expanded=False):
+                        _tn = _p7_teacher_load()
+                        _tn_locked = bool(_tn.get("locked"))
+                        _tn_can = role in ["full_admin", "p7_role"]
+                        st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
+                                   "Branch / Semester / Paper खाली छोड़ने का मतलब 'सभी'। नाम तभी छपेगा जब list 🔒 **Lock** होगी; Lock न हो तो सिर्फ़ sign की लाइन छपेगी।")
+                        _tn_sub_opts, _tn_cols = [""], ["Type", "Branch/Subject", "Semester/Year", "Paper", "Teacher Name"]
+                        for _c in ("Subject", "Branch"):
+                            if _c in p7_authorized_db.columns:
+                                _tn_sub_opts += sorted({" ".join(str(x).split()) for x in p7_authorized_db[_c].dropna().astype(str) if str(x).strip() and str(x).strip().lower() != "nan"} - set(_tn_sub_opts))
+                        _tn_scope_opts = [""] + ["1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
+                                                 "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"]
+                        _tn_base = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
+                                                  "Paper": r.get("paper", ""), "Teacher Name": r.get("name", "")} for r in _tn.get("rows", [])], columns=_tn_cols)
+                        _tn_ver = st.session_state.get("p7_teacher_ver", 0)
+                        _tn_ed = st.data_editor(
+                            _tn_base, hide_index=True, use_container_width=True, key=f"p7_teacher_editor_{_tn_ver}",
+                            num_rows="fixed" if (_tn_locked or not _tn_can) else "dynamic", disabled=bool(_tn_locked or not _tn_can),
+                            column_config={
+                                "Type": st.column_config.SelectboxColumn("Type", options=_P7_TEACHER_ROLES, required=True),
+                                "Branch/Subject": st.column_config.SelectboxColumn("Branch/Subject (खाली = सभी)", options=_tn_sub_opts),
+                                "Semester/Year": st.column_config.SelectboxColumn("Semester/Year (खाली = सभी)", options=_tn_scope_opts),
+                                "Paper": st.column_config.SelectboxColumn("Paper (Subject Teacher के लिए)", options=["", "Paper 1", "Paper 2", "Paper 3", "Paper 4", "Paper 5", "Paper 6"]),
+                                "Teacher Name": st.column_config.TextColumn("Teacher का नाम"),
+                            })
+
+                        def _tn_rows_from(_df):
+                            _o = []
+                            for _r in _df.to_dict(orient="records"):
+                                _g = lambda k: ("" if (_r.get(k) is None or str(_r.get(k)).strip().lower() in ("nan", "none")) else " ".join(str(_r.get(k)).split()))
+                                if _g("Type") in _P7_TEACHER_ROLES and _g("Teacher Name"):
+                                    _o.append({"type": _g("Type"), "course": _g("Branch/Subject"), "scope": _g("Semester/Year"),
+                                               "paper": _g("Paper") if _g("Type") == "Subject Teacher" else "", "name": _g("Teacher Name")})
+                            return _o
+
+                        if not _tn_can:
+                            st.info("🔒 Teacher list सिर्फ़ Full Admin / P7 role बदल सकते हैं।")
+                        else:
+                            _tn_c1, _tn_c2 = st.columns(2)
+                            with _tn_c1:
+                                if not _tn_locked and st.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
+                                    _tn["rows"] = _tn_rows_from(_tn_ed)
+                                    _p7_teacher_save(_tn)
+                                    st.session_state["p7_teacher_ver"] = _tn_ver + 1
+                                    st.rerun()
+                            with _tn_c2:
+                                if _tn_locked:
+                                    if st.button("🔓 Unlock करें (बदलाव के लिए)", key="p7_teacher_unlock", use_container_width=True):
+                                        _tn["locked"] = False
+                                        _p7_teacher_save(_tn)
+                                        st.rerun()
+                                else:
+                                    if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
+                                        _tn["rows"] = _tn_rows_from(_tn_ed)
+                                        _tn["locked"] = True
+                                        _p7_teacher_save(_tn)
+                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1
+                                        st.rerun()
+                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। Save/Lock करने पर लागू होंगे।")
                 
                     st.markdown(
                         '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
@@ -10112,6 +10260,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
 
                                 # 📄 Marks pages (Code No. foil)
                                 f5_pages_html = ""
+                                _f5_sign_html = _p7_teacher_sign_html("Subject Teacher", _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _f5_paper))
                                 for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
                                     _rows_html = ""
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
@@ -10153,6 +10302,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
                                         <tbody>{_rows_html}</tbody>
                                       </table>
                                       <div class="note">नोट: Total = CCE-I, CCE-II, CCE-III में से सबसे अधिक (Highest) {int(F5_TOPN)} अंकों का योग।</div>
+                                      {_f5_sign_html if (_pstart + F5_ROWS_PER_PAGE >= _f5_total) else ""}
                                     </div>
                                     """
 
@@ -10406,6 +10556,7 @@ body.signmode #marksSet { display:none; }
                             )
                             _f6_roll_hdr = "Roll No." if _f6_has_roll else "Unique ID"
                             _f6_pages = ""
+                            _f6_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option))
                             for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
                                 _rows = ""
                                 for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
@@ -10447,6 +10598,7 @@ body.signmode #marksSet { display:none; }
                                     <thead><tr><th>S. No.</th><th>{_f6_roll_hdr}</th><th>Name</th><th>Father Name</th>{_f6_th}<th>Total</th></tr></thead>
                                     <tbody>{_rows}</tbody>
                                   </table>
+                                  {_f6_sign_html if (_ps + F6_ROWS_PER_PAGE >= _f6_total_rows) else ""}
                                 </div>"""
                             _f6_html = f"""
                             <html><head><meta charset="utf-8"><style>
@@ -10589,7 +10741,9 @@ body.signmode #marksSet { display:none; }
                             _f7_total_rows = len(records_list)
                             _f7_apps = [_f7_clean(_r.get("Admission Application Number", "")) for _r in records_list]
 
-                            def _f7_page(rows_html):
+                            _f7_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option))
+
+                            def _f7_page(rows_html, last=False):
                                 return f"""
                                 <div class="page">
                                   {_f7_head}
@@ -10602,6 +10756,7 @@ body.signmode #marksSet { display:none; }
                                     <tbody>{rows_html}</tbody>
                                   </table>
                                   <div class="note">नोट: Total = CCE-1, CCE-2, CCE-3 में से सबसे अधिक (Highest) {int(F7_TOPN)} अंकों का योग।</div>
+                                  {_f7_sign_html if last else ""}
                                 </div>"""
 
                             _f7_pages, _f7_blank_pages = "", ""
@@ -10643,8 +10798,9 @@ body.signmode #marksSet { display:none; }
                                     _brows += (
                                         f"<tr><td class='b'>{_i + 1}</td><td>{_html_f7.escape(_roll)}</td>{_btds}</tr>"
                                     )
-                                _f7_pages += _f7_page(_rows)
-                                _f7_blank_pages += _f7_page(_brows)
+                                _f7_lastp = (_ps + F7_ROWS_PER_PAGE >= _f7_total_rows)
+                                _f7_pages += _f7_page(_rows, _f7_lastp)
+                                _f7_blank_pages += _f7_page(_brows, _f7_lastp)
 
                             _f7_css = """body { font-family: Arial, sans-serif; margin: 8px; background:#fff; color:#000; }
 .bar { text-align:right; margin-bottom:8px; }
