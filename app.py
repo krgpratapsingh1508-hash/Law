@@ -10244,6 +10244,7 @@ td:nth-child(n+3) { white-space:nowrap; }
 .ab { color:#d00; font-weight:bold; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 td.ab { color:#d00; font-weight:bold; }
 body.entry td.ed { outline:1px dashed #c9a400; outline-offset:-2px; }
+body.entry td.ed { text-align:right !important; padding-right:8px !important; direction:ltr; unicode-bidi:plaintext; }
 body.entry td.ed:focus { outline:2px solid #0b57d0; }
 #blankSet { display:none; }
 body.blankmode #blankSet { display:block; }
