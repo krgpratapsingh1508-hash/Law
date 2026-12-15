@@ -601,6 +601,17 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
       });
       td.addEventListener('input', function() { calcRow(td.parentElement); });
       td.addEventListener('blur', function() { normCell(td); calcRow(td.parentElement); });
+      // Cursor hamesha text ke RIGHT (end) me aaye: focus / click par caret end me
+      function caretEnd() {
+        if (td.contentEditable !== 'true') { return; }
+        try {
+          var r = document.createRange(); r.selectNodeContents(td); r.collapse(false);
+          var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+        } catch (e) {}
+      }
+      td.addEventListener('focus', function() { caretEnd(); setTimeout(caretEnd, 0); });
+      td.addEventListener('mouseup', function() { setTimeout(caretEnd, 0); });
+      td.addEventListener('touchend', function() { setTimeout(caretEnd, 0); });
     });
     document.querySelectorAll('#marksSet tbody tr').forEach(calcRow);
     editing = false;
@@ -744,11 +755,11 @@ def _p7_get_foil_component_f7():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p7_foil_component_f7_v4")
+            _d = os.path.join(_root, "_p7_foil_component_f7_v5")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_F7_SHELL_HTML))
-            return components.declare_component("p7_foil_marks_component_f7_v4", path=_d)
+            return components.declare_component("p7_foil_marks_component_f7_v5", path=_d)
         except Exception:
             continue
     return None
