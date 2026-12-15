@@ -402,10 +402,21 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
   <button id="saveBtn" type="button">💾 Save to Database</button>
   <button id="uploadBtn" type="button">📤 Upload Image</button>
   <input id="imgInput" type="file" accept="image/*" style="display:none">
+  <button id="camBtn" type="button">📷 Photo Khichein</button>
+  <input id="camInput" type="file" accept="image/*" capture="environment" style="display:none">
   <button id="printBtn" type="button">🖨️ Print</button>
 </div>
 <div id="marksSet"></div>
 <div id="blankSet"></div>
+</div>
+<div id="camBox" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:#000;z-index:99999;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+  <div style="color:#fff;font:600 13px Arial;text-align:center;padding:0 10px;">📋 Marks wali list/copy poori frame me seedhi rakhein, roshni achhi ho, phir "Photo Lo" dabayein</div>
+  <video id="camVid" autoplay playsinline muted style="max-width:96%;max-height:72%;background:#111;"></video>
+  <div>
+    <button id="camSnap" type="button" style="padding:10px 22px;font-size:16px;font-weight:bold;cursor:pointer;">📸 Photo Lo</button>
+    <button id="camFlip" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">🔄 Camera badlein</button>
+    <button id="camClose" type="button" style="padding:10px 14px;font-size:16px;cursor:pointer;">✖ Band</button>
+  </div>
 </div>
 <script>
   var A = null, domSig = null, cells = [], editing = false, blanking = false;
@@ -424,6 +435,60 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     window.parent.postMessage(m, "*");
   }
 
+  // Image/camera frame ko chhota karke Python (OCR) ko bhejna
+  function sendImg(src, w, h) {
+    var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(w, h));
+    var cv = document.createElement('canvas');
+    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    var cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(src, 0, 0, cv.width, cv.height);
+    post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
+  }
+
+  // 📷 Direct photo: live camera kholkar photo lo (na chale to phone ka camera / file chooser khulega)
+  var camBtn = document.getElementById('camBtn'), camInput = document.getElementById('camInput');
+  var camBox = document.getElementById('camBox'), camVid = document.getElementById('camVid');
+  var camStream = null, camFacing = 'environment';
+  function camStop() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    camVid.srcObject = null; camBox.style.display = 'none';
+  }
+  function camStart() {
+    if (camStream) { camStream.getTracks().forEach(function(t) { t.stop(); }); camStream = null; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camInput.value = ''; camInput.click(); return; }
+    navigator.mediaDevices.getUserMedia({video: {facingMode: camFacing, width: {ideal: 2560}, height: {ideal: 1440}}, audio: false}).then(function(st) {
+      camStream = st; camVid.srcObject = st; camBox.style.display = 'flex';
+      try { camVid.play(); } catch (e) {}
+    }).catch(function() {
+      statusLbl.textContent = '⚠️ Live camera nahi khula (permission/device) — phone camera / file se photo chunein';
+      camInput.value = ''; camInput.click();
+    });
+  }
+  camBtn.addEventListener('click', camStart);
+  document.getElementById('camClose').addEventListener('click', camStop);
+  document.getElementById('camFlip').addEventListener('click', function() { camFacing = (camFacing === 'environment') ? 'user' : 'environment'; camStart(); });
+  document.getElementById('camSnap').addEventListener('click', function() {
+    if (!camVid.videoWidth) { return; }
+    var w = camVid.videoWidth, h = camVid.videoHeight;
+    statusLbl.textContent = '⏳ Photo se numbers padh raha hoon...';
+    sendImg(camVid, w, h);
+    camStop();
+  });
+  camInput.addEventListener('change', function() {
+    var f = camInput.files && camInput.files[0];
+    if (!f) { return; }
+    statusLbl.textContent = '⏳ Photo padh raha hoon...';
+    var rd = new FileReader();
+    rd.onload = function() {
+      var im = new Image();
+      im.onload = function() { sendImg(im, im.width, im.height); };
+      im.onerror = function() { statusLbl.textContent = '❌ Photo khul nahi payi'; };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+
   // 📤 Image upload: photo/screenshot ko chhota karke Python ko bhejte hain; wahan se padhe hue numbers wapas cells me bharte hain
   uploadBtn.addEventListener('click', function() { imgInput.value = ''; imgInput.click(); });
   imgInput.addEventListener('change', function() {
@@ -433,15 +498,7 @@ _F7_SHELL_HTML = r"""<!DOCTYPE html>
     var rd = new FileReader();
     rd.onload = function() {
       var im = new Image();
-      im.onload = function() {
-        var MAXD = 2000, sc = Math.min(1, MAXD / Math.max(im.width, im.height));
-        var cv = document.createElement('canvas');
-        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
-        var cx = cv.getContext('2d');
-        cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-        cx.drawImage(im, 0, 0, cv.width, cv.height);
-        post("streamlit:setComponentValue", {value: {action: "ocr", nonce: String(Date.now()), sig: A.data_sig, image: cv.toDataURL('image/jpeg', 0.88)}, dataType: "json"});
-      };
+      im.onload = function() { sendImg(im, im.width, im.height); };
       im.onerror = function() { statusLbl.textContent = '❌ Image khul nahi payi'; };
       im.src = rd.result;
     };
