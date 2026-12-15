@@ -9399,7 +9399,7 @@ else:
                 if _p7_sub is None:
                     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                     st.subheader("📝 1. CCE Data Entry Desk & 22-Columns Student List")
-                    with st.expander("👩‍🏫 Teacher Names — Class Teacher / Subject Teacher (Sign के नीचे छपेंगे)", expanded=False):
+                    with st.expander("👩‍🏫 Teacher Names — Class Teacher / Subject Teacher (Sign के नीचे छपेंगे)", expanded=bool(st.session_state.get("p7_teacher_open") or _p7_teacher_load().get("locked"))):
                         _tn = _p7_teacher_load()
                         _tn_locked = bool(_tn.get("locked"))
                         _tn_can = role in ["full_admin", "p7_role"]
@@ -9443,10 +9443,23 @@ else:
                             st.session_state[_tn_wk_key] = [dict(_r, _id=_i) for _i, _r in enumerate(_tn.get("rows", []))]
                             st.session_state[_tn_wk_key + "_next"] = len(st.session_state[_tn_wk_key])
                         _tn_wk = st.session_state[_tn_wk_key]
+                        st.session_state["p7_teacher_open"] = True
                         _tn_desig_opts = list(_tn.get("designations") or _P7_DEFAULT_DESIGNATIONS)
 
+                        if _tn_locked:
+                            _tn_show = []
+                            for _x in _tn.get("rows", []):
+                                _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
+                                _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
+                                _tn_show.append({"Type": _x.get("type", ""), "Branch/Subject": _x.get("course", "") or "सभी", "Semester/Year": _x.get("scope", "") or "सभी",
+                                                 "Papers": ", ".join(_pn) if _pn else ("सभी" if _x.get("type") == "Subject Teacher" else "—"),
+                                                 "Designation": _x.get("designation", ""), "Teacher का नाम": _x.get("name", "")})
+                            if _tn_show:
+                                st.dataframe(pd.DataFrame(_tn_show), hide_index=True, use_container_width=True)
+                            else:
+                                st.info("List खाली है।")
                         _tn_del = None
-                        for _r in _tn_wk:
+                        for _r in ([] if _tn_locked else _tn_wk):
                             _i = _r["_id"]
                             _kp = f"p7tn_{_tn_ver}_{_i}"
                             with st.container(border=True):
@@ -9478,7 +9491,7 @@ else:
                         if _tn_del is not None:
                             st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
                             st.rerun()
-                        if not _tn_wk:
+                        if not _tn_wk and not _tn_locked:
                             st.info("अभी कोई Teacher नहीं जुड़ा। नीचे '➕ नया Teacher जोड़ें' दबाएँ।")
 
                         def _tn_rows_from(_rows):
