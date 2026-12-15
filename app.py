@@ -10202,6 +10202,120 @@ body.blankmode #marksSet { display:none; }
                             _f7_data_sig = _hashlib_f7.md5(("|".join(_f7_apps) + "##" + _f7_scope_key.upper() + "##" + str(_f7_n)).encode("utf-8")).hexdigest()[:12]
                             _f7_dom_sig = _hashlib_f7.md5((_f7_css + _f7_pages + _f7_blank_pages).encode("utf-8")).hexdigest()[:12]
 
+                            # ==========================================================
+                            # 📥📤 S7.4 (F4): Excel se Download / Upload (CCE-1/2/3 marks)
+                            # Download = isi list (Filters + Semester/Year) ki Excel, jisme abhi ke saved marks bhi hain.
+                            # Upload   = Excel me bhare numbers foil ke cells me aa jaate hain -> jaanch kar foil ke "💾 Save" se Database me jaate hain.
+                            # Matching: pehle "Application No.", na mile to Roll No. / Unique ID se.
+                            # ==========================================================
+                            def _f7_xl_cols():
+                                _c = ["S.No.", _f7_roll_hdr, "Student Name", "Application No."]
+                                for _k in range(1, _f7_n + 1):
+                                    _c += [f"Paper-{_k} CCE-1", f"Paper-{_k} CCE-2", f"Paper-{_k} CCE-3", f"Paper-{_k} Total (auto)"]
+                                return _c
+
+                            def _f7_xl_build(_blank=False):
+                                _rows = []
+                                for _i, _rec in enumerate(records_list):
+                                    _r = {"S.No.": _i + 1, _f7_roll_hdr: _f7_rolls[_i], "Student Name": _f7_clean(_rec.get("Student Name", "")),
+                                          "Application No.": _f7_apps[_i]}
+                                    for _k, _pn in enumerate(_f7_papers, start=1):
+                                        _vals = _f7_idx.get(_cce_key(_f7_apps[_i], _f7_scope_key, _pn)) if _f7_apps[_i] else None
+                                        _vals = ([_f7_norm(v) for v in _vals] if (_vals and not _blank) else ["", "", ""])
+                                        _vals = (list(_vals) + ["", "", ""])[:3]
+                                        for _c, _v in enumerate(_vals, start=1):
+                                            _r[f"Paper-{_k} CCE-{_c}"] = _v
+                                        _r[f"Paper-{_k} Total (auto)"] = _f7_total(_vals)
+                                    _rows.append(_r)
+                                return dataframe_to_excel_bytes(pd.DataFrame(_rows, columns=_f7_xl_cols()), "CCE Marks")
+
+                            _f7_xl_name = _p15_safe(f"CCE List F4 - {_f7_filter_txt} {_f7_scope} - {st.session_state.get('p7_session_pick', '')}".replace("  ", " "))
+                            with st.expander("📥📤 Excel से Download / Upload (CCE-1/2/3 marks)", expanded=False):
+                                st.caption("1️⃣ नीचे से Excel Download करें  →  2️⃣ उसमें सिर्फ़ CCE-1/2/3 के numbers भरें (नंबर या AB)  →  3️⃣ वही Excel यहाँ Upload करें  →  4️⃣ foil में numbers आ जाएँगे, जाँचकर foil का 💾 Save दबाएँ।  (Total अपने-आप बनता है; 'Application No.' / Roll No. / Unique ID column बदलें नहीं।)")
+                                _xl_c1, _xl_c2 = st.columns(2)
+                                with _xl_c1:
+                                    try:
+                                        st.download_button("⬇️ Excel Download (अभी के marks के साथ)", data=_f7_xl_build(False),
+                                                           file_name=f"{_f7_xl_name}.xlsx",
+                                                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                           key="p7_f7_xl_dl", use_container_width=True)
+                                        st.download_button("⬇️ खाली Excel Download (सिर्फ़ नाम, marks खाली)", data=_f7_xl_build(True),
+                                                           file_name=f"{_f7_xl_name} - Blank.xlsx",
+                                                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                           key="p7_f7_xl_dl_blank", use_container_width=True)
+                                    except Exception as _xl_e:
+                                        st.error(f"Excel बनाने में समस्या: {_xl_e}")
+                                with _xl_c2:
+                                    if not _f7_can_edit:
+                                        st.info("🔒 Excel Upload सिर्फ़ Full Admin / P7 role के लिए है।")
+                                    else:
+                                        _xl_up = st.file_uploader("📤 भरी हुई Excel चुनें (.xlsx / .xls / .csv)", type=["xlsx", "xls", "csv"],
+                                                                  key=f"p7_f7_xl_up_{st.session_state.get('p7_f7_xl_ver', 0)}")
+                                        if _xl_up is not None and st.button("✅ Excel के numbers foil में भरें", type="primary",
+                                                                            key="p7_f7_xl_apply", use_container_width=True):
+                                            try:
+                                                _xl_bytes = _xl_up.getvalue()
+                                                if _xl_up.name.lower().endswith(".csv"):
+                                                    _xdf = pd.read_csv(io.BytesIO(_xl_bytes), dtype=str, keep_default_na=False)
+                                                else:
+                                                    _xdf = pd.read_excel(io.BytesIO(_xl_bytes), dtype=str, keep_default_na=False)
+                                                _xdf.columns = [" ".join(str(c).split()) for c in _xdf.columns]
+                                                _lc = {c.lower(): c for c in _xdf.columns}
+                                                _app_c = _lc.get("application no.") or _lc.get("application no") or _lc.get("admission application number")
+                                                _roll_c = _lc.get(_f7_roll_hdr.lower()) or _lc.get("roll no.") or _lc.get("unique id")
+                                                _need = [f"Paper-{_k} CCE-{_c}" for _k in range(1, _f7_n + 1) for _c in (1, 2, 3)]
+                                                _miss = [c for c in _need if c.lower() not in _lc]
+                                                if not (_app_c or _roll_c):
+                                                    st.error("❌ Excel में 'Application No.' या Roll No./Unique ID column नहीं मिला। कृपया Download की हुई Excel का ही उपयोग करें।")
+                                                elif len(_miss) == len(_need):
+                                                    st.error(f"❌ CCE columns नहीं मिले (जैसे 'Paper-1 CCE-1')। शायद Excel किसी और Semester/Paper-count की है (अभी Paper-1 से Paper-{_f7_n} चाहिए)।")
+                                                else:
+                                                    _clean_key = lambda v: re.sub(r"\.0+$", "", str(v).strip())
+                                                    _app_pos = {_clean_key(a).upper(): i for i, a in enumerate(_f7_apps) if a}
+                                                    _roll_pos = {}
+                                                    for _i, _rl in enumerate(_f7_rolls):
+                                                        if _rl:
+                                                            _roll_pos.setdefault(_clean_key(_rl).upper(), _i)
+                                                    _fill_x = [[""] * (_f7_n * 3) for _ in range(_f7_total_rows)]
+                                                    _hit_x, _nom_x, _bad_x, _cells_x = set(), 0, [], 0
+                                                    for _ri in range(len(_xdf)):
+                                                        _pos = None
+                                                        if _app_c:
+                                                            _pos = _app_pos.get(_clean_key(_xdf.iloc[_ri][_app_c]).upper())
+                                                        if _pos is None and _roll_c:
+                                                            _pos = _roll_pos.get(_clean_key(_xdf.iloc[_ri][_roll_c]).upper())
+                                                        if _pos is None:
+                                                            if any(str(_xdf.iloc[_ri][c]).strip() for c in _xdf.columns):
+                                                                _nom_x += 1
+                                                            continue
+                                                        _hit_x.add(_pos)
+                                                        for _k in range(1, _f7_n + 1):
+                                                            for _c in (1, 2, 3):
+                                                                _col = _lc.get(f"paper-{_k} cce-{_c}")
+                                                                if not _col:
+                                                                    continue
+                                                                _cv = _f7_norm(_xdf.iloc[_ri][_col])
+                                                                if _cv == "":
+                                                                    continue
+                                                                if _f7_valid(_cv):
+                                                                    _fill_x[_pos][(_k - 1) * 3 + (_c - 1)] = _cv
+                                                                    _cells_x += 1
+                                                                else:
+                                                                    _bad_x.append(f"{_pos + 1}")
+                                                    _msg_x = f"✅ Excel से {len(_hit_x)}/{_f7_total_rows} छात्रों के {_cells_x} numbers भरे — जाँचकर 💾 Save करें"
+                                                    if _nom_x:
+                                                        _msg_x += f" (⚠️ {_nom_x} Excel rows इस list में नहीं मिलीं)"
+                                                    if _bad_x:
+                                                        _msg_x += " (⚠️ नंबर/AB के अलावा कुछ और लिखा था — S.No.: " + ", ".join(sorted(set(_bad_x), key=int)[:15]) + ")"
+                                                    st.session_state["p7_f7_fill"] = {"nonce": f"xl{time.time_ns()}", "sig": _f7_data_sig,
+                                                                                      "marks": _fill_x, "msg": _msg_x}
+                                                    st.session_state["p7_f7_status"] = ""
+                                                    if _miss:
+                                                        st.warning("⚠️ ये columns Excel में नहीं थे (छोड़े गए): " + ", ".join(_miss[:6]) + (" ..." if len(_miss) > 6 else ""))
+                                                    st.success(_msg_x)
+                                            except Exception as _xl_up_e:
+                                                st.error(f"Excel पढ़ने में समस्या: {_xl_up_e}")
+
                             _f7_comp = _p7_get_foil_component_f7()
                             if _f7_comp is None:
                                 st.error("⚠️ Foil component बन नहीं पाया (फ़ाइल लिखने की अनुमति नहीं)। कृपया सुनिश्चित करें कि app वाला folder writable है।")
