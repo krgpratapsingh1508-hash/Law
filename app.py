@@ -1011,6 +1011,7 @@ GEMINI_OCR_MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite"]   # ✏️ 
 # 👩‍🏫 Teacher Names (P7): Class Teacher / Subject Teacher ke naam — S7.2 (Subject Teacher), S7.3 & S7.4 (Class Teacher) ki aakhri page ke Sign ke neeche
 # List "Lock" hone par hi naam chhapta hai. File: p7_teacher_names.json  (P15 ke backup ZIP me bhi jaati hai)
 _P7_TEACHER_ROLES = ["Class Teacher", "Subject Teacher"]
+_P7_DEFAULT_DESIGNATIONS = ["Guest Faculty", "Visiting Faculty"]   # Designation scroll-list ke shuru ke options (naye 👉 UI se aur jod sakte hain)
 
 
 def _p7_teacher_file():
@@ -1034,6 +1035,7 @@ def _p7_teacher_load():
         _d.setdefault("locked", False)
         _d.setdefault("rows", [])
         st.session_state["p7_teacher_data"] = _d
+    st.session_state["p7_teacher_data"].setdefault("designations", list(_P7_DEFAULT_DESIGNATIONS))
     return st.session_state["p7_teacher_data"]
 
 
@@ -1054,14 +1056,14 @@ def _p7_tn_paper(v):
     return re.sub(r"\s+", "", str(v if v is not None else "")).lower().replace("paper-", "paper")
 
 
-def _p7_teacher_name(role_label, course="", scope="", paper=""):
-    """Lock ho tabhi naam deta hai. Khali Branch/Semester/Paper = 'sabhi' (kam specific match). Sabse specific row jeetti hai."""
+def _p7_teacher_row(role_label, course="", scope="", paper=""):
+    """Lock ho tabhi row deta hai. Khali Branch/Semester/Paper = 'sabhi' (kam specific match). Sabse specific row jeetti hai."""
     d = _p7_teacher_load()
     if not d.get("locked"):
-        return ""
+        return {}
     course = "" if str(course).strip().lower() in ("all subjects", "all") else course
     scope = "" if str(scope).strip().lower() == "all years" else scope
-    best, best_sc = "", -1
+    best, best_sc = {}, -1
     for r in d.get("rows", []):
         if r.get("type") != role_label or not str(r.get("name", "")).strip():
             continue
@@ -1081,13 +1083,23 @@ def _p7_teacher_name(role_label, course="", scope="", paper=""):
                 ok = False
                 break
         if ok and sc > best_sc:
-            best, best_sc = str(r.get("name", "")).strip(), sc
+            best, best_sc = r, sc
     return best
 
 
-def _p7_teacher_sign_html(role_label, name):
+def _p7_teacher_name(role_label, course="", scope="", paper=""):
+    return str(_p7_teacher_row(role_label, course, scope, paper).get("name", "")).strip()
+
+
+def _p7_teacher_desig(role_label, course="", scope="", paper=""):
+    return str(_p7_teacher_row(role_label, course, scope, paper).get("designation", "")).strip()
+
+
+def _p7_teacher_sign_html(role_label, name, desig=""):
     import html as _h
     nm = (_h.escape(name) + "<br>") if name else ""
+    if name and str(desig or "").strip():   # naam ke neeche Designation (Guest Faculty / Visiting Faculty ...)
+        nm += "(" + _h.escape(str(desig).strip()) + ")<br>"
     return ('<div class="tsign" style="display:flex;justify-content:flex-end;margin-top:34px;padding-right:12px;page-break-inside:avoid;break-inside:avoid;">'
             '<div style="text-align:center;min-width:230px;font:bold 12px Arial,sans-serif;color:#000;">'
             '<div style="height:38px;"></div>'
@@ -4936,7 +4948,7 @@ def _p15_panel_excels():
     _tn_rows = _p7_teacher_load().get("rows", [])
     if _tn_rows:
         _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
-                                "Paper": r.get("paper", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
+                                "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
         out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
 
     p8 = p8_load()
@@ -9392,51 +9404,117 @@ else:
                         _tn_locked = bool(_tn.get("locked"))
                         _tn_can = role in ["full_admin", "p7_role"]
                         st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
-                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है (Paper tick की ज़रूरत नहीं)। **Subject Teacher** के लिए जिस Paper (1 से 6) के नाम चाहिए उसे ✔ tick करें — एक से ज़्यादा Paper भी tick कर सकते हैं (कोई tick नहीं = सभी Paper)। नाम तभी छपेगा जब list 🔒 **Lock** होगी; Lock न हो तो सिर्फ़ sign की लाइन छपेगी।")
-                        _tn_sub_opts, _tn_cols = [""], ["Type", "Branch/Subject", "Semester/Year"] + [f"Paper {_k}" for _k in range(1, 7)] + ["Teacher Name"]
+                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है। **Subject Teacher** के लिए नीचे **Papers** बॉक्स में Paper का **नाम** चुनें — एक से ज़्यादा भी चुन सकते हैं (कुछ नहीं चुना = सभी Paper)। "
+                                   "**Designation** (Guest Faculty / Visiting Faculty ...) नाम के नीचे छपेगी। नाम तभी छपेगा जब list 🔒 **Lock** होगी।")
+                        _tn_sub_opts = [""]
                         for _c in ("Subject", "Branch"):
                             if _c in p7_authorized_db.columns:
                                 _tn_sub_opts += sorted({" ".join(str(x).split()) for x in p7_authorized_db[_c].dropna().astype(str) if str(x).strip() and str(x).strip().lower() != "nan"} - set(_tn_sub_opts))
                         _tn_scope_opts = [""] + ["1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
                                                  "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"]
-                        def _tn_row_disp(r):
-                            _ps = {_p7_tn_paper(x) for x in str(r.get("paper", "") or "").split(",") if x.strip()}
-                            _d = {"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", "")}
-                            for _k in range(1, 7):
-                                _d[f"Paper {_k}"] = (f"paper{_k}" in _ps)
-                            _d["Teacher Name"] = r.get("name", "")
-                            return _d
-                        _tn_base = pd.DataFrame([_tn_row_disp(r) for r in _tn.get("rows", [])], columns=_tn_cols)
                         _tn_ver = st.session_state.get("p7_teacher_ver", 0)
-                        _tn_ed = st.data_editor(
-                            _tn_base, hide_index=True, use_container_width=True, key=f"p7_teacher_editor_{_tn_ver}",
-                            num_rows="fixed" if (_tn_locked or not _tn_can) else "dynamic", disabled=bool(_tn_locked or not _tn_can),
-                            column_config={
-                                "Type": st.column_config.SelectboxColumn("Type", options=_P7_TEACHER_ROLES, required=True),
-                                "Branch/Subject": st.column_config.SelectboxColumn("Branch/Subject (खाली = सभी)", options=_tn_sub_opts),
-                                "Semester/Year": st.column_config.SelectboxColumn("Semester/Year (खाली = सभी)", options=_tn_scope_opts),
-                                **{f"Paper {_k}": st.column_config.CheckboxColumn(f"Paper {_k}", default=False, width="small") for _k in range(1, 7)},
-                                "Teacher Name": st.column_config.TextColumn("Teacher का नाम"),
-                            })
+                        _tn_dis = bool(_tn_locked or not _tn_can)
+                        _tn_confirm_opts = ["Not Confirmation", "Confirmation"]
 
-                        def _tn_rows_from(_df):
+                        def _tn_paper_n(_scope):
+                            _m = re.search(r"(\d+)", str(_scope))
+                            if not _m:
+                                return 6
+                            _n = int(_m.group(1))
+                            if "sem" in str(_scope).lower():
+                                return 6 if _n <= 6 else 5
+                            if "year" in str(_scope).lower():
+                                return 6 if _n <= 3 else 5
+                            return 6
+
+                        def _tn_paper_labels(_course, _scope):
+                            """{Paper ka NAAM: 'Paper k'} — naam wahi jo S7.1 me likha gaya; naam na mile to hi 'Paper k'."""
+                            _out = {}
+                            for _k in range(1, _tn_paper_n(_scope) + 1):
+                                _nm = " ".join(str(_p7_subj_get(_scope, f"Paper {_k}", _course or None) or "").split())
+                                _lab = _nm or f"Paper {_k}"
+                                if _lab in _out:
+                                    _lab = f"{_lab} (Paper {_k})"
+                                _out[_lab] = f"Paper {_k}"
+                            return _out
+
+                        _tn_wk_key = f"p7_tn_work_{_tn_ver}"
+                        if _tn_wk_key not in st.session_state:
+                            st.session_state[_tn_wk_key] = [dict(_r, _id=_i) for _i, _r in enumerate(_tn.get("rows", []))]
+                            st.session_state[_tn_wk_key + "_next"] = len(st.session_state[_tn_wk_key])
+                        _tn_wk = st.session_state[_tn_wk_key]
+                        _tn_desig_opts = list(_tn.get("designations") or _P7_DEFAULT_DESIGNATIONS)
+
+                        _tn_del = None
+                        for _r in _tn_wk:
+                            _i = _r["_id"]
+                            _kp = f"p7tn_{_tn_ver}_{_i}"
+                            with st.container(border=True):
+                                _c1, _c2, _c3 = st.columns([1, 1.4, 1])
+                                _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
+                                _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
+                                _r["course"] = _c2.selectbox("Branch/Subject (खाली = सभी)", _co, index=_co.index(_r.get("course") or ""), key=_kp + "_course", disabled=_tn_dis)
+                                _so = _tn_scope_opts + ([_r.get("scope")] if _r.get("scope") and _r.get("scope") not in _tn_scope_opts else [])
+                                _r["scope"] = _c3.selectbox("Semester/Year (खाली = सभी)", _so, index=_so.index(_r.get("scope") or ""), key=_kp + "_scope", disabled=_tn_dis)
+
+                                if _r["type"] == "Subject Teacher":
+                                    _lab = _tn_paper_labels(_r["course"], _r["scope"])
+                                    _have = {_p7_tn_paper(_x) for _x in str(_r.get("paper", "") or "").split(",") if _x.strip()}
+                                    _dflt = [_l for _l, _v in _lab.items() if _p7_tn_paper(_v) in _have]
+                                    _pick = st.multiselect("Papers (Paper का नाम चुनें — कुछ नहीं चुना = सभी Paper)",
+                                                           list(_lab.keys()), default=_dflt, key=f"{_kp}_pap_{abs(hash((_r['course'], _r['scope'])))}", disabled=_tn_dis)
+                                    _r["paper"] = ",".join(_lab[_l] for _l in _pick)
+                                else:
+                                    _r["paper"] = ""
+                                    st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
+
+                                _d1, _d2, _d3 = st.columns([1.2, 1.6, 1])
+                                _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
+                                _r["designation"] = _d1.selectbox("Designation", _do, index=_do.index(_r.get("designation") or ""), key=_kp + "_desig", disabled=_tn_dis)
+                                _r["name"] = _d2.text_input("Teacher का नाम", value=_r.get("name", ""), key=_kp + "_name", disabled=_tn_dis)
+                                _rm = _d3.selectbox("🗑️ Row हटाएँ", _tn_confirm_opts, key=_kp + "_del", disabled=_tn_dis)
+                                if _rm == "Confirmation" and not _tn_dis:
+                                    _tn_del = _i
+                        if _tn_del is not None:
+                            st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
+                            st.rerun()
+                        if not _tn_wk:
+                            st.info("अभी कोई Teacher नहीं जुड़ा। नीचे '➕ नया Teacher जोड़ें' दबाएँ।")
+
+                        def _tn_rows_from(_rows):
                             _o = []
-                            for _r in _df.to_dict(orient="records"):
-                                _g = lambda k: ("" if (_r.get(k) is None or str(_r.get(k)).strip().lower() in ("nan", "none")) else " ".join(str(_r.get(k)).split()))
-                                if _g("Type") in _P7_TEACHER_ROLES and _g("Teacher Name"):
-                                    # Class Teacher: semester ke SABHI paper (paper tick ignore). Subject Teacher: jitne Paper tick, utne (koi nahi = sabhi)
-                                    _pp = ",".join(f"Paper {_k}" for _k in range(1, 7) if bool(_r.get(f"Paper {_k}"))) if _g("Type") == "Subject Teacher" else ""
-                                    _o.append({"type": _g("Type"), "course": _g("Branch/Subject"), "scope": _g("Semester/Year"),
-                                               "paper": _pp, "name": _g("Teacher Name")})
+                            for _r in _rows:
+                                _nm = " ".join(str(_r.get("name", "") or "").split())
+                                if _r.get("type") in _P7_TEACHER_ROLES and _nm:
+                                    _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
+                                               "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
+                                               "designation": _r.get("designation", "") or "", "name": _nm})
                             return _o
 
                         if not _tn_can:
                             st.info("🔒 Teacher list सिर्फ़ Full Admin / P7 role बदल सकते हैं।")
                         else:
+                            if not _tn_locked:
+                                _a1, _a2 = st.columns([1, 1.4])
+                                with _a1:
+                                    if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
+                                        _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
+                                        st.session_state[_tn_wk_key + "_next"] = _nid + 1
+                                        _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "name": ""})
+                                        st.rerun()
+                                with _a2:
+                                    _nd_c1, _nd_c2 = st.columns([2, 1])
+                                    _nd = _nd_c1.text_input("नई Designation जोड़ें", key=f"p7_tn_newdesig_{_tn_ver}", placeholder="जैसे: Guest Lecturer", label_visibility="collapsed")
+                                    if _nd_c2.button("➕ Designation", key="p7_tn_adddesig", use_container_width=True):
+                                        _ndv = " ".join(str(_nd).split())
+                                        if _ndv and _ndv.lower() not in [_x.lower() for _x in _tn_desig_opts]:
+                                            _tn["designations"] = _tn_desig_opts + [_ndv]
+                                            _p7_teacher_save(_tn)
+                                        st.rerun()
                             _tn_c1, _tn_c2 = st.columns(2)
                             with _tn_c1:
                                 if not _tn_locked and st.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
-                                    _tn["rows"] = _tn_rows_from(_tn_ed)
+                                    _tn["rows"] = _tn_rows_from(_tn_wk)
                                     _p7_teacher_save(_tn)
                                     st.session_state["p7_teacher_ver"] = _tn_ver + 1
                                     st.rerun()
@@ -9448,7 +9526,7 @@ else:
                                         st.rerun()
                                 else:
                                     if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
-                                        _tn["rows"] = _tn_rows_from(_tn_ed)
+                                        _tn["rows"] = _tn_rows_from(_tn_wk)
                                         _tn["locked"] = True
                                         _p7_teacher_save(_tn)
                                         st.session_state["p7_teacher_ver"] = _tn_ver + 1
@@ -10272,7 +10350,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
 
                                 # 📄 Marks pages (Code No. foil)
                                 f5_pages_html = ""
-                                _f5_sign_html = _p7_teacher_sign_html("Subject Teacher", _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _f5_paper))
+                                _f5_sign_html = _p7_teacher_sign_html("Subject Teacher", _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _f5_paper), _p7_teacher_desig("Subject Teacher", selected_subject, chosen_option, _f5_paper))
                                 for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
                                     _rows_html = ""
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
@@ -10568,7 +10646,7 @@ body.signmode #marksSet { display:none; }
                             )
                             _f6_roll_hdr = "Roll No." if _f6_has_roll else "Unique ID"
                             _f6_pages = ""
-                            _f6_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option))
+                            _f6_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option))
                             for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
                                 _rows = ""
                                 for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
@@ -10753,7 +10831,7 @@ body.signmode #marksSet { display:none; }
                             _f7_total_rows = len(records_list)
                             _f7_apps = [_f7_clean(_r.get("Admission Application Number", "")) for _r in records_list]
 
-                            _f7_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option))
+                            _f7_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option))
 
                             def _f7_page(rows_html, last=False):
                                 return f"""
