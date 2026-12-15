@@ -1091,15 +1091,25 @@ def _p7_teacher_name(role_label, course="", scope="", paper=""):
     return str(_p7_teacher_row(role_label, course, scope, paper).get("name", "")).strip()
 
 
+def _p7_teacher_place(role_label, course="", scope="", paper=""):
+    return str(_p7_teacher_row(role_label, course, scope, paper).get("place", "")).strip()
+
+
 def _p7_teacher_desig(role_label, course="", scope="", paper=""):
     return str(_p7_teacher_row(role_label, course, scope, paper).get("designation", "")).strip()
 
 
 def _p7_teacher_sign_html(role_label, name, desig=""):
     import html as _h
-    nm = (_h.escape(name) + "<br>") if name else ""
-    if name and str(desig or "").strip():   # naam ke neeche Designation (Guest Faculty / Visiting Faculty ...)
-        nm += "(" + _h.escape(str(desig).strip()) + ")<br>"
+    # Naam mile to sirf Naam + Designation chhapta hai (Class Teacher / Subject Teacher likha nahi jaata);
+    # naam na ho (list Lock nahi) to sign ki line ke neeche role ka naam hi chhapta hai.
+    if name:
+        nm = _h.escape(name)
+        if str(desig or "").strip():
+            nm += "<br>" + _h.escape(str(desig).strip())
+        role_label = ""
+    else:
+        nm = ""
     return ('<div class="tsign" style="display:flex;justify-content:flex-end;margin-top:34px;padding-right:12px;page-break-inside:avoid;break-inside:avoid;">'
             '<div style="text-align:center;min-width:230px;font:bold 12px Arial,sans-serif;color:#000;">'
             '<div style="height:38px;"></div>'
@@ -4948,7 +4958,7 @@ def _p15_panel_excels():
     _tn_rows = _p7_teacher_load().get("rows", [])
     if _tn_rows:
         _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
-                                "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
+                                "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Place": r.get("place", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
         out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
 
     p8 = p8_load()
@@ -9453,7 +9463,7 @@ else:
                                 _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
                                 _tn_show.append({"Type": _x.get("type", ""), "Branch/Subject": _x.get("course", "") or "सभी", "Semester/Year": _x.get("scope", "") or "सभी",
                                                  "Papers": ", ".join(_pn) if _pn else ("सभी" if _x.get("type") == "Subject Teacher" else "—"),
-                                                 "Designation": _x.get("designation", ""), "Teacher का नाम": _x.get("name", "")})
+                                                 "Designation": _x.get("designation", ""), "Teacher का नाम": _x.get("name", ""), "Place": _x.get("place", "")})
                             if _tn_show:
                                 st.dataframe(pd.DataFrame(_tn_show), hide_index=True, use_container_width=True)
                             else:
@@ -9481,10 +9491,11 @@ else:
                                     _r["paper"] = ""
                                     st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
 
-                                _d1, _d2, _d3 = st.columns([1.2, 1.6, 1])
+                                _d1, _d2, _d2b, _d3 = st.columns([1.1, 1.5, 1.1, 0.9])
                                 _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
                                 _r["designation"] = _d1.selectbox("Designation", _do, index=_do.index(_r.get("designation") or ""), key=_kp + "_desig", disabled=_tn_dis)
                                 _r["name"] = _d2.text_input("Teacher का नाम", value=_r.get("name", ""), key=_kp + "_name", disabled=_tn_dis)
+                                _r["place"] = _d2b.text_input("Place (S7.1 में छपेगा)", value=_r.get("place", ""), key=_kp + "_place", disabled=_tn_dis)
                                 _rm = _d3.selectbox("🗑️ Row हटाएँ", _tn_confirm_opts, key=_kp + "_del", disabled=_tn_dis)
                                 if _rm == "Confirmation" and not _tn_dis:
                                     _tn_del = _i
@@ -9501,7 +9512,7 @@ else:
                                 if _r.get("type") in _P7_TEACHER_ROLES and _nm:
                                     _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
                                                "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
-                                               "designation": _r.get("designation", "") or "", "name": _nm})
+                                               "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm})
                             return _o
 
                         if not _tn_can:
@@ -9513,7 +9524,7 @@ else:
                                     if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
                                         _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                                         st.session_state[_tn_wk_key + "_next"] = _nid + 1
-                                        _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "name": ""})
+                                        _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": ""})
                                         st.rerun()
                                 with _a2:
                                     _nd_c1, _nd_c2 = st.columns([2, 1])
@@ -10067,6 +10078,16 @@ else:
                             _u_right_span = _h_u.escape(f"{selected_subject.upper()} {_u_scope_lbl}".strip())
 
                             # ---------- Foil pages (F1 jaisa: har A4 par left + right block) ----------
+                            # 👩‍🏫 Name of Examiner = Subject Teacher "Naam (Designation)" ; Place = Teacher list ka Place (list Lock hone par)
+                            _u_tn_nm = _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
+                            _u_tn_ds = _p7_teacher_desig("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
+                            _u_tn_pl = _p7_teacher_place("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
+                            _u_exam_txt = (_h_u.escape(_u_tn_nm) + (f" ({_h_u.escape(_u_tn_ds)})" if _u_tn_ds else "")) if _u_tn_nm else ""
+                            _u_exam_html = (f"<div>Name of Examiner: <b style='border-bottom:1px solid #000;'>{_u_exam_txt}</b></div>" if _u_exam_txt
+                                            else "<div>Name of Examiner...........................................................</div>")
+                            _u_place_html = (f"<span>Place: <b style='border-bottom:1px solid #000;'>{_h_u.escape(_u_tn_pl)}</b></span>" if _u_tn_pl
+                                             else "<span>Place............................................</span>")
+
                             def _u_block(idx_start, subset, editable):
                                 rows = ""
                                 for _k in range(UEF_ROWS):
@@ -10098,8 +10119,8 @@ else:
                                     f"<tbody>{rows}</tbody></table>"
                                     "<div class='note'><b>Note:</b> Roll Number and Marks awarded to the candidate may be entered under respective columns very carefully. Marks and Roll Number should be legible.</div>"
                                     "<div class='sg'><div>Signature of Examiner........................................................</div>"
-                                    "<div>Name of Examiner...........................................................</div>"
-                                    "<div style='display:flex;justify-content:space-between;margin-top:3px;'><span>Place............................................</span>"
+                                    + _u_exam_html +
+                                    "<div style='display:flex;justify-content:space-between;margin-top:3px;'>" + _u_place_html +
                                     "<span style='font-size:9px;'>Date: ____/____/________</span></div></div>"
                                     "</div>"
                                 )
