@@ -23,6 +23,12 @@ _P7_PDF_SNIPPET = r"""
   if (window.__p7pdf) { return; }
   window.__p7pdf = true;
   var PAGE_SEL = '.page, .pg, .wrapper, .a4-page-wrapper';
+  // 🔢 Print / Save-as-PDF me har page ke neeche "Page X of N" (browser ke @page margin box se; page ke content ko nahi chhedta)
+  (function () {
+    var ps = document.createElement('style'); ps.id = 'p7pgnostyle';
+    ps.textContent = '@page { @bottom-center { content: "Page " counter(page) " of " counter(pages); font: bold 10px Arial, sans-serif; color: #000; } }';
+    document.head.appendChild(ps);
+  })();
   function loadLib(cb) {
     if (window.html2pdf) { cb(); return; }
     var s = document.createElement('script');
@@ -79,7 +85,14 @@ _P7_PDF_SNIPPET = r"""
         setBtn('📄 PDF');
       }
       try {
-        window.html2pdf().set(opt).from(target).save().then(done, function () { done(); alert('PDF nahi ban payi. 🖨️ Print -> Save as PDF use karein.'); });
+        window.html2pdf().set(opt).from(target).toPdf().get('pdf').then(function (pdf) {
+          // 🔢 Har page ke neeche "Page X of N"
+          var n = pdf.internal.getNumberOfPages(), pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+          for (var i = 1; i <= n; i++) {
+            pdf.setPage(i); pdf.setFontSize(9); pdf.setTextColor(0, 0, 0);
+            pdf.text('Page ' + i + ' of ' + n, pw / 2, ph - 2.5, { align: 'center' });
+          }
+        }).save().then(done, function () { done(); alert('PDF nahi ban payi. 🖨️ Print -> Save as PDF use karein.'); });
       } catch (e) { done(); alert('PDF nahi ban payi. 🖨️ Print -> Save as PDF use karein.'); }
     });
   };
