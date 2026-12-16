@@ -1067,6 +1067,17 @@ def _p7_tn_paper(v):
     return re.sub(r"\s+", "", str(v if v is not None else "")).lower().replace("paper-", "paper")
 
 
+def _p7_tn_year_covers(year_scope, sem_scope):
+    """True agar year_scope 'Nth Year' ho aur sem_scope uske dono semester me se ek ho: Year N = Sem (2N-1) + Sem (2N).
+    1st Year = 1st+2nd Sem., 2nd Year = 3rd+4th Sem., 3rd Year = 5th+6th Sem. ..."""
+    _y = re.search(r"(\d+)\s*(?:st|nd|rd|th)?\s*year", str(year_scope or ""), re.I)
+    _m = re.search(r"(\d+)\s*(?:st|nd|rd|th)?\s*sem", str(sem_scope or ""), re.I)
+    if not _y or not _m:
+        return False
+    _yn, _sn = int(_y.group(1)), int(_m.group(1))
+    return _sn in (2 * _yn - 1, 2 * _yn)
+
+
 def _p7_teacher_row(role_label, course="", scope="", paper=""):
     """Lock ho tabhi row deta hai. Khali Branch/Semester/Paper = 'sabhi' (kam specific match). Sabse specific row jeetti hai."""
     d = _p7_teacher_load()
@@ -1090,6 +1101,8 @@ def _p7_teacher_row(role_label, course="", scope="", paper=""):
                 _hit = nf(rv) == nf(val)
             if _hit:
                 sc += 1
+            elif key == "scope" and role_label == "Class Teacher" and _p7_tn_year_covers(rv, val):
+                sc += 0.5     # Class Teacher: "3rd Year" = 5th Sem. + 6th Sem. (exact Sem. wali row ko pehle chunenge)
             else:
                 ok = False
                 break
@@ -9425,7 +9438,7 @@ else:
                         _tn_locked = bool(_tn.get("locked"))
                         _tn_can = role in ["full_admin", "p7_role"]
                         st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
-                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है। **Subject Teacher** के लिए नीचे **Papers** बॉक्स में Paper का **नाम** चुनें — एक से ज़्यादा भी चुन सकते हैं (कुछ नहीं चुना = सभी Paper)। "
+                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है; Class Teacher के लिए **3rd Year** चुनने पर वह 5th Sem. और 6th Sem. दोनों पर लागू होगा (1st Year = 1st+2nd Sem., 2nd Year = 3rd+4th Sem.)। **Subject Teacher** के लिए नीचे **Papers** बॉक्स में Paper का **नाम** चुनें — एक से ज़्यादा भी चुन सकते हैं (कुछ नहीं चुना = सभी Paper)। "
                                    "**Designation** (Guest Faculty / Visiting Faculty ...) नाम के नीचे छपेगी। नाम तभी छपेगा जब list 🔒 **Lock** होगी।")
                         _tn_sub_opts = [""]
                         for _c in ("Subject", "Branch"):
