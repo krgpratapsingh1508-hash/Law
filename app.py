@@ -24,11 +24,22 @@ _P7_PDF_SNIPPET = r"""
   window.__p7pdf = true;
   var PAGE_SEL = '.page, .pg, .wrapper, .a4-page-wrapper';
   // 🔢 Print / Save-as-PDF me har page ke neeche "Page X of N" (browser ke @page margin box se; page ke content ko nahi chhedta)
-  (function () {
+  // Agar page ke andar pehle se "Page X of N" (.pg) chhapa hai (jaise P8) to margin wala number NAHI lagana (warna 2 baar aata hai)
+  function hasOwnPageNo() {
+    var e = document.querySelectorAll('.pg');
+    for (var i = 0; i < e.length; i++) { if (/^\s*Page\s+\d+\s+of\s+\d+/i.test(e[i].textContent || '')) { return true; } }
+    return false;
+  }
+  function addPgStyle() {
+    if (hasOwnPageNo() || document.getElementById('p7pgnostyle')) { return; }
     var ps = document.createElement('style'); ps.id = 'p7pgnostyle';
     ps.textContent = '@page { @bottom-center { content: "Page " counter(page) " of " counter(pages); font: bold 10px Arial, sans-serif; color: #000; } }';
     document.head.appendChild(ps);
-  })();
+  }
+  function rmPgStyle() { var x = document.getElementById('p7pgnostyle'); if (x) { x.parentNode.removeChild(x); } }
+  window.addEventListener('beforeprint', addPgStyle);
+  window.addEventListener('afterprint', rmPgStyle);
+  if (window.matchMedia) { var _mq = window.matchMedia('print'); var _h = function (m) { if (m.matches) { addPgStyle(); } else { rmPgStyle(); } }; if (_mq.addEventListener) { _mq.addEventListener('change', _h); } else if (_mq.addListener) { _mq.addListener(_h); } }
   function loadLib(cb) {
     if (window.html2pdf) { cb(); return; }
     var s = document.createElement('script');
@@ -88,7 +99,7 @@ _P7_PDF_SNIPPET = r"""
         window.html2pdf().set(opt).from(target).toPdf().get('pdf').then(function (pdf) {
           // 🔢 Har page ke neeche "Page X of N"
           var n = pdf.internal.getNumberOfPages(), pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
-          for (var i = 1; i <= n; i++) {
+          for (var i = 1; i <= n && !hasOwnPageNo(); i++) {
             pdf.setPage(i); pdf.setFontSize(9); pdf.setTextColor(0, 0, 0);
             pdf.text('Page ' + i + ' of ' + n, pw / 2, ph - 2.5, { align: 'center' });
           }
@@ -3498,11 +3509,11 @@ def _p8_get_foil_component():
         _base = os.getcwd()
     for _root in (_base, tempfile.gettempdir()):
         try:
-            _d = os.path.join(_root, "_p8_foil_component_v2")
+            _d = os.path.join(_root, "_p8_foil_component_v3")
             os.makedirs(_d, exist_ok=True)
             with open(os.path.join(_d, "index.html"), "w", encoding="utf-8") as _fh:
                 _fh.write(_p7_pdf_inject(_P8_FOIL_SHELL_HTML))
-            return components.declare_component("p8_foil_marks_component_v2", path=_d)
+            return components.declare_component("p8_foil_marks_component_v3", path=_d)
         except Exception:
             continue
     return None
