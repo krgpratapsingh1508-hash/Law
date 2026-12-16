@@ -9467,23 +9467,45 @@ else:
                         st.session_state["p7_teacher_open"] = True
                         _tn_desig_opts = list(_tn.get("designations") or _P7_DEFAULT_DESIGNATIONS)
 
-                        if _tn_locked:
-                            _tn_show = []
-                            for _x in _tn.get("rows", []):
+                        # ✏️ Jin rows ka form abhi khula hai (Edit dabaya ya naya Teacher joda) — Save/Cancel ke baad band
+                        _tn_ed_key = f"p7_tn_edit_{_tn_ver}"
+                        _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
+                        _tn_saved = _tn.get("rows", [])
+
+                        # 📋 Saved list: S.No | ✏️ Edit | Type | Branch/Subject | Semester/Year | Papers | Designation | Teacher का नाम | Place
+                        if _tn_saved:
+                            _tn_w = [0.55, 0.85, 1.1, 1.3, 1.0, 1.4, 1.1, 1.5, 0.9]
+                            _tn_hc = st.columns(_tn_w)
+                            for _hcol, _ht in zip(_tn_hc, ["S.No", "✏️ Edit", "Type", "Branch/Subject", "Semester/Year", "Papers", "Designation", "Teacher का नाम", "Place"]):
+                                _hcol.markdown(f"**{_ht}**")
+                            for _si, _x in enumerate(_tn_saved):
                                 _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
                                 _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
-                                _tn_show.append({"Type": _x.get("type", ""), "Branch/Subject": _x.get("course", "") or "सभी", "Semester/Year": _x.get("scope", "") or "सभी",
-                                                 "Papers": ", ".join(_pn) if _pn else ("सभी" if _x.get("type") == "Subject Teacher" else "—"),
-                                                 "Designation": _x.get("designation", ""), "Teacher का नाम": _x.get("name", ""), "Place": _x.get("place", "")})
-                            if _tn_show:
-                                st.dataframe(pd.DataFrame(_tn_show), hide_index=True, use_container_width=True)
-                            else:
-                                st.info("List खाली है।")
+                                _rc = st.columns(_tn_w)
+                                _rc[0].write(str(_si + 1))
+                                if _tn_locked or not _tn_can:
+                                    _rc[1].button("🔒", key=f"p7tn_edit_{_tn_ver}_{_si}", disabled=True, use_container_width=True)
+                                elif _si in _tn_ed:
+                                    _rc[1].caption("✏️ खुला है")
+                                else:
+                                    if _rc[1].button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
+                                        if any(_w_["_id"] == _si for _w_ in _tn_wk):
+                                            _tn_ed.append(_si)
+                                        st.rerun()
+                                _rc[2].write(_x.get("type", ""))
+                                _rc[3].write(_x.get("course", "") or "सभी")
+                                _rc[4].write(_x.get("scope", "") or "सभी")
+                                _rc[5].write(", ".join(_pn) if _pn else ("सभी" if _x.get("type") == "Subject Teacher" else "—"))
+                                _rc[6].write(_x.get("designation", ""))
+                                _rc[7].write(_x.get("name", ""))
+                                _rc[8].write(_x.get("place", ""))
+
                         _tn_del = None
-                        for _r in ([] if _tn_locked else _tn_wk):
+                        for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
                             _i = _r["_id"]
                             _kp = f"p7tn_{_tn_ver}_{_i}"
                             with st.container(border=True):
+                                st.markdown(f"**✏️ S.No {_i + 1} बदल रहे हैं**" if _i < len(_tn_saved) else "**➕ नया Teacher**")
                                 _c1, _c2, _c3 = st.columns([1, 1.4, 1])
                                 _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
                                 _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
@@ -9512,8 +9534,10 @@ else:
                                     _tn_del = _i
                         if _tn_del is not None:
                             st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
+                            if _tn_del in _tn_ed:
+                                _tn_ed.remove(_tn_del)
                             st.rerun()
-                        if not _tn_wk and not _tn_locked:
+                        if not _tn_saved and not _tn_ed and not _tn_locked:
                             st.info("अभी कोई Teacher नहीं जुड़ा। नीचे '➕ नया Teacher जोड़ें' दबाएँ।")
 
                         def _tn_rows_from(_rows):
@@ -9536,6 +9560,7 @@ else:
                                         _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                                         st.session_state[_tn_wk_key + "_next"] = _nid + 1
                                         _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": ""})
+                                        _tn_ed.append(_nid)
                                         st.rerun()
                                 with _a2:
                                     _nd_c1, _nd_c2 = st.columns([2, 1])
@@ -9548,11 +9573,16 @@ else:
                                         st.rerun()
                             _tn_c1, _tn_c2 = st.columns(2)
                             with _tn_c1:
-                                if not _tn_locked and st.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
-                                    _tn["rows"] = _tn_rows_from(_tn_wk)
-                                    _p7_teacher_save(_tn)
-                                    st.session_state["p7_teacher_ver"] = _tn_ver + 1
-                                    st.rerun()
+                                if not _tn_locked and _tn_ed:
+                                    _sv1, _sv2 = st.columns([2, 1])
+                                    if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
+                                        _tn["rows"] = _tn_rows_from(_tn_wk)
+                                        _p7_teacher_save(_tn)
+                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1
+                                        st.rerun()
+                                    if _sv2.button("↩️ Cancel", key="p7_teacher_cancel", use_container_width=True):
+                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1   # bina save kiye badlav hata do
+                                        st.rerun()
                             with _tn_c2:
                                 if _tn_locked:
                                     if st.button("🔓 Unlock करें (बदलाव के लिए)", key="p7_teacher_unlock", use_container_width=True):
@@ -9566,7 +9596,7 @@ else:
                                         _p7_teacher_save(_tn)
                                         st.session_state["p7_teacher_ver"] = _tn_ver + 1
                                         st.rerun()
-                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। Save/Lock करने पर लागू होंगे।")
+                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए list में ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
                 
                     st.markdown(
                         '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
