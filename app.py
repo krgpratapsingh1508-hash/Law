@@ -2407,7 +2407,7 @@ DEFAULT_COLUMNS = [
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
     "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
     "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
-    "Current Year", "Application Number", "Student Abc Id", "Gender", "Admission Category", "Degree",
+    "Current Year", "Application Number", "Student Abc Id", "Aadhar Card No.", "Gender", "Admission Category", "Degree",
     "Branch",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
     "CCE Marks Obtained", "CCE Attendance Status", "Promotion Status", "Marks Obtained", "Result Status", "Exam Remarks",
@@ -5184,7 +5184,10 @@ def master_normalize_headers(df):
                   "admissionapplicationno": "Admission Application Number", "fathername": "Father Name",
                   "mothername": "Mother Name", "studentname": "Student Name", "nameofstudent": "Student Name",
                   "enrollno": "Enrollment No.", "enrolno": "Enrollment No.", "enrollmentnumber": "Enrollment No.",
-                  "name": "Student Name", "mobno": "Mobile Number", "mobile": "Mobile Number", "dob": "Date of Birth"})
+                  "name": "Student Name", "mobno": "Mobile Number", "mobile": "Mobile Number", "dob": "Date of Birth",
+                  "aadhar": "Aadhar Card No.", "aadhaar": "Aadhar Card No.", "aadharno": "Aadhar Card No.", "aadhaarno": "Aadhar Card No.",
+                  "aadharcardno": "Aadhar Card No.", "aadhaarcardno": "Aadhar Card No.", "aadharcard": "Aadhar Card No.", "aadhaarcard": "Aadhar Card No.",
+                  "aadharnumber": "Aadhar Card No.", "aadhaarnumber": "Aadhar Card No."})
     ren, used = {}, set()
     for c in df.columns:
         tgt = exact.get(" ".join(str(c).split()).casefold()) or loose.get(simp(c))
@@ -5866,13 +5869,132 @@ def _p1_render_cce_edit():
         except Exception as e:
             st.error(f"Save fail hua: {e}")
 
+# ---------- 🪪 AADHAR CARD ENTRY — yahin se bharo, Master DB me save, P1 me turant dikhe ----------
+def _aadhar_digits(v):
+    return re.sub(r"\D", "", _upd_n(v))
+
+def _aadhar_fmt(v):
+    """12 digit ko 'XXXX XXXX XXXX' form me (Excel me number na ban jaye). Galat length ho to jaisa likha waisa."""
+    d = _aadhar_digits(v)
+    return f"{d[0:4]} {d[4:8]} {d[8:12]}" if len(d) == 12 else _upd_n(v)
+
+def _p1_render_aadhar_entry():
+    ss = st.session_state
+    COL = "Aadhar Card No."
+    full = load_live_data().reset_index(drop=True)
+    ver = ss.get("p1_aad_ver", 0)
+    done = int((full[COL].map(_aadhar_digits) != "").sum()) if COL in full.columns else 0
+    st.markdown(
+        "<div class='upd-banner'><div class='h'>🪪 Aadhar Card No. — Entry</div>"
+        "<div class='d'>Student khojein, <b>Aadhar Card No.</b> (12 digit) likhein aur <b>Save</b> dabayein. Number seedha <b>Master Database</b> me jata hai "
+        "aur <b>P1 Master List</b> me turant dikhta hai. Save se pehle <b>backup apne aap</b> ban jata hai.</div></div>", unsafe_allow_html=True)
+    st.markdown(_upd_tiles([("Total students", len(full), _UPD_GOLD, "Master DB me"),
+                            ("Aadhar bhara", done, _UPD_GREEN, "entry ho chuki"),
+                            ("Aadhar baaki", len(full) - done, _UPD_ROSE, "bharna baaki")]), unsafe_allow_html=True)
+    if full.empty:
+        st.info("Master Database abhi khali hai.")
+        return
+
+    c1, c2, c3 = st.columns([4, 2, 1])
+    q = c1.text_input("🔎 Student khojein", key="p1_aad_q", placeholder="Naam, Application No., Roll No., Enrollment No., Mobile ... kuch bhi likhein")
+    only_empty = c2.checkbox("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
+    limit = c3.selectbox("Rows", [50, 100, 300], key="p1_aad_lim")
+
+    show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Subject", "Admission Year"]
+    show = [c for c in show if c in full.columns]
+    view = full
+    if only_empty:
+        view = view[view[COL].map(_aadhar_digits) == ""]
+    words = [w for w in q.casefold().split() if w]
+    if words and not view.empty:
+        hay = view[show[0]].astype(str)
+        for c in show[1:] + [c for c in ("Enrollment No.", "Mobile Number", "Unique ID") if c in view.columns]:
+            hay = hay + " " + view[c].astype(str)
+        hay = hay.str.casefold()
+        mask = pd.Series(True, index=view.index)
+        for w in words:
+            mask &= hay.str.contains(w, regex=False, na=False)
+        view = view[mask]
+    total_hit = len(view)
+    view = view.head(int(limit))
+    st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + (f"  ·  पहले `{len(view)}` दिखाए (khojkar chhota karein)" if total_hit > len(view) else ""))
+    if view.empty:
+        st.info("Is filter me koi student nahi." if (words or not only_empty) else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
+        return
+
+    base = view[show + [COL]].astype(str).copy()        # index = asli row position
+    base[COL] = base[COL].map(_upd_n)
+    sig = abs(hash((q, only_empty, int(limit))))
+    disp = base.copy()
+    disp.insert(0, "S.No.", range(1, len(disp) + 1))
+    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
+                            column_config={COL: st.column_config.TextColumn(COL, help="12 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)},
+                            disabled=["S.No."] + show, key=f"p1_aad_tbl_{ver}_{sig}")
+    edited = edited.drop(columns=["S.No."], errors="ignore")
+    ch = _upd_changes(base, edited, [COL])
+    if not ch:
+        st.caption("✏️ **Aadhar Card No.** wale cell par double-click karke number likhein.")
+        return
+
+    # --- jaanch: 12 digit + duplicate ---
+    errs, new_vals = [], {}
+    all_digits = full[COL].map(_aadhar_digits)
+    chg_idx = {i for i, _, _, _ in ch}
+    for i, _, o, n in ch:
+        who = f"{_upd_n(full.at[i, 'Admission Application Number'])} · {_upd_n(full.at[i, 'Student Name'])}"
+        d = _aadhar_digits(n)
+        if d == "":
+            new_vals[i] = ""                              # number hata diya
+            continue
+        if len(d) != 12:
+            errs.append(f"{who}: Aadhar {len(d)} digit ka hai — 12 digit chahiye.")
+            continue
+        if d[0] in "01":
+            errs.append(f"{who}: Aadhar number 0 ya 1 se shuru nahi hota — dobara jaanchein.")
+            continue
+        clash = all_digits[(all_digits == d) & (~all_digits.index.isin(chg_idx))]
+        if len(clash):
+            j = clash.index[0]
+            errs.append(f"{who}: ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) ke naam par hai.")
+            continue
+        new_vals[i] = _aadhar_fmt(d)
+    seen = {}
+    for i, v in new_vals.items():                          # isi save me do students par same number
+        if v:
+            if v in seen:
+                errs.append(f"{_upd_n(full.at[i, 'Student Name'])} aur {_upd_n(full.at[seen[v], 'Student Name'])} — dono par ek hi Aadhar ({v}).")
+            seen[v] = i
+
+    st.markdown(_upd_tiles([("Naye / badle Aadhar", len(ch), _UPD_GOLD, "save hone baaki")]), unsafe_allow_html=True)
+    _upd_table(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Admission Application Number"]), "Student": _upd_n(full.at[i, "Student Name"]),
+                                "Purana": o, "Naya": new_vals.get(i, n)} for i, _, o, n in ch[:300]]), height=240)
+    if errs:
+        for e in errs[:10]:
+            st.error(e)
+        return
+    ok = confirm_select("Save ki pushti (Confirmation) chunein:", key=f"p1_aad_ok_{ver}_{sig}")
+    if st.button("💾 Backup lekar Master DB me Save karein", type="primary", use_container_width=True, disabled=not ok, key=f"p1_aad_save_{ver}_{sig}"):
+        try:
+            bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+            cur = load_live_data().reset_index(drop=True)
+            for i, v in new_vals.items():
+                cur.at[i, COL] = v
+            save_live_data(cur)
+            ss["p1_aad_ver"] = ver + 1
+            ss["p1_flash"] = (f"{len(new_vals)} Aadhar no. Master DB me save ho gaye (P1 me dikhenge)." + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Save fail hua: {e}")
+
 def _p1_render_data_update_tab():
     st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
     t1, t2 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List"])
     opts = ["📋 List dekhein", "✏️ Sudharein (edit)", "📤 File se update karein"]
     with t1:
-        m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_m_view3")
-        (_p1_render_master_view if m == opts[0] else _p1_render_master_edit if m == opts[1] else _p1_render_master_file_update)()
+        opts_m = opts + ["🪪 Aadhar Card Entry"]
+        m = st.radio("Kya karna hai?", opts_m, horizontal=True, key="p1_upd_m_view4")
+        (_p1_render_master_view if m == opts_m[0] else _p1_render_master_edit if m == opts_m[1]
+         else _p1_render_master_file_update if m == opts_m[2] else _p1_render_aadhar_entry)()
     with t2:
         m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_c_view3")
         (_p1_render_cce_view if m == opts[0] else _p1_render_cce_edit if m == opts[1] else _p1_render_cce_file_update)()
@@ -5890,7 +6012,7 @@ _P1F_SECTIONS = [
     ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status"]),
     ("🗂️", "Admission Details", ["Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
                                   "Application Number", "Admission Date"]),
-    ("🆔", "ID Numbers", ["Unique ID", "Roll No.", "Enrollment No.", "Application Enrollment No.", "Student Abc Id"]),
+    ("🆔", "ID Numbers", ["Unique ID", "Roll No.", "Enrollment No.", "Application Enrollment No.", "Student Abc Id", "Aadhar Card No."]),
     ("💳", "Fees & Scholarship", ["Admssion & Enrollment Fees", "Payment Date", "Scholarship Name"]),
     ("📝", "Exam & Result", ["CCE-I", "CCE-II", "CCE-III", "CCE Total", "CCE Marks Obtained", "CCE Attendance Status",
                              "Marks Obtained", "Result Status", "Promotion Status", "Document Submit Status", "Exam Remarks"]),
