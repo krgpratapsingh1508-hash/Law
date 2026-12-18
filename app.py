@@ -6795,12 +6795,35 @@ def _p2ed_reset(k):
     for n, v in _P2ED_DEF.items():
         st.session_state[k + n] = v
 
+_P2ED_CSS = """<style>
+[class*="st-key-p2edstp"]{display:flex;justify-content:center;margin-bottom:6px;}
+[class*="st-key-p2edstp"] button{border-radius:50%;width:40px;height:40px;min-height:40px;padding:0;
+  background:linear-gradient(135deg,#6E1F2F,#4F111C);border:1.5px solid #C9A24B;box-shadow:0 2px 6px rgba(79,17,28,.35);
+  transition:transform .12s ease,background .12s ease;}
+[class*="st-key-p2edstp"] button p{font-size:24px;font-weight:700;line-height:1;color:#E9C989;margin:0;}
+[class*="st-key-p2edstp"] button:hover{transform:scale(1.1);background:linear-gradient(135deg,#E9C989,#C9A24B);border-color:#4F111C;}
+[class*="st-key-p2edstp"] button:hover p{color:#4F111C;}
+[class*="st-key-p2edstp"] button:active{transform:scale(.94);}
+</style>"""
+
+def _p2ed_nudge(key, d, lo, hi):
+    v = st.session_state.get(key, lo) + d
+    st.session_state[key] = round(min(hi, max(lo, v)), 2) if isinstance(d, float) else int(min(hi, max(lo, v)))
+
+def _p2ed_slider(k, name, label, lo, hi, step, nudge, help=None):
+    """Slider ke dono taraf gol  −  /  +  button (ek-ek step ke liye)."""
+    c1, c2, c3 = st.columns([1, 8, 1], vertical_alignment="bottom")
+    c1.button("−", key=f"p2edstp_{k}{name}_m", on_click=_p2ed_nudge, args=(k + name, -nudge, lo, hi), help="Kam karein")
+    c2.slider(label, lo, hi, step=step, key=k + name, help=help)
+    c3.button("+", key=f"p2edstp_{k}{name}_p", on_click=_p2ed_nudge, args=(k + name, nudge, lo, hi), help="Badhayein")
+
 def _p2ph_editor(data, pp, ver_key, tag):
     """Photo editor (full width). Save par photo pp par likhi jati hai aur Master DB ke 'Student Photo' column me darj hoti hai."""
     ss = st.session_state
     k = f"p2ed_{abs(hash((pp, tag, len(data), data[:64])))}_"
     for n, v in _P2ED_DEF.items():
         ss.setdefault(k + n, v)
+    st.markdown(_P2ED_CSS, unsafe_allow_html=True)
     st.markdown("<div class='upd-banner'><div class='h'>✂️ Photo Edit</div>"
                 "<div class='d'><b>Zoom</b> aur <b>Left-Right / Up-Down</b> se chehra square frame me set karein (frame me 3x3 guide lines hain). "
                 "<b>Rotate</b> se photo ghumayein. Theek lage to <b>Save</b> dabayein.</div></div>", unsafe_allow_html=True)
@@ -6811,14 +6834,12 @@ def _p2ph_editor(data, pp, ver_key, tag):
         b2.button("⟳ 90°", key=k + "b2", use_container_width=True, on_click=_p2ed_step, args=(k, 90), help="Seedha (right) ghumayein")
         b3.button("↔ Flip", key=k + "b3", use_container_width=True, on_click=_p2ed_flip, args=(k,), help="Aaina (mirror)")
         b4.button("🔄 Reset", key=k + "b4", use_container_width=True, on_click=_p2ed_reset, args=(k,))
-        st.slider("📐 Seedha karein (baarik rotate, degree)", -45, 45, key=k + "ang", help="Thodi tedhi photo ko seedha karne ke liye")
-        st.slider("🔍 Zoom (crop chhota / bada)", 1.0, 4.0, step=0.05, key=k + "zoom", help="1.0 = poori photo; zyada = chehre par close crop")
-        s1, s2 = st.columns(2)
-        s1.slider("⬅️➡️ Left – Right", -100, 100, key=k + "px")
-        s2.slider("⬆️⬇️ Up – Down", -100, 100, key=k + "py")
-        e1, e2 = st.columns(2)
-        e1.slider("☀️ Brightness", 0.5, 1.6, step=0.05, key=k + "br")
-        e2.slider("◐ Contrast", 0.5, 1.6, step=0.05, key=k + "ct")
+        _p2ed_slider(k, "zoom", "🔍 Zoom (crop chhota / bada)", 1.0, 4.0, 0.05, 0.1, "1.0 = poori photo; zyada = chehre par close crop")
+        _p2ed_slider(k, "px", "⬅️➡️ Left – Right", -100, 100, 1, 5)
+        _p2ed_slider(k, "py", "⬆️⬇️ Up – Down", -100, 100, 1, 5)
+        _p2ed_slider(k, "ang", "📐 Seedha karein (baarik rotate, degree)", -45, 45, 1, 1, "Thodi tedhi photo ko seedha karne ke liye")
+        _p2ed_slider(k, "br", "☀️ Brightness", 0.5, 1.6, 0.05, 0.05)
+        _p2ed_slider(k, "ct", "◐ Contrast", 0.5, 1.6, 0.05, 0.05)
     args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "zoom", "px", "py", "br", "ct"))
     try:
         pv = _p2ed_render(data, *args, size=360, grid=True)
