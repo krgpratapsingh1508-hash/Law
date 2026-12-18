@@ -6603,6 +6603,65 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
 
 # ---------- MAIN PANEL ----------
 # ---------- 📷 P2: Student Photo Update (Master Database ke "Student Photo" column me bhi darj hoti hai) ----------
+# ---------- 🏷️ P2: Excel naam -> photo (crop / rotate / ZIP) — sirf session me, kahin save nahi ----------
+def _p2nm_font(size, text=""):
+    from PIL import ImageFont
+    dev = any("\u0900" <= ch <= "\u097f" for ch in text)
+    cands = (["/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf", "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
+              "C:/Windows/Fonts/Nirmala.ttc", "C:/Windows/Fonts/mangalb.ttf", "/System/Library/Fonts/Supplemental/DevanagariMT.ttc"] if dev else []) + \
+            ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf",
+             "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+    for f in cands:
+        try:
+            if os.path.exists(f):
+                return ImageFont.truetype(f, size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+@st.cache_data(show_spinner=False, max_entries=400)
+def _p2nm_render(raw, rot, ang, zoom, cx, cy, size):
+    """Photo ko ghumao (rot x 90 + ang degree), phir zoom/position se square crop karke size x size JPEG bytes."""
+    from PIL import Image, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    a = -(rot * 90) + ang
+    if a % 360:
+        im = im.rotate(a, expand=True, resample=Image.BICUBIC, fillcolor=(255, 255, 255))
+    w, h = im.size
+    side = max(8, min(w, h) / max(1.0, zoom))
+    x0 = min(max(cx / 100.0 * w - side / 2, 0), w - side)
+    y0 = min(max(cy / 100.0 * h - side / 2, 0), h - side)
+    im = im.crop((int(x0), int(y0), int(x0 + side), int(y0 + side))).resize((size, size), Image.LANCZOS)
+    b = io.BytesIO(); im.save(b, "JPEG", quality=90)
+    return b.getvalue()
+
+def _p2nm_burn_name(jpeg, name):
+    """JPEG ke neeche naam ki patti likhta hai (ZIP wali photo ke liye)."""
+    from PIL import Image, ImageDraw
+    im = Image.open(io.BytesIO(jpeg)).convert("RGBA")
+    W, H = im.size
+    fs = max(12, W // 12)
+    font = _p2nm_font(fs, name)
+    d = ImageDraw.Draw(im)
+    while fs > 10 and d.textlength(name, font=font) > W - 16:
+        fs -= 2
+        font = _p2nm_font(fs, name)
+    band = Image.new("RGBA", (W, fs + 22), (0, 0, 0, 170))
+    im.alpha_composite(band, (0, H - band.size[1]))
+    d = ImageDraw.Draw(im)
+    tw = d.textlength(name, font=font)
+    d.text(((W - tw) / 2, H - band.size[1] + 8), name, font=font, fill=(255, 255, 255, 255))
+    b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=90)
+    return b.getvalue()
+
+_P2NM_CSS = ("<style>.nmg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}"
+             ".nmc{position:relative;border-radius:10px;overflow:hidden;background:#e5e7eb;aspect-ratio:1/1;box-shadow:0 1px 4px rgba(0,0,0,.25)}"
+             ".nmc img{width:100%;height:100%;object-fit:cover;display:block}"
+             ".nmc .nmn{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;text-align:center;color:#fff;"
+             "font:700 14px/1.2 Arial,sans-serif;background:linear-gradient(transparent,rgba(0,0,0,.85))}"
+             ".nmc .nmi{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 7px;font:700 12px Arial}"
+             ".nmc .nmx{display:flex;align-items:center;justify-content:center;height:100%;color:#6b7280;font:600 12px Arial}</style>")
+
 def _p1_render_photo_tab():
     st.markdown("#### 📷 Student Photo Update")
     st.caption("Yahan se student ki photo lagayein / badlein / hatayein. Photo Master Database ke 'Student Photo' column me darj hoti hai — "
@@ -6719,6 +6778,125 @@ def _p1_render_photo_tab():
             st.success(f"✅ {_msg[0]} photos save ho gayi.")
             if _msg[1]:
                 st.warning("Ye files kisi student se match nahi hui / save nahi hui: " + ", ".join(_msg[1][:30]))
+
+    # 🏷️ Excel se naam -> photo par likhna + crop / rotate + ZIP (kuch bhi Master Database me save NAHI hota)
+    with st.expander("🏷️ Excel se Naam → Photo par likhein, edit karein, ZIP download (save nahi hoga)", expanded=False):
+        st.caption("Excel ka **column 1 = Naam**, **column 2 = Photo** (Excel me lagi picture, ya Application No. / Unique ID / Roll No. / Enrollment No. "
+                   "jisse student ki photo li jayegi). Photo ko crop / rotate karein, phir ZIP me download karein. Master Database me kuch save nahi hota.")
+        _xf = st.file_uploader("Excel chunein (.xlsx)", type=["xlsx", "xls"], key="p2ph_nm_xl")
+        _hdr = st.checkbox("Pehli row heading hai (chhod do)", value=True, key="p2ph_nm_hdr")
+        if _xf is not None:
+            try:
+                import hashlib
+                _raw = _xf.getvalue()
+                _sig = hashlib.md5(_raw + (b"h" if _hdr else b"n")).hexdigest()[:10]
+                _df = pd.read_excel(io.BytesIO(_raw), header=None, dtype=str).fillna("")
+                _imgs = {}
+                if _xf.name.lower().endswith(".xlsx"):
+                    try:
+                        import openpyxl
+                        _ws = openpyxl.load_workbook(io.BytesIO(_raw)).worksheets[0]
+                        for _im in getattr(_ws, "_images", []):
+                            _a = _im.anchor._from
+                            if _a.col == 1:
+                                _imgs[_a.row] = _im._data()
+                    except Exception:
+                        _imgs = {}
+                _keys = {c: db[c].astype(str).str.strip() for c in key_cols}
+                if "Enrollment No." in db.columns:
+                    _keys["Enrollment No."] = db["Enrollment No."].astype(str).str.strip()
+                cards = []          # (naam, raw photo bytes ya None)
+                for _r in range(1 if _hdr else 0, len(_df)):
+                    _nm = str(_df.iat[_r, 0]).strip()
+                    if not _nm:
+                        continue
+                    _rawp = _imgs.get(_r)
+                    if _rawp is None and _df.shape[1] > 1 and str(_df.iat[_r, 1]).strip():
+                        _ref = str(_df.iat[_r, 1]).strip()
+                        _mm = pd.Series(False, index=db.index)
+                        for _ser in _keys.values():
+                            _mm |= (_ser == _ref)
+                        if _mm.any():
+                            _pf = student_photo_file(db[_mm].iloc[0])
+                            if _pf:
+                                with open(_pf, "rb") as _fh:
+                                    _rawp = _fh.read()
+                    cards.append((_nm, _rawp))
+                if not cards:
+                    st.info("Column 1 me koi naam nahi mila.")
+                else:
+                    _cfgs = st.session_state.setdefault("p2nm_cfg", {}).setdefault(_sig, {})
+                    _dflt = {"rot": 0, "ang": 0, "zoom": 1.0, "cx": 50, "cy": 40}
+                    _withp = [i for i, c in enumerate(cards) if c[1] is not None]
+                    st.success(f"✅ {len(cards)} naam mile, {len(_withp)} ki photo lagi.")
+                    _miss = [cards[i][0] for i in range(len(cards)) if cards[i][1] is None]
+                    if _miss:
+                        st.warning("In naam ki photo nahi mili: " + ", ".join(_miss[:30]))
+
+                    if _withp:
+                        st.markdown("##### ✂️ Photo edit (Crop + Rotate)")
+                        _sel = st.selectbox("Kaunsi photo edit karni hai?", _withp, key=f"p2nm_sel_{_sig}",
+                                            format_func=lambda i: f"{i + 1}. {cards[i][0]}")
+                        _c = {**_dflt, **_cfgs.get(_sel, {})}
+                        e1, e2 = st.columns([1, 1.4], gap="large")
+                        with e2:
+                            _rl = ["↻ 0°", "↻ 90°", "↻ 180°", "↻ 270°"]
+                            _rot = st.radio("🔄 Rotate (ghumao)", range(4), index=_c["rot"] % 4, format_func=lambda k: _rl[k],
+                                            horizontal=True, key=f"p2nm_rot_{_sig}_{_sel}")
+                            _ang = st.slider("↔️ Tedhi photo seedhi karein (degree)", -45, 45, int(_c["ang"]), key=f"p2nm_ang_{_sig}_{_sel}")
+                            _zm = st.slider("🔍 Crop: Zoom (bada = zyada kaatna)", 1.0, 4.0, float(_c["zoom"]), 0.05, key=f"p2nm_zm_{_sig}_{_sel}")
+                            _cx = st.slider("⬅️➡️ Crop: Left ↔ Right", 0, 100, int(_c["cx"]), key=f"p2nm_cx_{_sig}_{_sel}")
+                            _cy = st.slider("⬆️⬇️ Crop: Upar ↔ Neeche", 0, 100, int(_c["cy"]), key=f"p2nm_cy_{_sig}_{_sel}")
+                            _cfgs[_sel] = {"rot": _rot, "ang": _ang, "zoom": _zm, "cx": _cx, "cy": _cy}
+                            if st.button("↩️ Is photo ko pehle jaisa karein", key=f"p2nm_rs_{_sig}_{_sel}"):
+                                _cfgs.pop(_sel, None)
+                                for _k in ("rot", "ang", "zm", "cx", "cy"):
+                                    st.session_state.pop(f"p2nm_{_k}_{_sig}_{_sel}", None)
+                                st.rerun()
+                        with e1:
+                            _pv = _p2nm_render(cards[_sel][1], _rot, _ang, _zm, _cx, _cy, 360)
+                            st.markdown(_P2NM_CSS + "<div class='nmc' style='max-width:320px'><img src='data:image/jpeg;base64,"
+                                        + base64.b64encode(_pv).decode() + "'/><div class='nmn'>"
+                                        + _html_escape_lib.escape(cards[_sel][0]) + "</div></div>", unsafe_allow_html=True)
+
+                    _h = _P2NM_CSS + "<div class='nmg'>"
+                    for i, (_nm, _rp) in enumerate(cards):
+                        if _rp is not None:
+                            _cf = {**_dflt, **_cfgs.get(i, {})}
+                            _u = base64.b64encode(_p2nm_render(_rp, _cf["rot"], _cf["ang"], _cf["zoom"], _cf["cx"], _cf["cy"], 240)).decode()
+                            _body = f"<img src='data:image/jpeg;base64,{_u}'/>"
+                        else:
+                            _body = "<div class='nmx'>📷 photo nahi mili</div>"
+                        _h += f"<div class='nmc'>{_body}<span class='nmi'>{i + 1}</span><div class='nmn'>{_html_escape_lib.escape(_nm)}</div></div>"
+                    st.markdown("##### 🖼️ Sabhi photo (edit ke baad)")
+                    st.markdown(_h + "</div>", unsafe_allow_html=True)
+
+                    if _withp:
+                        st.markdown("##### 📦 ZIP download")
+                        z1, z2 = st.columns([1, 1])
+                        _burn = z1.checkbox("Naam photo par likh kar save karein", value=True, key=f"p2nm_burn_{_sig}")
+                        _zsz = z2.selectbox("Photo size (pixel)", [360, 480, 600, 800], index=1, key=f"p2nm_zsz_{_sig}")
+                        if st.button("📦 ZIP banayein", type="primary", key=f"p2nm_mkzip_{_sig}"):
+                            import zipfile
+                            _zb = io.BytesIO()
+                            with zipfile.ZipFile(_zb, "w", zipfile.ZIP_DEFLATED) as _z:
+                                _used = set()
+                                for i in _withp:
+                                    _nm, _rp = cards[i]
+                                    _cf = {**_dflt, **_cfgs.get(i, {})}
+                                    _j = _p2nm_render(_rp, _cf["rot"], _cf["ang"], _cf["zoom"], _cf["cx"], _cf["cy"], _zsz)
+                                    if _burn:
+                                        _j = _p2nm_burn_name(_j, _nm)
+                                    _fn = f"{i + 1:03d}_" + (re.sub(r"[^\w\- ]+", "", _nm).strip().replace(" ", "_") or "photo") + ".jpg"
+                                    _z.writestr(_fn, _j)
+                            st.session_state[f"p2nm_zip_{_sig}"] = _zb.getvalue()
+                        _zd = st.session_state.get(f"p2nm_zip_{_sig}")
+                        if _zd:
+                            st.download_button(f"⬇️ Download ZIP ({len(_withp)} photos)", _zd, file_name="Edited_Photos.zip",
+                                               mime="application/zip", key=f"p2nm_dl_{_sig}")
+                            st.caption("ZIP me wahi photo hai jo upar edit ki hai. Edit badalne par dobara 'ZIP banayein' dabayein.")
+            except Exception as e:
+                st.error(f"Excel padh nahi paye: {e}")
 
 
 # ==========================================================
