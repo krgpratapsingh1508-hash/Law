@@ -2675,7 +2675,11 @@ def save_twin_mappings(mapping_dict):
     _load_twin_mappings_cached.clear()
 
 def load_live_data():
-    return _load_live_data_cached().copy()
+    df = _load_live_data_cached().copy()
+    for _c in DEFAULT_COLUMNS:          # purane cache me naya column (jaise Aadhar Card No.) na ho to khali bana do
+        if _c not in df.columns:
+            df[_c] = ""
+    return df
 
 @st.cache_data(show_spinner=False)
 def _load_live_data_cached():
