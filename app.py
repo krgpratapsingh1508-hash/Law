@@ -5411,10 +5411,15 @@ def _p1_render_master_file_update():
             st.warning("File me koi valid data nahi mila.")
         else:
             _norm_cols = [c for c in dict.fromkeys(master_normalize_headers(up_df).columns) if c in DEFAULT_COLUMNS and c not in (key_col, "Academic Year")]
-            _only = st.multiselect("🧩 Kaun se columns update karne hain? (khali chhodoge to file ke sabhi columns update honge)",
-                                   _norm_cols, key="p1_upd_m_onlycols",
-                                   help="Sirf Enrollment No. daalna ho to yahan 'Enrollment No.' chunein — naam / father / mother wagairah nahi badlenge.")
-            plan = master_update_plan(up_df, key_col, mode, keep_old, only_cols=(_only or None))
+            st.markdown("**🧩 File ke kaun se columns lene hain? Sirf wahi lagenge, baaki sab ignore.**")
+            st.caption("File me mile columns: " + ", ".join(_norm_cols) if _norm_cols else "File me Master DB se match hone wala koi column nahi mila.")
+            _all = st.checkbox("File ke sabhi columns lo", value=False, key="p1_upd_m_allcols")
+            _only = [] if _all else st.multiselect("Columns chunein (jaise sirf Aadhar Card No.)", _norm_cols, key="p1_upd_m_onlycols",
+                                                 help="Match column (Application No. wagairah) apne aap use hota hai, use chunne ki zarurat nahi.")
+            if not _all and not _only:
+                st.info("👆 Upar se woh column(s) chunein jo file se lene hain — tab tak kuch bhi update nahi hoga.")
+                return
+            plan = master_update_plan(up_df, key_col, mode, keep_old, only_cols=(None if _all else _only))
             if plan["error"]:
                 st.error(plan["error"])
                 st.caption("File ke columns: " + ", ".join(map(str, up_df.columns[:25])))
