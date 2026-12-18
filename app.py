@@ -6756,7 +6756,7 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
 
 # ---------- MAIN PANEL ----------
 # ---------- ✂️ P2: Photo Editor (crop / rotate / flip / brightness) ----------
-_P2ED_DEF = {"rot": 0, "flip": False, "ang": 0, "pct": 100, "px": 0, "py": -30, "br": 1.0, "ct": 1.0}
+_P2ED_DEF = {"rot": 0, "flip": False, "ang": 0, "pct": 100, "px": 0, "py": -30, "br": 100, "ct": 100}
 
 def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False):
     """Photo par rotate -> flip -> zoom/pan se chaukor (square) crop -> brightness/contrast. Return PIL image (size x size)."""
@@ -6828,6 +6828,23 @@ def _p2ed_slider(k, name, label, lo, hi, step, nudge, help=None):
     c2.slider(label, lo, hi, step=step, key=k + name, help=help)
     c3.button("+", key=f"p2edstp_{k}{name}_p", on_click=_p2ed_nudge, args=(k + name, nudge, lo, hi), help="Badhayein")
 
+def _p2ed_set(key, val):
+    st.session_state[key] = val
+
+def _p2ed_card(k, name, title, lo, hi, step, nudge, chip, presets):
+    """Photo Size jaisa card: bada number box, dono taraf gol −/+, status chip aur quick buttons."""
+    ss = st.session_state
+    with st.container(border=True, key=f"p2edcard_{k}{name}"):
+        st.markdown(f"**{title}**")
+        col, txt = chip(int(ss[k + name]))
+        n1, n2, n3 = st.columns([1, 3, 1], vertical_alignment="center")
+        n1.button("−", key=f"p2edstp_{k}{name}_m", on_click=_p2ed_nudge, args=(k + name, -nudge, lo, hi), help="Kam karein")
+        n2.number_input(title, lo, hi, step=step, key=k + name, label_visibility="collapsed")
+        n3.button("+", key=f"p2edstp_{k}{name}_p", on_click=_p2ed_nudge, args=(k + name, nudge, lo, hi), help="Badhayein")
+        st.markdown(f"<div style='text-align:center'><span class='p2ed-chip' style='--c:{col}'>● {txt}</span></div>", unsafe_allow_html=True)
+        for c, (lbl, val) in zip(st.columns(len(presets)), presets):
+            c.button(lbl, key=f"p2edq_{k}{name}{val}", use_container_width=True, on_click=_p2ed_set, args=(k + name, val))
+
 def _p2ph_editor(data, pp, ver_key, tag):
     """Photo editor (full width). Save par photo pp par likhi jati hai aur Master DB ke 'Student Photo' column me darj hoti hai."""
     ss = st.session_state
@@ -6845,25 +6862,34 @@ def _p2ph_editor(data, pp, ver_key, tag):
         b2.button("⟳ 90°", key=k + "b2", use_container_width=True, on_click=_p2ed_step, args=(k, 90), help="Seedha (right) ghumayein")
         b3.button("↔ Flip", key=k + "b3", use_container_width=True, on_click=_p2ed_flip, args=(k,), help="Aaina (mirror)")
         b4.button("🔄 Reset", key=k + "b4", use_container_width=True, on_click=_p2ed_reset, args=(k,))
-        with st.container(border=True, key=f"p2edcard_{k}"):
-            st.markdown("**📏 Photo Size (%)**")
-            _v = int(ss[k + "pct"])
-            _chip = (("#2E7D32", f"Normal · {_v}%") if _v == 100 else
-                     ("#C9A24B", f"Bada (zoom in) · {_v}%") if _v > 100 else ("#C0566B", f"Chhota (safed kinara) · {_v}%"))
-            n1, n2, n3 = st.columns([1, 3, 1], vertical_alignment="center")
-            n1.button("−", key=f"p2edstp_{k}pct_m", on_click=_p2ed_nudge, args=(k + "pct", -10, 50, 400), help="10% kam")
-            n2.number_input("Size %", 50, 400, step=5, key=k + "pct", label_visibility="collapsed")
-            n3.button("+", key=f"p2edstp_{k}pct_p", on_click=_p2ed_nudge, args=(k + "pct", 10, 50, 400), help="10% zyada")
-            st.markdown(f"<div style='text-align:center'><span class='p2ed-chip' style='--c:{_chip[0]}'>● {_chip[1]}</span></div>", unsafe_allow_html=True)
-            q1, q2, q3, q4 = st.columns(4)
-            for _col, _lbl, _val in ((q1, "75%", 75), (q2, "100%", 100), (q3, "150%", 150), (q4, "200%", 200)):
-                _col.button(_lbl, key=f"p2edq_{k}{_val}", use_container_width=True, on_click=lambda kk, vv: ss.__setitem__(kk, vv), args=(k + "pct", _val))
-        _p2ed_slider(k, "px", "⬅️➡️ Left – Right", -100, 100, 1, 5)
-        _p2ed_slider(k, "py", "⬆️⬇️ Up – Down", -100, 100, 1, 5)
-        _p2ed_slider(k, "ang", "📐 Seedha karein (baarik rotate, degree)", -45, 45, 1, 1, "Thodi tedhi photo ko seedha karne ke liye")
-        _p2ed_slider(k, "br", "☀️ Brightness", 0.5, 1.6, 0.05, 0.05)
-        _p2ed_slider(k, "ct", "◐ Contrast", 0.5, 1.6, 0.05, 0.05)
-    args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "pct", "px", "py", "br", "ct"))
+        def _sgn(v, unit=""):
+            return f"{'+' if v > 0 else ''}{v}{unit}"
+        _G, _Y, _R = "#2E7D32", "#C9A24B", "#C0566B"
+        t_sz, t_pos, t_rot, t_lt = st.tabs(["📏 Size", "↔ Position", "📐 Seedha", "☀️ Roshni"])
+        with t_sz:
+            _p2ed_card(k, "pct", "📏 Photo Size (%)", 50, 400, 5, 10,
+                       lambda v: (_G, f"Normal · {v}%") if v == 100 else (_Y, f"Bada (zoom in) · {v}%") if v > 100 else (_R, f"Chhota (safed kinara) · {v}%"),
+                       [("75%", 75), ("100%", 100), ("150%", 150), ("200%", 200)])
+        with t_pos:
+            _p2ed_card(k, "px", "⬅️➡️ Left – Right", -100, 100, 1, 5,
+                       lambda v: (_G, "Beech me · 0") if v == 0 else (_Y, f"Right ➡ · {_sgn(v)}") if v > 0 else (_Y, f"⬅ Left · {_sgn(v)}"),
+                       [("⬅ Left", -50), ("Beech", 0), ("Right ➡", 50)])
+            _p2ed_card(k, "py", "⬆️⬇️ Up – Down", -100, 100, 1, 5,
+                       lambda v: (_G, "Beech me · 0") if v == 0 else (_Y, f"⬇ Neeche · {_sgn(v)}") if v > 0 else (_Y, f"⬆ Upar · {_sgn(v)}"),
+                       [("⬆ Upar", -50), ("Chehra", -30), ("Beech", 0), ("⬇ Neeche", 50)])
+        with t_rot:
+            _p2ed_card(k, "ang", "📐 Seedha karein (degree)", -45, 45, 1, 1,
+                       lambda v: (_G, "Seedha · 0°") if v == 0 else (_Y, f"⟳ Right tilt · {_sgn(v)}°") if v > 0 else (_Y, f"⟲ Left tilt · {_sgn(v)}°"),
+                       [("−10°", -10), ("−5°", -5), ("0°", 0), ("+5°", 5), ("+10°", 10)])
+        with t_lt:
+            _p2ed_card(k, "br", "☀️ Brightness (%)", 50, 160, 5, 5,
+                       lambda v: (_G, f"Normal · {v}%") if v == 100 else (_Y, f"Zyada roshan · {v}%") if v > 100 else (_R, f"Kam roshan · {v}%"),
+                       [("80%", 80), ("100%", 100), ("120%", 120)])
+            _p2ed_card(k, "ct", "◐ Contrast (%)", 50, 160, 5, 5,
+                       lambda v: (_G, f"Normal · {v}%") if v == 100 else (_Y, f"Zyada · {v}%") if v > 100 else (_R, f"Kam · {v}%"),
+                       [("80%", 80), ("100%", 100), ("120%", 120)])
+    args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "pct", "px", "py"))
+    args += (ss[k + "br"] / 100.0, ss[k + "ct"] / 100.0)
     try:
         pv = _p2ed_render(data, *args, size=360, grid=True)
     except Exception as e:
