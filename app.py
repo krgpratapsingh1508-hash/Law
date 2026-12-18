@@ -6756,9 +6756,9 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
 
 # ---------- MAIN PANEL ----------
 # ---------- ✂️ P2: Photo Editor (crop / rotate / flip / brightness) ----------
-_P2ED_DEF = {"rot": 0, "flip": False, "ang": 0, "zoom": 1.0, "px": 0, "py": -30, "br": 1.0, "ct": 1.0}
+_P2ED_DEF = {"rot": 0, "flip": False, "ang": 0, "pct": 100, "px": 0, "py": -30, "br": 1.0, "ct": 1.0}
 
-def _p2ed_render(data, rot, flip, ang, zoom, px, py, br, ct, size=360, grid=False):
+def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False):
     """Photo par rotate -> flip -> zoom/pan se chaukor (square) crop -> brightness/contrast. Return PIL image (size x size)."""
     from PIL import Image, ImageOps, ImageEnhance, ImageDraw
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
@@ -6768,7 +6768,12 @@ def _p2ed_render(data, rot, flip, ang, zoom, px, py, br, ct, size=360, grid=Fals
     if deg:
         im = im.rotate(-deg, expand=True, resample=Image.BICUBIC, fillcolor=(255, 255, 255))   # + = seedha (clockwise)
     w, h = im.size
-    side = max(8.0, min(w, h) / float(zoom))
+    side = max(8.0, min(w, h) / (float(pct) / 100.0))      # 100% = poori photo, >100% = zoom in, <100% = safed kinara
+    if side > min(w, h):                                    # photo chhoti karni ho to safed canvas par rakho
+        W, H = int(max(w, side)) + 1, int(max(h, side)) + 1
+        cv = Image.new("RGB", (W, H), (255, 255, 255))
+        cv.paste(im, ((W - w) // 2, (H - h) // 2))
+        im, w, h = cv, W, H
     cx = w / 2 + (px / 100.0) * (w - side) / 2
     cy = h / 2 + (py / 100.0) * (h - side) / 2
     box = (int(round(cx - side / 2)), int(round(cy - side / 2)), int(round(cx + side / 2)), int(round(cy + side / 2)))
@@ -6804,6 +6809,12 @@ _P2ED_CSS = """<style>
 [class*="st-key-p2edstp"] button:hover{transform:scale(1.1);background:linear-gradient(135deg,#E9C989,#C9A24B);border-color:#4F111C;}
 [class*="st-key-p2edstp"] button:hover p{color:#4F111C;}
 [class*="st-key-p2edstp"] button:active{transform:scale(.94);}
+[class*="st-key-p2edcard"] [data-testid="stNumberInputStepUp"],[class*="st-key-p2edcard"] [data-testid="stNumberInputStepDown"]{display:none;}
+[class*="st-key-p2edcard"] input{text-align:center;font-size:24px;font-weight:800;color:#4F111C;}
+.p2ed-chip{display:inline-block;padding:3px 14px;border-radius:20px;font-size:13px;font-weight:700;color:var(--c);
+  background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid var(--c);margin:2px 0 6px 0;}
+[class*="st-key-p2edq_"] button{border-radius:20px;min-height:32px;padding:0 6px;border:1px solid #C9A24B;}
+[class*="st-key-p2edq_"] button p{font-size:13px;font-weight:700;}
 </style>"""
 
 def _p2ed_nudge(key, d, lo, hi):
@@ -6834,13 +6845,25 @@ def _p2ph_editor(data, pp, ver_key, tag):
         b2.button("⟳ 90°", key=k + "b2", use_container_width=True, on_click=_p2ed_step, args=(k, 90), help="Seedha (right) ghumayein")
         b3.button("↔ Flip", key=k + "b3", use_container_width=True, on_click=_p2ed_flip, args=(k,), help="Aaina (mirror)")
         b4.button("🔄 Reset", key=k + "b4", use_container_width=True, on_click=_p2ed_reset, args=(k,))
-        _p2ed_slider(k, "zoom", "🔍 Zoom (crop chhota / bada)", 1.0, 4.0, 0.05, 0.1, "1.0 = poori photo; zyada = chehre par close crop")
+        with st.container(border=True, key=f"p2edcard_{k}"):
+            st.markdown("**📏 Photo Size (%)**")
+            _v = int(ss[k + "pct"])
+            _chip = (("#2E7D32", f"Normal · {_v}%") if _v == 100 else
+                     ("#C9A24B", f"Bada (zoom in) · {_v}%") if _v > 100 else ("#C0566B", f"Chhota (safed kinara) · {_v}%"))
+            n1, n2, n3 = st.columns([1, 3, 1], vertical_alignment="center")
+            n1.button("−", key=f"p2edstp_{k}pct_m", on_click=_p2ed_nudge, args=(k + "pct", -10, 50, 400), help="10% kam")
+            n2.number_input("Size %", 50, 400, step=5, key=k + "pct", label_visibility="collapsed")
+            n3.button("+", key=f"p2edstp_{k}pct_p", on_click=_p2ed_nudge, args=(k + "pct", 10, 50, 400), help="10% zyada")
+            st.markdown(f"<div style='text-align:center'><span class='p2ed-chip' style='--c:{_chip[0]}'>● {_chip[1]}</span></div>", unsafe_allow_html=True)
+            q1, q2, q3, q4 = st.columns(4)
+            for _col, _lbl, _val in ((q1, "75%", 75), (q2, "100%", 100), (q3, "150%", 150), (q4, "200%", 200)):
+                _col.button(_lbl, key=f"p2edq_{k}{_val}", use_container_width=True, on_click=lambda kk, vv: ss.__setitem__(kk, vv), args=(k + "pct", _val))
         _p2ed_slider(k, "px", "⬅️➡️ Left – Right", -100, 100, 1, 5)
         _p2ed_slider(k, "py", "⬆️⬇️ Up – Down", -100, 100, 1, 5)
         _p2ed_slider(k, "ang", "📐 Seedha karein (baarik rotate, degree)", -45, 45, 1, 1, "Thodi tedhi photo ko seedha karne ke liye")
         _p2ed_slider(k, "br", "☀️ Brightness", 0.5, 1.6, 0.05, 0.05)
         _p2ed_slider(k, "ct", "◐ Contrast", 0.5, 1.6, 0.05, 0.05)
-    args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "zoom", "px", "py", "br", "ct"))
+    args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "pct", "px", "py", "br", "ct"))
     try:
         pv = _p2ed_render(data, *args, size=360, grid=True)
     except Exception as e:
