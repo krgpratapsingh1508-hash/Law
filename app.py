@@ -6050,6 +6050,7 @@ _P1_AAD_CSS = """
 .aad-meter .tr u{position:absolute;top:-3px;width:2px;height:14px;background:rgba(79,17,28,.55);}
 .aad-meter .tx{color:var(--mc,#B5832E);white-space:nowrap;}
 .aad-card{border-top:4px solid #C9A24B;}
+.aad-hint{font-size:12.5px;color:#7A5560;margin:2px 0 4px 2px;}
 @media(max-width:700px){.aad-card{flex-direction:column;}}
 </style>
 """
@@ -6095,7 +6096,7 @@ def _p1_render_aadhar_search():
     c1, c2, c3 = st.columns([4, 2, 1])
     q = c1.text_input("🔎 Khojein", key="p1_aadS_q", placeholder="Kuch bhi likhein — naam, pita/mata ka naam, Application No., Mobile, Aadhar ...").strip()
     where = c2.selectbox("Kis column me?", ["Sabhi columns"] + search_cols, key="p1_aadS_col")
-    lim = c3.selectbox("Cards", [5, 10, 20], key="p1_aadS_lim")
+    lim = c3.selectbox("Ek page me", [5, 10, 20], index=1, key="p1_aadS_lim")
     only_empty = st.checkbox("Sirf jinka Aadhar baaki hai", value=False, key="p1_aadS_empty")
 
     words = [w for w in q.casefold().split() if w]
@@ -6114,10 +6115,20 @@ def _p1_render_aadhar_search():
         st.caption(f"🔍 {len(res)} student mile" + (f" — pehle {int(lim)} dikhaye, khoj chhoti karein." if len(res) > int(lim) else ""))
     else:
         st.caption(f"Khoj khali hai — pehle {int(lim)} students dikha rahe hain ({len(res)} total). Upar likhkar khojein.")
-    res = res.head(int(lim))
     if res.empty:
         st.info("Koi student nahi mila." if words else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
         return
+    per = int(lim)
+    n_pages = max(1, -(-len(res) // per))
+    _sig = (q, where, only_empty, per)
+    if ss.get("p1_aadS_sig") != _sig:                      # khoj / filter badla to page 1 se shuru
+        ss["p1_aadS_sig"] = _sig
+        ss["p1_aadS_page"] = 1
+    page = min(max(int(ss.get("p1_aadS_page", 1)), 1), n_pages)
+    ss["p1_aadS_page"] = page
+    st.markdown(f"<div class='aad-hint'>📄 Page <b>{page}</b> / {n_pages} &nbsp;·&nbsp; students {(page - 1) * per + 1}–{min(page * per, len(res))} (kul {len(res)})</div>",
+                unsafe_allow_html=True)
+    res = res.iloc[(page - 1) * per: page * per]
 
     for i in res.index:
         row = full.loc[i]
@@ -6176,7 +6187,53 @@ def _p1_render_aadhar_search():
                 st.rerun()
             except Exception as ex:
                 st.error(f"Save fail hua: {ex}")
+        with st.expander("📷 Photo lagayein / badlein", expanded=False):
+            _pk = f"p1_aadS_ph_{ss.get('p1_aadS_phv', 0)}_{i}"
+            _up = st.file_uploader("Photo chunein (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"], key=_pk)
+            if _up is not None:
+                st.image(_up.getvalue(), width=130, caption="Nayi photo (save par chaukor ho jayegi)")
+                if st.button("📷 Ye photo save karein", type="primary", key=f"p1_aadS_phsave_{ss.get('p1_aadS_phv', 0)}_{i}"):
+                    try:
+                        _pp = p1f_photo_path(row)
+                        p1f_photo_save(_up.getvalue(), _pp)
+                        student_photo_set_ref(_pp, os.path.basename(_pp))
+                        _ENR_PHOTO_CACHE["sig"] = None
+                        ss["p1_aadS_phv"] = ss.get("p1_aadS_phv", 0) + 1
+                        ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ki photo save ho gayi.", "📷")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Photo save nahi hui: {ex}")
         st.markdown("<hr style='margin:6px 0 0 0;opacity:.15'>", unsafe_allow_html=True)
+
+    if n_pages > 1:
+        _aad_pager(page, n_pages)
+
+def _aad_goto(p):
+    st.session_state["p1_aadS_page"] = int(p)
+
+def _aad_pager(page, n_pages):
+    """Neeche page no. + Pichla / Agla buttons."""
+    if n_pages <= 7:
+        nums = list(range(1, n_pages + 1))
+    else:
+        nums = sorted({1, n_pages, page - 1, page, page + 1, page - 2, page + 2} & set(range(1, n_pages + 1)))
+    items = ["first", "prev"] + nums + ["next", "last"]
+    cols = st.columns([1.3, 1.3] + [0.8] * len(nums) + [1.3, 1.3], vertical_alignment="center")
+    kk = 0
+    for it, col in zip(items, cols):
+        kk += 1
+        if it == "first":
+            col.button("⏮ Pehla", key=f"p1_aadS_pg_{kk}", disabled=page == 1, on_click=_aad_goto, args=(1,), use_container_width=True)
+        elif it == "prev":
+            col.button("◀ Pichla", key=f"p1_aadS_pg_{kk}", disabled=page == 1, on_click=_aad_goto, args=(page - 1,), use_container_width=True)
+        elif it == "next":
+            col.button("Agla ▶", key=f"p1_aadS_pg_{kk}", disabled=page == n_pages, on_click=_aad_goto, args=(page + 1,), use_container_width=True, type="primary")
+        elif it == "last":
+            col.button("Aakhri ⏭", key=f"p1_aadS_pg_{kk}", disabled=page == n_pages, on_click=_aad_goto, args=(n_pages,), use_container_width=True)
+        else:
+            col.button(str(it), key=f"p1_aadS_pg_{kk}", type="primary" if it == page else "secondary", disabled=it == page,
+                       on_click=_aad_goto, args=(it,), use_container_width=True)
+    st.caption(f"Page {page} / {n_pages}")
 
 def _p1_render_aadhar_entry():
     ta, tb = st.tabs(["🔎 Search karke bharein", "📋 Table se bharein (ek saath kai)"])
