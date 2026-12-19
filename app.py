@@ -5907,7 +5907,7 @@ def _aadhar_digits(v):
 def _aadhar_fmt(v):
     """12 digit ko 'XXXX XXXX XXXX' form me (Excel me number na ban jaye). Galat length ho to jaisa likha waisa."""
     d = _aadhar_digits(v)
-    return f"{d[0:4]} {d[4:8]} {d[8:12]}" if len(d) == 12 else _upd_n(v)
+    return " ".join(d[k:k + 4] for k in range(0, len(d), 4)) if 12 <= len(d) <= 14 else _upd_n(v)
 
 def _p1_render_aadhar_table():
     ss = st.session_state
@@ -5917,7 +5917,7 @@ def _p1_render_aadhar_table():
     done = int((full[COL].map(_aadhar_digits) != "").sum()) if COL in full.columns else 0
     st.markdown(
         "<div class='upd-banner'><div class='h'>🪪 Aadhar Card No. — Entry</div>"
-        "<div class='d'>Student khojein, <b>Aadhar Card No.</b> (12 digit) likhein aur <b>Save</b> dabayein. Number seedha <b>Master Database</b> me jata hai "
+        "<div class='d'>Student khojein, <b>Aadhar Card No.</b> (12 se 14 digit) likhein aur <b>Save</b> dabayein. Number seedha <b>Master Database</b> me jata hai "
         "aur <b>P1 Master List</b> me turant dikhta hai. Save se pehle <b>backup apne aap</b> ban jata hai.</div></div>", unsafe_allow_html=True)
     st.markdown(_upd_tiles([("Total students", len(full), _UPD_GOLD, "Master DB me"),
                             ("Aadhar bhara", done, _UPD_GREEN, "entry ho chuki"),
@@ -5959,7 +5959,7 @@ def _p1_render_aadhar_table():
     disp = base.copy()
     disp.insert(0, "S.No.", range(1, len(disp) + 1))
     edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
-                            column_config={COL: st.column_config.TextColumn(COL, help="12 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)},
+                            column_config={COL: st.column_config.TextColumn(COL, help="12 se 14 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)},
                             disabled=["S.No."] + show, key=f"p1_aad_tbl_{ver}_{sig}")
     edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, [COL])
@@ -5977,11 +5977,8 @@ def _p1_render_aadhar_table():
         if d == "":
             new_vals[i] = ""                              # number hata diya
             continue
-        if len(d) != 12:
-            errs.append(f"{who}: Aadhar {len(d)} digit ka hai — 12 digit chahiye.")
-            continue
-        if d[0] in "01":
-            errs.append(f"{who}: Aadhar number 0 ya 1 se shuru nahi hota — dobara jaanchein.")
+        if not (12 <= len(d) <= 14):
+            errs.append(f"{who}: Aadhar {len(d)} digit ka hai — kam se kam 12, zyada se zyada 14 digit chahiye.")
             continue
         clash = all_digits[(all_digits == d) & (~all_digits.index.isin(chg_idx))]
         if len(clash):
@@ -6022,8 +6019,17 @@ _P1_AAD_CSS = """
 <style>
 .aad-card{display:flex;gap:18px;align-items:flex-start;border-radius:18px;padding:16px 18px;margin:12px 0 6px 0;color:#F4E7C8;
   background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);border:1px solid rgba(233,201,137,.35);box-shadow:0 6px 18px rgba(79,17,28,.25);}
-.aad-ph{flex:0 0 112px;width:112px;height:136px;border-radius:14px;overflow:hidden;border:2px solid #C9A24B;background:#fff;}
-.aad-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.aad-ph{flex:0 0 112px;width:112px;height:136px;border-radius:14px;border:2px solid #C9A24B;background:#fff;overflow:hidden;}
+.aad-ph details{width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;}
+.aad-ph summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%;cursor:zoom-in;padding:0;margin:0;background:#fff;}
+.aad-ph summary::-webkit-details-marker{display:none;}
+.aad-ph summary::marker{content:'';}
+.aad-ph img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;}
+.aad-ph details[open] summary{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;z-index:999999;
+  background:rgba(20,5,8,.88);cursor:zoom-out;}
+.aad-ph details[open] summary img{width:min(92vw,460px);height:auto;max-height:86vh;object-fit:contain;background:#fff;
+  border-radius:16px;border:3px solid #C9A24B;box-shadow:0 10px 40px rgba(0,0,0,.6);}
+.aad-ph details[open] summary::after{content:'dobara touch karein — band';position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#E9C989;font-size:13px;}
 .aad-bd{flex:1 1 auto;min-width:0;}
 .aad-bd .nm{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:#fff;line-height:1.15;}
 .aad-badge{display:inline-block;font-family:inherit;font-size:11px;font-weight:700;border-radius:20px;padding:2px 10px;margin-left:8px;vertical-align:middle;}
@@ -6038,6 +6044,12 @@ _P1_AAD_CSS = """
 .aad-no .v.empty{font-size:14px;letter-spacing:0;color:#E0785F;font-family:inherit;font-weight:600;}
 .aad-live{font-size:12.5px;margin:-6px 0 4px 2px;font-weight:600;}
 .aad-live.ok{color:#3E9B54;} .aad-live.bad{color:#D9573F;} .aad-live.mid{color:#B5832E;}
+.aad-meter{display:flex;align-items:center;gap:10px;margin:-4px 0 4px 2px;font-size:12px;font-weight:600;}
+.aad-meter .tr{position:relative;flex:1 1 auto;max-width:260px;height:8px;border-radius:8px;background:rgba(120,80,90,.22);overflow:visible;}
+.aad-meter .tr i{display:block;height:100%;border-radius:8px;background:var(--mc,#B5832E);}
+.aad-meter .tr u{position:absolute;top:-3px;width:2px;height:14px;background:rgba(79,17,28,.55);}
+.aad-meter .tx{color:var(--mc,#B5832E);white-space:nowrap;}
+.aad-card{border-top:4px solid #C9A24B;}
 @media(max-width:700px){.aad-card{flex-direction:column;}}
 </style>
 """
@@ -6051,7 +6063,7 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
               ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile")]
     g = "".join(f"<div><span>{e(lab)}</span><b>{e(_upd_n(r.get(c, '')))}</b></div>" for c, lab in fields if _upd_n(r.get(c, "")))
     no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
-    img = f"<img src='{photo_uri}'>" if photo_uri else ""
+    img = f"<details><summary><img src='{photo_uri}'></summary></details>" if photo_uri else ""
     return (f"<div class='aad-card'><div class='aad-ph'>{img}</div><div class='aad-bd'>"
             f"<div class='nm'>{nm}{badge}</div><div class='aad-grid'>{g}</div>"
             f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div></div>")
@@ -6111,27 +6123,35 @@ def _p1_render_aadhar_search():
         row = full.loc[i]
         cur_fmt = _aadhar_fmt(row[COL]) if digs[i] else ""
         try:
-            uri = student_photo_or_logo_uri(row, 220)
+            uri = student_photo_or_logo_uri(row, 480)
         except Exception:
             uri = ""
         st.markdown(_aad_card_html(row, e, uri, cur_fmt), unsafe_allow_html=True)
         k1, k2 = st.columns([3, 1.3], vertical_alignment="bottom")
-        new_in = k1.text_input("✏️ Aadhar Card No. (12 digit)" if not cur_fmt else "✏️ Aadhar badalna ho to naya number likhein",
+        new_in = k1.text_input("✏️ Aadhar Card No. (12 se 14 digit)" if not cur_fmt else "✏️ Aadhar badalna ho to naya number likhein",
                                value=cur_fmt, key=f"p1_aadS_in_{ver}_{i}", max_chars=20, placeholder="1234 5678 9012")
         d = _aadhar_digits(new_in)
         err = None
-        if d and len(d) != 12:
-            err = f"Abhi {len(d)}/12 digit hain."
-        elif d and d[0] in "01":
-            err = "Aadhar number 0 ya 1 se shuru nahi hota."
+        if re.search(r"[^\d\s-]", new_in):
+            err = "Sirf number (0-9) likhein — akshar ya chinh nahi chalenge."
+        elif d and len(d) < 12:
+            err = f"Abhi {len(d)} digit hain — kam se kam 12 chahiye."
+        elif len(d) > 14:
+            err = f"{len(d)} digit ho gaye — zyada se zyada 14 digit."
         elif d:
             clash = digs[(digs == d) & (digs.index != i)]
             if len(clash):
                 j = clash.index[0]
                 err = f"Ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) par hai."
         unchanged = (d == digs[i])
+        if d:
+            mc = "#D9573F" if (err and len(d) > 14) or (err and len(d) >= 12) else ("#3E9B54" if not err else "#B5832E")
+            pct = min(len(d), 14) / 14 * 100
+            st.markdown(f"<div class='aad-meter' style='--mc:{mc};'><div class='tr'><i style='width:{pct:.0f}%'></i>"
+                        f"<u style='left:{12 / 14 * 100:.1f}%' title='kam se kam 12'></u></div>"
+                        f"<div class='tx'>{len(d)} digit · 12 se 14 chahiye</div></div>", unsafe_allow_html=True)
         if err:
-            st.markdown(f"<div class='aad-live {'mid' if len(d) < 12 and not d[:1] in '01' else 'bad'}'>⚠️ {e(err)}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='aad-live {'mid' if len(d) < 12 else 'bad'}'>⚠️ {e(err)}</div>", unsafe_allow_html=True)
         elif d and not unchanged:
             st.markdown(f"<div class='aad-live ok'>✔️ {e(_aadhar_fmt(d))} — sahi hai, Save kar sakte hain</div>", unsafe_allow_html=True)
         if k2.button("💾 Save", type="primary", use_container_width=True, disabled=bool(err) or unchanged, key=f"p1_aadS_save_{ver}_{i}"):
