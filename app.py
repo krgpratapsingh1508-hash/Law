@@ -6017,43 +6017,44 @@ def _p1_render_aadhar_table():
         except Exception as e:
             st.error(f"Save fail hua: {e}")
 
-# ---------- 🔎 AADHAR: SEARCH KARKE BHARO (naya sundar design) ----------
+# ---------- 🔎 AADHAR: SEARCH KARKE BHARO (photo + poori jaankari wale cards) ----------
 _P1_AAD_CSS = """
 <style>
-.aad-sel{border-radius:18px;padding:16px 20px;margin:6px 0 12px 0;color:#F4E7C8;
+.aad-card{display:flex;gap:18px;align-items:flex-start;border-radius:18px;padding:16px 18px;margin:12px 0 6px 0;color:#F4E7C8;
   background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);border:1px solid rgba(233,201,137,.35);box-shadow:0 6px 18px rgba(79,17,28,.25);}
-.aad-sel .nm{font-family:'Newsreader',serif;font-size:25px;font-weight:700;color:#fff;line-height:1.15;}
-.aad-sel .sub{font-size:13px;opacity:.78;margin:2px 0 10px 0;}
-.aad-chips{display:flex;gap:8px;flex-wrap:wrap;}
-.aad-chip{background:rgba(255,255,255,.08);border:1px solid rgba(233,201,137,.30);border-radius:10px;padding:5px 11px;font-size:12px;}
-.aad-chip b{color:#E9C989;}
-.aad-no{margin-top:12px;border-radius:14px;padding:12px 16px;background:rgba(0,0,0,.22);border:1px dashed rgba(233,201,137,.55);}
-.aad-no .l{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;}
-.aad-no .v{font-family:'Courier New',monospace;font-size:32px;font-weight:700;letter-spacing:4px;color:#E9C989;line-height:1.25;}
-.aad-no .v.empty{font-size:15px;letter-spacing:0;color:#E0785F;font-family:inherit;font-weight:600;}
-.aad-no .v.bad{color:#E0785F;}
-.aad-no .v.ok{color:#9BD6A5;}
-.aad-bar{height:7px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:6px;}
-.aad-bar i{display:block;height:100%;background:#C9A24B;}
-.aad-hint{font-size:12px;opacity:.7;margin-top:5px;}
+.aad-ph{flex:0 0 112px;width:112px;height:136px;border-radius:14px;overflow:hidden;border:2px solid #C9A24B;background:#fff;}
+.aad-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.aad-bd{flex:1 1 auto;min-width:0;}
+.aad-bd .nm{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:#fff;line-height:1.15;}
+.aad-badge{display:inline-block;font-family:inherit;font-size:11px;font-weight:700;border-radius:20px;padding:2px 10px;margin-left:8px;vertical-align:middle;}
+.aad-badge.y{background:#2F6B3E;color:#DFF5E3;} .aad-badge.n{background:#8A3A2B;color:#FFE3DC;}
+.aad-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:7px 14px;margin:10px 0 4px 0;}
+.aad-grid div{font-size:11px;opacity:.95;line-height:1.25;}
+.aad-grid span{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.6;}
+.aad-grid b{font-size:13.5px;color:#fff;font-weight:600;}
+.aad-no{margin-top:10px;border-radius:12px;padding:8px 14px;background:rgba(0,0,0,.24);border:1px dashed rgba(233,201,137,.55);}
+.aad-no .l{font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;}
+.aad-no .v{font-family:'Courier New',monospace;font-size:26px;font-weight:700;letter-spacing:4px;color:#E9C989;line-height:1.25;}
+.aad-no .v.empty{font-size:14px;letter-spacing:0;color:#E0785F;font-family:inherit;font-weight:600;}
+.aad-live{font-size:12.5px;margin:-6px 0 4px 2px;font-weight:600;}
+.aad-live.ok{color:#3E9B54;} .aad-live.bad{color:#D9573F;} .aad-live.mid{color:#B5832E;}
+@media(max-width:700px){.aad-card{flex-direction:column;}}
 </style>
 """
 
-def _aad_student_card(r, e, aad_fmt):
+def _aad_card_html(r, e, photo_uri, aad_fmt):
     nm = e(_upd_n(r.get("Student Name", ""))) or "—"
-    father = _upd_n(r.get("Father Name", ""))
-    chips = [("Application No.", r.get("Admission Application Number", "")), ("Roll No.", r.get("Roll No.", "")),
-             ("Subject", r.get("Subject", "")), ("Year", r.get("Admission Year", "")),
-             ("Mobile", r.get("Mobile Number", ""))]
-    chips_h = "".join(f"<div class='aad-chip'>{e(l)}: <b>{e(_upd_n(v))}</b></div>" for l, v in chips if _upd_n(v))
-    if aad_fmt:
-        no_h = f"<div class='v'>{e(aad_fmt)}</div>"
-    else:
-        no_h = "<div class='v empty'>⏳ Aadhar abhi bhara nahi hai</div>"
-    return (f"<div class='aad-sel'><div class='nm'>{nm}</div>"
-            f"<div class='sub'>{('Father: ' + e(father)) if father else ''}</div>"
-            f"<div class='aad-chips'>{chips_h}</div>"
-            f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div>")
+    badge = "<span class='aad-badge y'>✅ Aadhar bhara</span>" if aad_fmt else "<span class='aad-badge n'>⏳ Aadhar baaki</span>"
+    fields = [("Father Name", "Father"), ("Mother Name", "Mother"), ("Date of Birth", "Date of Birth"),
+              ("Admission Application Number", "Application No."), ("Roll No.", "Roll No."), ("Enrollment No.", "Enrollment No."),
+              ("Subject", "Subject"), ("Admission Year", "Admission Year"), ("Current Year", "Current Year"),
+              ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile")]
+    g = "".join(f"<div><span>{e(lab)}</span><b>{e(_upd_n(r.get(c, '')))}</b></div>" for c, lab in fields if _upd_n(r.get(c, "")))
+    no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
+    img = f"<img src='{photo_uri}'>" if photo_uri else ""
+    return (f"<div class='aad-card'><div class='aad-ph'>{img}</div><div class='aad-bd'>"
+            f"<div class='nm'>{nm}{badge}</div><div class='aad-grid'>{g}</div>"
+            f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div></div>")
 
 def _p1_render_aadhar_search():
     ss = st.session_state
@@ -6067,10 +6068,10 @@ def _p1_render_aadhar_search():
     digs = full[COL].map(_aadhar_digits)
     done = int((digs != "").sum())
     st.markdown(
-        "<div class='upd-banner'><div class='h'>🪪 Aadhar Card No. — Search karke bharein</div>"
-        "<div class='d'>Neeche <b>naam / Application No. / Roll No. / Mobile</b> ya <b>Aadhar number</b> likhkar khojein. Student mil jaye to uska "
-        "<b>Aadhar No.</b> dikhega; khali ho to wahin bharein aur <b>Save</b> dabayein. Save se pehle <b>backup apne aap</b> ban jata hai.</div></div>",
-        unsafe_allow_html=True)
+        "<div class='upd-banner'><div class='h'>🪪 Aadhar Card No. — Khojein aur bharein</div>"
+        "<div class='d'>Kisi bhi column ki jaankari likhein (naam, Father/Mother ka naam, Application No., Roll No., Mobile, Aadhar ...). "
+        "Student ki <b>photo aur poori jaankari</b> card me aayegi — wahin <b>Aadhar No.</b> likhkar <b>Save</b> karein, seedha <b>Master Database</b> me add ho jayega "
+        "(save se pehle backup apne aap).</div></div>", unsafe_allow_html=True)
     st.markdown(_upd_tiles([("Total students", len(full), _UPD_GOLD, "Master DB me"),
                             ("Aadhar bhara", done, _UPD_GREEN, "entry ho chuki"),
                             ("Aadhar baaki", len(full) - done, _UPD_ROSE, "bharna baaki")]), unsafe_allow_html=True)
@@ -6078,99 +6079,84 @@ def _p1_render_aadhar_search():
         st.info("Master Database abhi khali hai.")
         return
 
-    q = st.text_input("🔎 Student khojein", key="p1_aadS_q",
-                      placeholder="Jaise: Priya Sharma  /  2024001  /  98270...  /  1234 5678 9012").strip()
+    search_cols = [c for c in full.columns if c != PHOTO_COL]
+    c1, c2, c3 = st.columns([4, 2, 1])
+    q = c1.text_input("🔎 Khojein", key="p1_aadS_q", placeholder="Kuch bhi likhein — naam, pita/mata ka naam, Application No., Mobile, Aadhar ...").strip()
+    where = c2.selectbox("Kis column me?", ["Sabhi columns"] + search_cols, key="p1_aadS_col")
+    lim = c3.selectbox("Cards", [5, 10, 20], key="p1_aadS_lim")
+    only_empty = st.checkbox("Sirf jinka Aadhar baaki hai", value=False, key="p1_aadS_empty")
+
     words = [w for w in q.casefold().split() if w]
-    fields = [c for c in ("Admission Application Number", "Student Name", "Father Name", "Roll No.", "Enrollment No.",
-                          "Mobile Number", "Unique ID", "Subject", COL) if c in full.columns]
+    res = full[digs == ""] if only_empty else full
     if words:
-        hay = full[fields[0]].astype(str)
-        for c in fields[1:]:
-            hay = hay + " " + full[c].astype(str)
-        hay = hay.str.casefold()
-        hay_d = hay.str.replace(" ", "", regex=False)               # "1234 5678" ya "12345678" dono se mile
-        mask = pd.Series(True, index=full.index)
+        cols = search_cols if where == "Sabhi columns" else [where]
+        hay = res[cols].astype(str).agg(" ".join, axis=1).str.casefold()
+        hay_d = hay.str.replace(" ", "", regex=False)
+        mask = pd.Series(True, index=res.index)
         for w in words:
-            mask &= hay.str.contains(w, regex=False, na=False) | (hay_d.str.contains(w, regex=False, na=False) if w.isdigit() else False)
-        res = full[mask]
-        head_txt = f"🔍 <b>{len(res)}</b> student mile"
+            m = hay.str.contains(w, regex=False, na=False)
+            if w.isdigit():
+                m = m | hay_d.str.contains(w, regex=False, na=False)
+            mask &= m
+        res = res[mask]
+        st.caption(f"🔍 {len(res)} student mile" + (f" — pehle {int(lim)} dikhaye, khoj chhoti karein." if len(res) > int(lim) else ""))
     else:
-        res = full[digs == ""]
-        head_txt = f"⏳ Khoj khali hai — <b>Aadhar baaki</b> wale pehle students dikha rahe hain ({len(res)} baaki)"
-    st.markdown(f"<div class='aad-hint'>{head_txt}" + (" — sirf pehle 12 dikhaye, khoj chhoti karein." if len(res) > 12 else "") + "</div>",
-                unsafe_allow_html=True)
-    res = res.head(12)
+        st.caption(f"Khoj khali hai — pehle {int(lim)} students dikha rahe hain ({len(res)} total). Upar likhkar khojein.")
+    res = res.head(int(lim))
     if res.empty:
         st.info("Koi student nahi mila." if words else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
         return
 
-    idxs = list(res.index)
-    def _lbl(i):
-        r = full.loc[i]
-        mark = "✅" if digs[i] else "⏳"
-        bits = [_upd_n(r.get("Student Name", "")), _upd_n(r.get("Father Name", "")),
-                _upd_n(r.get("Admission Application Number", "")), ("Roll " + _upd_n(r.get("Roll No.", ""))) if _upd_n(r.get("Roll No.", "")) else ""]
-        return f"{mark}  " + "  ·  ".join(b for b in bits if b)
-    if len(idxs) == 1:
-        i = idxs[0]
-    else:
-        i = st.radio("Student chunein (✅ Aadhar bhara · ⏳ baaki)", idxs, format_func=_lbl, key=f"p1_aadS_pick_{ver}_{abs(hash(q))}")
-    row = full.loc[i]
-    cur_fmt = _aadhar_fmt(row[COL]) if digs[i] else ""
-    st.markdown(_aad_student_card(row, e, cur_fmt), unsafe_allow_html=True)
-
-    new_in = st.text_input("✏️ Aadhar Card No. (12 digit)" if not cur_fmt else "✏️ Aadhar badalna ho to naya number likhein",
-                           value=cur_fmt, key=f"p1_aadS_in_{ver}_{i}", max_chars=20, placeholder="1234 5678 9012")
-    d = _aadhar_digits(new_in)
-    err = None
-    if d and len(d) != 12:
-        err = f"Abhi {len(d)} digit hain — 12 digit chahiye."
-    elif d and d[0] in "01":
-        err = "Aadhar number 0 ya 1 se shuru nahi hota — dobara jaanchein."
-    elif d:
-        clash = digs[(digs == d) & (digs.index != i)]
-        if len(clash):
-            j = clash.index[0]
-            err = f"Ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) ke naam par hai."
-    pct = int(min(len(d), 12) / 12 * 100)
-    cls = "bad" if err else ("ok" if len(d) == 12 else "")
-    shown = _aadhar_fmt(d) if len(d) == 12 else (" ".join([d[k:k + 4] for k in range(0, len(d), 4)]) if d else "— — —")
-    st.markdown(f"<div class='aad-sel' style='padding:10px 16px;margin-top:0;'><div class='aad-no' style='margin-top:0;'>"
-                f"<div class='l'>Live preview · {len(d)}/12 digit</div><div class='v {cls}'>{e(shown)}</div>"
-                f"<div class='aad-bar'><i style='width:{pct}%;'></i></div></div></div>", unsafe_allow_html=True)
-    if err:
-        st.error(err)
-
-    unchanged = (d == digs[i])
-    can_save = (not err) and (not unchanged)
-    c1, c2 = st.columns([3, 1])
-    if c1.button("💾 Backup lekar Master DB me Save karein", type="primary", use_container_width=True,
-                 disabled=not can_save, key=f"p1_aadS_save_{ver}_{i}"):
+    for i in res.index:
+        row = full.loc[i]
+        cur_fmt = _aadhar_fmt(row[COL]) if digs[i] else ""
         try:
-            bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
-            cur = load_live_data().reset_index(drop=True)
-            app_no = _upd_n(row.get("Admission Application Number", ""))
-            tgt = i
-            if "Admission Application Number" in cur.columns and (i >= len(cur) or _upd_n(cur.at[i, "Admission Application Number"]) != app_no):
-                m = cur.index[cur["Admission Application Number"].map(_upd_n) == app_no]
-                tgt = m[0] if len(m) else None
-            if tgt is None:
-                st.error("Student Master DB me ab nahi mila — dobara khojein.")
-                return
-            if COL not in cur.columns:
-                cur[COL] = ""
-            cur.at[tgt, COL] = _aadhar_fmt(d) if d else ""
-            save_live_data(cur)
-            ss["p1_aad_ver"] = ver + 1
-            ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ka Aadhar save ho gaya (P1 me dikhega)."
-                              + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
-            st.rerun()
-        except Exception as ex:
-            st.error(f"Save fail hua: {ex}")
-    if unchanged and d:
-        c2.caption("✔️ Ye number pehle se saved hai.")
-    elif not d and cur_fmt:
-        c2.caption("⚠️ Khali save karne par Aadhar hat jayega.")
+            uri = student_photo_or_logo_uri(row, 220)
+        except Exception:
+            uri = ""
+        st.markdown(_aad_card_html(row, e, uri, cur_fmt), unsafe_allow_html=True)
+        k1, k2 = st.columns([3, 1.3], vertical_alignment="bottom")
+        new_in = k1.text_input("✏️ Aadhar Card No. (12 digit)" if not cur_fmt else "✏️ Aadhar badalna ho to naya number likhein",
+                               value=cur_fmt, key=f"p1_aadS_in_{ver}_{i}", max_chars=20, placeholder="1234 5678 9012")
+        d = _aadhar_digits(new_in)
+        err = None
+        if d and len(d) != 12:
+            err = f"Abhi {len(d)}/12 digit hain."
+        elif d and d[0] in "01":
+            err = "Aadhar number 0 ya 1 se shuru nahi hota."
+        elif d:
+            clash = digs[(digs == d) & (digs.index != i)]
+            if len(clash):
+                j = clash.index[0]
+                err = f"Ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) par hai."
+        unchanged = (d == digs[i])
+        if err:
+            st.markdown(f"<div class='aad-live {'mid' if len(d) < 12 and not d[:1] in '01' else 'bad'}'>⚠️ {e(err)}</div>", unsafe_allow_html=True)
+        elif d and not unchanged:
+            st.markdown(f"<div class='aad-live ok'>✔️ {e(_aadhar_fmt(d))} — sahi hai, Save kar sakte hain</div>", unsafe_allow_html=True)
+        if k2.button("💾 Save", type="primary", use_container_width=True, disabled=bool(err) or unchanged, key=f"p1_aadS_save_{ver}_{i}"):
+            try:
+                bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+                cur = load_live_data().reset_index(drop=True)
+                app_no = _upd_n(row.get("Admission Application Number", ""))
+                tgt = i
+                if "Admission Application Number" in cur.columns and (i >= len(cur) or _upd_n(cur.at[i, "Admission Application Number"]) != app_no):
+                    mm = cur.index[cur["Admission Application Number"].map(_upd_n) == app_no]
+                    tgt = mm[0] if len(mm) else None
+                if tgt is None:
+                    st.error("Student Master DB me ab nahi mila — dobara khojein.")
+                    return
+                if COL not in cur.columns:
+                    cur[COL] = ""
+                cur.at[tgt, COL] = _aadhar_fmt(d) if d else ""
+                save_live_data(cur)
+                ss["p1_aad_ver"] = ver + 1
+                ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ka Aadhar add ho gaya (P1 me dikhega)."
+                                  + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
+                st.rerun()
+            except Exception as ex:
+                st.error(f"Save fail hua: {ex}")
+        st.markdown("<hr style='margin:6px 0 0 0;opacity:.15'>", unsafe_allow_html=True)
 
 def _p1_render_aadhar_entry():
     ta, tb = st.tabs(["🔎 Search karke bharein", "📋 Table se bharein (ek saath kai)"])
