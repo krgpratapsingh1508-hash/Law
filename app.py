@@ -4242,8 +4242,13 @@ tbody tr.rd td{background:#F9D5D8;color:#7A1020}
 tbody tr.rd:hover td{background:#F4BFC5}
 tbody tr.rg td{background:#D9F0DD;color:#14532D}
 tbody tr.rg:hover td{background:#C4E8CA}
+tbody img{cursor:zoom-in}
+#lb{display:none;position:fixed;inset:0;z-index:99;background:rgba(20,5,8,.9);flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:zoom-out}
+#lb img{width:min(80vw,320px);max-height:70%;object-fit:contain;background:#fff;border:3px solid #C9A24B;border-radius:14px}
+#lb a{background:#C9A24B;color:#3B0A14;font-weight:700;text-decoration:none;padding:9px 24px;border-radius:30px}
 </style></head>
 <body>
+<div id="lb"><img id="lbi" alt=""><a id="lbd">⬇️ Download</a></div>
 <div id="bar"><span id="cnt"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></div>
 <div id="wrap"><table id="tbl"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
 <script>
@@ -4305,7 +4310,7 @@ function render(){
       html += '<tr' + rc + '><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
-        if (v.indexOf('data:image/') === 0) { html += '<td style="padding:0 6px"><img src="' + v + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3"></td>'; continue; }
+        if (v.indexOf('data:image/') === 0) { html += '<td style="padding:0 6px"><img data-r="' + view[p] + '" src="' + v + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3"></td>'; continue; }
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
       }
       html += '</tr>';
@@ -4366,6 +4371,21 @@ thead.addEventListener('click', function(ev){
   updateArrows();
   recompute();
 });
+
+var lb = document.getElementById('lb');
+var NC = -1; for (var n = 0; n < C; n++) { if (/student.*name|^name$|छात्र.*नाम/i.test(H[n])) { NC = n; break; } }
+tbody.addEventListener('click', function(ev){
+  var im = ev.target;
+  if (im.tagName !== 'IMG') return;
+  var idx = +im.getAttribute('data-r');
+  var nm = (NC >= 0 ? String(R[idx][NC]) : '').replace(/[\\\\/:*?"<>|]+/g, ' ').trim() || 'Student_' + (idx + 1);
+  document.getElementById('lbi').src = im.src;
+  var a = document.getElementById('lbd');
+  a.href = im.src;
+  a.download = nm + '_photo.jpg';
+  lb.style.display = 'flex';
+});
+lb.addEventListener('click', function(ev){ if (ev.target.id !== 'lbd') lb.style.display = 'none'; });
 
 clr.addEventListener('click', function(){
   var ins = thead.querySelectorAll('tr.f input');
@@ -6064,6 +6084,25 @@ def _photo_dl_name(name, uri):
     ext = "png" if uri.startswith("data:image/png") else ("webp" if uri.startswith("data:image/webp") else "jpg")
     return f"{base}_photo.{ext}"
 
+def photo_download_picker(df, key):
+    """Streamlit grid ke liye: student chunein -> badi photo + download."""
+    with st.expander("🔍 Photo badi dekhein / Download karein"):
+        names = df["Student Name"].astype(str).tolist() if "Student Name" in df.columns else [""] * len(df)
+        i = st.selectbox("Student chunein", range(len(df)), index=None, key=key, placeholder="Naam likh kar khojein",
+                         format_func=lambda n: f"{n + 1}. {names[n]}")
+        if i is None or i >= len(df):
+            return
+        f = student_photo_file(df.iloc[i])
+        if not f:
+            st.info("Is student ki photo nahi hai.")
+            return
+        with open(f, "rb") as fh:
+            data = fh.read()
+        st.image(data, width=300)
+        ext = os.path.splitext(f)[1].lower() or ".jpg"
+        uri = "data:image/png" if ext == ".png" else ("data:image/webp" if ext == ".webp" else "data:image/jpeg")
+        st.download_button("⬇️ Download", data=data, file_name=_photo_dl_name(names[i], uri), mime=uri[5:], key=f"{key}_dl")
+
 def _aad_card_html(r, e, photo_uri, aad_fmt):
     nm = e(_upd_n(r.get("Student Name", ""))) or "—"
     badge = "<span class='aad-badge y'>✅ Aadhar bhara</span>" if aad_fmt else "<span class='aad-badge n'>⏳ Aadhar baaki</span>"
@@ -6443,7 +6482,7 @@ def student_photo_or_logo_uri(rec, size=64):
 
 def p15_photo_uris(df):
     """df ki har row ke liye photo / logo data-URI (same index)."""
-    return pd.Series([student_photo_or_logo_uri(r) for _, r in df.iterrows()], index=df.index, dtype=object)
+    return pd.Series([student_photo_or_logo_uri(r, 240) for _, r in df.iterrows()], index=df.index, dtype=object)
 
 def student_photo_set_ref(photo_path, ref):
     """Jis row ka photo-path 'photo_path' banta hai, uske 'Student Photo' column me ref (file naam) likho; ref='' se hata do."""
@@ -9676,10 +9715,12 @@ else:
                         def _p3_photo_uri(_rec):
                             try:
                                 _pf = student_photo_file(_rec)
-                                return _photo_thumb_uri(_pf, os.path.getmtime(_pf), 96) if _pf else ""
+                                return _photo_thumb_uri(_pf, os.path.getmtime(_pf), 240) if _pf else ""
                             except Exception:
                                 return ""
                         final_p2_render[PHOTO_COL] = [_p3_photo_uri(_r) for _, _r in admission_display_db.iterrows()]
+                        # 📷 Photo hamesha S. No. ke theek baad
+                        final_p2_render = final_p2_render[[PHOTO_COL] + [c for c in final_p2_render.columns if c != PHOTO_COL]]
                 
                     if not final_p2_render.empty:
                         final_p2_render.insert(0, "S. No.", range(1, len(final_p2_render) + 1))
@@ -9772,6 +9813,8 @@ else:
                     _p2_has_remark = remark_display_label in final_p2_render.columns
                     _p2_photo_label = _p2_rn.get(PHOTO_COL, PHOTO_COL)
                     _p2_img_cfg = {_p2_photo_label: st.column_config.ImageColumn(_p2_photo_label, width="small")} if _p2_photo_label in final_p2_render.columns else {}
+                    if _p2_photo_label in final_p2_render.columns:
+                        photo_download_picker(admission_display_db, "photo_pick_p2")
                     if _p2_has_remark or _p2_extra_disp:
                         # ✏️ Remark aur aapke jode hue Extra columns grid me hi type kiye ja sakte hain (baaki columns locked)
                         remark_col_config = None
@@ -12775,10 +12818,13 @@ body.blankmode #marksSet { display:none; }
                             edit_disabled_fields = list(dict.fromkeys(disabled_fields + ["_row_id", _photo_ref_disp, PHOTO_GRID_NAME]))
                             # 📷 S.No. ke turant baad photo (photo na ho to Institute logo) — sirf dikhane ke liye
                             select_view_df = select_source_df.copy()
-                            select_view_df.insert(2, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display).values)
+                            select_view_df.insert(select_view_df.columns.get_loc("S.No.") + 1 if "S.No." in select_view_df.columns else 1, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display).values)
                             _photo_cfg = {PHOTO_GRID_NAME: st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")}
                             visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp)
                                                      and (_p15_show_photo or c != PHOTO_GRID_NAME)]
+
+                            if _p15_show_photo:
+                                photo_download_picker(live_db_for_display, "photo_pick_p15")
 
                             if st.session_state.p15_pending_delete_ids:
                                 pend_col1, pend_col2 = st.columns([3, 1])
