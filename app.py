@@ -6444,13 +6444,30 @@ def _p1_render_match3_update():
         return
 
     st.markdown("**🎯 6. Kis column ka data chahiye?**")
+    st.caption("Master DB ka column chunein, phir file ka kaunsa column us me jayega. Aur column chahiye to ➕ dabayein.")
     used = {m for m, _ in pairs}
-    targets = st.multiselect("Sirf inhi Master DB columns me data jayega", [c for c in dbcols if c not in used], key=f"m3_t_{fk}")
-    src = {}
-    for t in targets:
-        src[t] = st.selectbox(f"'{t}' ke liye file ki heading", raw, index=raw.index(t) if t in raw else None,
-                              placeholder="Chunein", key=f"m3_src_{t}_{fk}")
-    if not src or any(v is None for v in src.values()):
+    nk = f"m3_nt_{fk}"
+    ss.setdefault(nk, 1)
+    src, chosen = {}, []
+    for i in range(ss[nk]):
+        a, b = st.columns(2)
+        t = a.selectbox(f"Data {i+1}: Master DB column (jisme data jayega)",
+                        [c for c in dbcols if c not in used and c not in chosen], index=None,
+                        placeholder="Chunein", key=f"m3_t{i}_{fk}")
+        x = b.selectbox(f"Data {i+1}: file ki heading (jahan se aayega)", raw,
+                        index=raw.index(t) if t in raw else None, placeholder="Chunein",
+                        key=f"m3_src{i}_{t}_{fk}")
+        if t is not None:
+            chosen.append(t)
+            src[t] = x
+    ba, bb, _sp = st.columns([1, 1, 3])
+    if ba.button("➕ Ek aur column jodein", key=f"m3_add_{fk}"):
+        ss[nk] += 1
+        st.rerun()
+    if ss[nk] > 1 and bb.button("➖ Akhri hatayein", key=f"m3_del_{fk}"):
+        ss[nk] -= 1
+        st.rerun()
+    if len(src) < ss[nk] or any(v is None for v in src.values()):
         return
     keep = st.checkbox("File me khali ho to purani value na hatayein", value=True, key="m3_keep")
 
