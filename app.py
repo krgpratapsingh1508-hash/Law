@@ -5292,7 +5292,8 @@ def _p1_render_master_view():
         return
     cols = [c for c in DEFAULT_COLUMNS if c in full.columns and c not in ("Application Number", "Payment Date", "Student Photo")]
     _tbl = full[cols].copy()
-    _tbl.insert(0, PHOTO_GRID_NAME, p15_photo_uris(full))     # 📷 S.No. ke baad photo / Institute logo
+    if photo_col_toggle("photo_col_master_list"):
+        _tbl.insert(0, PHOTO_GRID_NAME, p15_photo_uris(full))     # 📷 S.No. ke baad photo / Institute logo
     _upd_table(_tbl, height=560)
 
 def _p1_render_cce_view():
@@ -6345,6 +6346,10 @@ def p1f_photo_uri(path):
 PHOTO_COL = "Student Photo"
 PHOTO_GRID_NAME = "📷 Photo"
 
+def photo_col_toggle(key, default=True):
+    """List me Student Photo column dikhane / hatane ka button."""
+    return st.toggle("📷 Student Photo column", value=default, key=key)
+
 def _institute_logo_file():
     """Photo na hone par dikhne wala logo: 'institute logo.jpg' (app folder me). Naam ke space/underscore/capital ka fark nahi padta."""
     try:
@@ -6945,7 +6950,8 @@ def render_p1_master_list():
     with st.expander("📋 Poori list (table)", expanded=not _filtered):
         out = out.copy()
         # 📷 S.No. ke turant baad photo (form se lagayi gayi photo; na ho to Institute logo)
-        out.insert(0, PHOTO_GRID_NAME, p15_photo_uris(view))
+        if photo_col_toggle("photo_col_p1_form_list"):
+            out.insert(0, PHOTO_GRID_NAME, p15_photo_uris(view))
         render_inline_filter_table(out, height=560)
 
 
@@ -9662,7 +9668,11 @@ else:
                     final_p2_render = final_p2_render.loc[:, ~final_p2_render.columns.duplicated()].copy()
 
                     # 📷 "Student Photo" column me file ka naam/number nahi — asli photo dikhao (screen, print aur Excel me)
-                    if PHOTO_COL in final_p2_render.columns:
+                    if not photo_col_toggle("photo_col_p2_list", PHOTO_COL in final_p2_render.columns):
+                        final_p2_render = final_p2_render.drop(columns=[PHOTO_COL], errors="ignore")
+                    else:
+                        if PHOTO_COL not in final_p2_render.columns:
+                            final_p2_render.insert(0, PHOTO_COL, "")
                         def _p3_photo_uri(_rec):
                             try:
                                 _pf = student_photo_file(_rec)
@@ -12667,12 +12677,14 @@ body.blankmode #marksSet { display:none; }
                 if live_db.empty:
                     st.warning("💡 वर्तमान में मास्टर डेटाबेस पूरी तरह खाली है। कृपया पहले Panel 2 (Data Update) से नया डेटा लोड करें।")
                 else:
+                    _p15_show_photo = photo_col_toggle("photo_col_p15_list")
                     if st.session_state.admin_lock_state:
                         # लॉक मोड: केवल डेटा व्यू करने के लिए (Read-Only) — हेडर और पहली रो के बीच सर्च बॉक्स के साथ
                         st.caption("🔒 लिस्ट अभी **Locked** है — रो Delete/Edit करने के लिए ऊपर **🔓 लिस्ट अनलॉक करें (Editable)** बटन दबाएं।")
                         _p15_lock_df = ordered_db_view.drop(columns=["S.No."], errors="ignore").copy()
                         # 📷 S.No. ke turant baad photo (photo na ho to Institute logo)
-                        _p15_lock_df.insert(0, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display.loc[_p15_lock_df.index]))
+                        if _p15_show_photo:
+                            _p15_lock_df.insert(0, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display.loc[_p15_lock_df.index]))
                         render_inline_filter_table(_p15_lock_df, height=520)
                     else:
                         # अनलॉक मोड: ग्रिड एडिटिंग और रो डिलीट करने के लिए एक्टिवेट
@@ -12765,7 +12777,8 @@ body.blankmode #marksSet { display:none; }
                             select_view_df = select_source_df.copy()
                             select_view_df.insert(2, PHOTO_GRID_NAME, p15_photo_uris(live_db_for_display).values)
                             _photo_cfg = {PHOTO_GRID_NAME: st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")}
-                            visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp)]
+                            visible_columns_order = [c for c in select_view_df.columns if c not in ("_row_id", _photo_ref_disp)
+                                                     and (_p15_show_photo or c != PHOTO_GRID_NAME)]
 
                             if st.session_state.p15_pending_delete_ids:
                                 pend_col1, pend_col2 = st.columns([3, 1])
