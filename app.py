@@ -6429,6 +6429,11 @@ def _p1_render_match3_update():
     raw = list(up.columns)
     fk = f"{rc}_{abs(hash((tuple(f.name for f in files), tuple(heads))))}"
     dbcols = [c for c in DEFAULT_COLUMNS if c != "Academic Year"]
+    ovk = f"m3_ovr_{fk}"   # haath se kiye sudhaar: {(file row no., column): nayi value}
+    ovr = ss.setdefault(ovk, {})
+    for (ri, c), v in ovr.items():
+        if ri < len(up) and c in up.columns:
+            up.at[ri, c] = v
 
     st.markdown("**🔗 5. Match column chunein**")
     st.caption("Jitne column se pehchaan karni hai utne rakhein. Zyada chahiye to ➕, kam chahiye to ➖ dabayein.")
@@ -6522,9 +6527,13 @@ def _p1_render_match3_update():
             result.at[pos, t] = v
             changes.append({"Student": _upd_n(cur.at[pos, "Student Name"]), "Column": t, "Purani value": old, "Nayi value": v})
 
+    _fs = set(found)
+    db_unmatched = [p for p in pool.index if p not in _fs]
     st.markdown(_upd_tiles([("Match hue", len(found), _UPD_GREEN, "students"),
                             ("Cells badlenge", len(changes), _UPD_GOLD, "total"),
-                            ("Chhodi rows", len(problems), _UPD_RED, "neeche dekhein")]), unsafe_allow_html=True)
+                            ("Chhodi rows", len(problems), _UPD_RED, "file ki rows"),
+                            ("DB me bina match", len(db_unmatched), _UPD_RED, f"{len(pool)} me se")]),
+                unsafe_allow_html=True)
     if changes:
         _upd_table(pd.DataFrame(changes), height=320)
     # 🟢🔴 Save se pehle poori list: sahi match = hari row, galat = laal row
@@ -6545,6 +6554,56 @@ def _p1_render_match3_update():
     st.dataframe(view.style.apply(
         lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Sahi" else "#ffc7ce")] * len(row),
         axis=1), hide_index=True, use_container_width=True, height=420)
+    # ✏️ Galat rows yahin sudharein: value badalte hi row dobara match hoti hai aur 💚 ho jati hai
+    bad_idx = [i for i, (ok_, _) in enumerate(status) if not ok_]
+    if bad_idx:
+        st.markdown("**✏️ Galat rows yahin sudharein**")
+        st.caption("Match wali value (naam, father name wagairah) seedha table me badal dein. Sahi match hote hi row hari ho jayegi.")
+        ecols = list(dict.fromkeys([x for _, x in pairs] + [c for c in src.values()]))
+        ecols = [c for c in ecols if c in up.columns]
+        base = up.loc[bad_idx, ecols].copy()
+        base.insert(0, "Line", [meta[i][1] for i in bad_idx])
+        base.insert(0, "File", [meta[i][0] for i in bad_idx])
+        base.insert(0, "Karan", [status[i][1] for i in bad_idx])
+        ev = ss.get(f"m3_ev_{fk}", 0)
+        edited = st.data_editor(base, key=f"m3_edit_{fk}_{ev}", disabled=["Karan", "File", "Line"],
+                                use_container_width=True, height=320)
+        def _s(v):
+            return "" if v is None or (isinstance(v, float) and pd.isna(v)) else str(v).strip()
+        moved = False
+        for i in edited.index:
+            for c in ecols:
+                nv = _s(edited.at[i, c])
+                if nv != _s(up.at[i, c]):
+                    ovr[(int(i), c)] = nv
+                    moved = True
+        if moved:
+            ss[f"m3_ev_{fk}"] = ev + 1
+            st.rerun()
+    if ovr and st.button("↩️ Haath ke sudhaar hatayein", key=f"m3_ovr_clr_{fk}"):
+        ss[ovk] = {}
+        ss[f"m3_ev_{fk}"] = ss.get(f"m3_ev_{fk}", 0) + 1
+        st.rerun()
+
+    # 🗄️ Master DB ki list: kaun se students ka data file se match hua, kaun sa nahi
+    st.markdown("**🗄️ Master DB ki list (kis student ka data match hua)**")
+    matched = set(found)
+    dcols = list(dict.fromkeys(["Student Name"] + [m for m, _ in pairs] + list(src.keys())))
+    dbv = pool[dcols].copy()
+    dbv.insert(0, "Result", ["✅ Match hua" if p in matched else "❌ File me nahi mila" for p in pool.index])
+    st.caption(f"✅ {len(matched)} students match hue, ❌ {len(db_unmatched)} students ka data file me nahi mila.")
+    dshow = st.selectbox("DB ki kaun si rows dekhni hain?", ["Sabhi", "Sirf match hue", "Sirf bina match"], key=f"m3_dshow_{fk}")
+    if dshow != "Sabhi":
+        dbv = dbv[dbv["Result"] == ("✅ Match hua" if dshow == "Sirf match hue" else "❌ File me nahi mila")]
+    dun = pool.loc[db_unmatched, dcols]
+    if not dun.empty:
+        st.download_button(f"⬇️ DB ke bina match students Excel me ({len(dun)})",
+                           dataframe_to_excel_bytes(dun, "DB bina match"), "db_bina_match.xlsx", key=f"m3_dbun_{fk}")
+    pd.set_option("styler.render.max_elements", max(262144, dbv.size))
+    st.dataframe(dbv.style.apply(
+        lambda row: ["background-color: %s; color: #000000" % ("#c6efce" if row["Result"] == "✅ Match hua" else "#ffc7ce")] * len(row),
+        axis=1), hide_index=True, use_container_width=True, height=420)
+
     if not changes:
         st.info("Update karne layak kuch nahi mila.")
         return
