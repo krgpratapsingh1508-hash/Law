@@ -6318,13 +6318,20 @@ def _p1_render_match3_update():
     y = st.selectbox("📆 1. Academic Year chunein", years, index=None, placeholder="Pehle saal chunein", key="m3_year")
     if y is None:
         return
-    everyone = st.radio("Kin students me khojein?", ["Us saal admission wale", "Us saal tak ke sabhi admission"],
-                        horizontal=True, key="m3_scope").endswith("admission")
-    pool = cur[adm <= y] if everyone else cur[adm == y]
+    master_years = load_dynamic_lists().get("academic_years", [])
+    all_years = sorted(set(years) | {int(v) for v in master_years if str(v).isdigit()}, reverse=True)
+    ay = st.selectbox("🎓 2. Admission Year chunein", ["All Year"] + all_years, index=None,
+                      placeholder="Admission saal ya All Year chunein", key="m3_adm_year")
+    if ay is None:
+        return
+    pool = cur if ay == "All Year" else cur[adm == ay]
     st.caption(f"🔎 {len(pool)} students me khoj hogi.")
+    if pool.empty:
+        st.warning("Is Admission Year me koi student nahi mila.")
+        return
 
     rc = ss.get("m3_reset", 0)
-    f = st.file_uploader("📤 2. File chunein", type=["csv", "xlsx", "xls", "zip"], key=f"m3_file_{rc}")
+    f = st.file_uploader("📤 3. File chunein", type=["csv", "xlsx", "xls", "zip"], key=f"m3_file_{rc}")
     if f is None:
         return
     try:
@@ -6340,7 +6347,7 @@ def _p1_render_match3_update():
     fk = f"{rc}_{abs(hash((f.name, tuple(raw))))}"
     dbcols = [c for c in DEFAULT_COLUMNS if c != "Academic Year"]
 
-    st.markdown("**🔗 3. Teeno match column chunein**")
+    st.markdown("**🔗 4. Teeno match column chunein**")
     pairs = []
     for i in range(3):
         a, b = st.columns(2)
@@ -6353,7 +6360,7 @@ def _p1_render_match3_update():
         st.error("Teeno match column alag-alag hone chahiye.")
         return
 
-    st.markdown("**🎯 4. Kis column ka data chahiye?**")
+    st.markdown("**🎯 5. Kis column ka data chahiye?**")
     used = {m for m, _ in pairs}
     targets = st.multiselect("Sirf inhi Master DB columns me data jayega", [c for c in dbcols if c not in used], key=f"m3_t_{fk}")
     src = {}
