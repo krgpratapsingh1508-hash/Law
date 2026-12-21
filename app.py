@@ -6030,6 +6030,8 @@ _P1_AAD_CSS = """
 .aad-ph details[open] summary img{width:min(92vw,460px);height:auto;max-height:86vh;object-fit:contain;background:#fff;
   border-radius:16px;border:3px solid #C9A24B;box-shadow:0 10px 40px rgba(0,0,0,.6);}
 .aad-ph details[open] summary::after{content:'dobara touch karein — band';position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#E9C989;font-size:13px;}
+.aad-ph a.aad-dl{position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:1000000;background:#C9A24B;color:#3B0A14 !important;
+  font-weight:700;font-size:15px;text-decoration:none;padding:9px 24px;border-radius:30px;white-space:nowrap;}
 .aad-bd{flex:1 1 auto;min-width:0;}
 .aad-bd .nm{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:#fff;line-height:1.15;}
 .aad-badge{display:inline-block;font-family:inherit;font-size:11px;font-weight:700;border-radius:20px;padding:2px 10px;margin-left:8px;vertical-align:middle;}
@@ -6055,6 +6057,12 @@ _P1_AAD_CSS = """
 </style>
 """
 
+def _photo_dl_name(name, uri):
+    """Download hone wali photo ka file naam (student ke naam se)."""
+    base = re.sub(r"[^\w\u0900-\u097F]+", "_", str(name)).strip("_") or "Student"
+    ext = "png" if uri.startswith("data:image/png") else ("webp" if uri.startswith("data:image/webp") else "jpg")
+    return f"{base}_photo.{ext}"
+
 def _aad_card_html(r, e, photo_uri, aad_fmt):
     nm = e(_upd_n(r.get("Student Name", ""))) or "—"
     badge = "<span class='aad-badge y'>✅ Aadhar bhara</span>" if aad_fmt else "<span class='aad-badge n'>⏳ Aadhar baaki</span>"
@@ -6064,7 +6072,8 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
               ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile")]
     g = "".join(f"<div><span>{e(lab)}</span><b>{e(_upd_n(r.get(c, '')))}</b></div>" for c, lab in fields if _upd_n(r.get(c, "")))
     no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
-    img = f"<details><summary><img src='{photo_uri}'></summary></details>" if photo_uri else ""
+    img = (f"<details><summary><img src='{photo_uri}'></summary>"
+           f"<a class='aad-dl' href='{photo_uri}' download='{_photo_dl_name(r.get('Student Name', ''), photo_uri)}'>⬇️ Download</a></details>") if photo_uri else ""
     return (f"<div class='aad-card'><div class='aad-ph'>{img}</div><div class='aad-bd'>"
             f"<div class='nm'>{nm}{badge}</div><div class='aad-grid'>{g}</div>"
             f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div></div>")
@@ -6666,6 +6675,9 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
         "border-radius:18px;padding:11px 20px;margin:4px 0 2px;border-bottom:5px solid #D4A84B;}"
         ".p1f-av{transition:width .25s,height .25s,border-radius .25s;flex:none;overflow:hidden;border:3px solid #D4A84B;width:100px;height:100px;"
         "border-radius:50%;background:#D4A84B;color:#3B0A14;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;}"
+        ".p1f-av{position:relative;}.p1f-dl{display:none;position:absolute;bottom:10px;left:50%;transform:translateX(-50%);"
+        "background:#D4A84B;color:#3B0A14;font-size:15px;font-weight:700;text-decoration:none;padding:8px 20px;border-radius:30px;white-space:nowrap;}"
+        "@media print{.p1f-dl{display:none!important}}"
         ".p1f-nm{color:#FFF6DC;font-size:32px;font-weight:800;line-height:1.15;text-transform:uppercase;word-break:break-word;}"
         ".p1f-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}"
         ".p1f-chip{border-radius:30px;padding:5px 14px;font-size:15px;font-weight:700;background:rgba(255,255,255,.14);color:#FFF6DC;}"
@@ -6691,8 +6703,10 @@ def p1f_screen_html(rec, cols, shown_names, show_empty, photo="", cce=None):
     # 🔍 Photo par click / tap: usi jagah badi ho jati hai; dobara click / tap par pehli jaisi chhoti
     _zoom = ("var a=this.parentNode,b=a.getAttribute('data-big')==='1';a.setAttribute('data-big',b?'0':'1');"
              "a.style.width=a.style.height=b?'100px':'min(340px,80vw)';a.style.borderRadius=this.style.borderRadius=b?'50%':'18px';"
-             "this.style.cursor=b?'zoom-in':'zoom-out';")
+             "this.style.cursor=b?'zoom-in':'zoom-out';"
+             "a.querySelector('.p1f-dl').style.display=b?'none':'block';")
     av = (f"<img src='{photo}' alt='' style='width:100%;height:100%;border-radius:50%;object-fit:cover;cursor:zoom-in' onclick=\"{_zoom}\">"
+          f"<a class='p1f-dl' data-html2canvas-ignore href='{photo}' download='{_photo_dl_name(name, photo)}'>⬇️ Download</a>"
           if photo else esc(initials))
     body = (f"<div class='p1f-hd'><div class='p1f-av'>{av}</div><div><div class='p1f-nm'>{esc(name)}</div>"
             f"<div class='p1f-chips'><span class='p1f-chip'>📘 {esc(subject)}</span>"
