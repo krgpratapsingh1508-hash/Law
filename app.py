@@ -6385,24 +6385,36 @@ def p1f_photo_uri(path):
 PHOTO_COL = "Student Photo"
 PHOTO_GRID_NAME = "📷 Photo"
 
-_PHOTO_TOGGLE_CSS = """
-<style>
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]{display:inline-flex;align-items:center;gap:6px;width:auto;margin:4px 0;
-  padding:10px 20px 10px 14px;border-radius:40px;cursor:pointer;background:#fff;border:1.5px solid #d9c7a3;
-  box-shadow:0 2px 8px rgba(79,17,28,.10);transition:background .2s,border-color .2s,box-shadow .2s,transform .1s;}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]:hover{border-color:#C9A24B;box-shadow:0 4px 14px rgba(79,17,28,.20);}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]:active{transform:scale(.97);}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"] p{font-size:15px;font-weight:700;color:#4F111C !important;white-space:nowrap;}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]:has(input:checked){background:linear-gradient(135deg,#4F111C,#7A2335);border-color:#C9A24B;}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]:has(input:checked) p{color:#FFF6DC !important;}
-[class*="st-key-photo_col_"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-of-type{background:#C9A24B !important;}
-</style>
-"""
+_PHOTO_TOGGLE_CSS = """<style>
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label {
+  display:inline-flex; align-items:center; gap:10px; width:auto; cursor:pointer;
+  padding:9px 18px 9px 10px; border-radius:999px;
+  background:#f4f5f7; border:1.5px solid #d5d9e0;
+  transition:background .2s, border-color .2s, box-shadow .2s;
+}
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label p {
+  color:#3d4451; font-weight:600; font-size:15px; white-space:nowrap;
+}
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label:hover {
+  box-shadow:0 4px 12px rgba(30,41,59,.14);
+}
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label:has(input:checked) {
+  background:#eaf7f0; border-color:#1f9d63;
+}
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label:has(input:checked) p { color:#12603c; }
+[class*="st-key-phototg_"] label[data-baseweb="checkbox"]:has(input:checked) > div:first-of-type {
+  background:#1f9d63 !important;
+}
+[class*="st-key-phototg_"] [data-testid="stCheckbox"] label:has(input:focus-visible) {
+  outline:3px solid #7cc4a1; outline-offset:2px;
+}
+</style>"""
 
 def photo_col_toggle(key, default=True):
     """List me Student Photo column dikhane / hatane ka button."""
-    st.markdown(_PHOTO_TOGGLE_CSS, unsafe_allow_html=True)
-    return st.toggle("📷 Student Photo column", value=default, key=key)
+    with st.container(key=f"phototg_{key}"):
+        st.markdown(_PHOTO_TOGGLE_CSS, unsafe_allow_html=True)
+        return st.toggle("📷 Student Photo column", value=default, key=key)
 
 def _institute_logo_file():
     """Photo na hone par dikhne wala logo: 'institute logo.jpg' (app folder me). Naam ke space/underscore/capital ka fark nahi padta."""
