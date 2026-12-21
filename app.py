@@ -6357,7 +6357,7 @@ def _p1_render_match3_update():
     ss = st.session_state
     cur = load_live_data().reset_index(drop=True)
     st.markdown("<div class='upd-banner'><div class='h'>🧩 3-Column Match Update</div>"
-                "<div class='d'>Jab teeno column match honge tabhi chune hue column me data jayega.</div></div>",
+                "<div class='d'>Jab chune hue saare match column match honge tabhi data jayega.</div></div>",
                 unsafe_allow_html=True)
     if ss.get("m3_wrong_last"):
         st.download_button("⬇️ Pichhle save ki galat rows (Excel)", ss["m3_wrong_last"], "galat_rows.xlsx", key="m3_wrong_last_dl")
@@ -6430,17 +6430,27 @@ def _p1_render_match3_update():
     fk = f"{rc}_{abs(hash((tuple(f.name for f in files), tuple(heads))))}"
     dbcols = [c for c in DEFAULT_COLUMNS if c != "Academic Year"]
 
-    st.markdown("**🔗 5. Teeno match column chunein**")
+    st.markdown("**🔗 5. Match column chunein**")
+    st.caption("Jitne column se pehchaan karni hai utne rakhein. Zyada chahiye to ➕, kam chahiye to ➖ dabayein.")
+    mk = f"m3_nm_{fk}"
+    ss.setdefault(mk, 3)
     pairs = []
-    for i in range(3):
+    for i in range(ss[mk]):
         a, b = st.columns(2)
         m = a.selectbox(f"Match {i+1}: Master DB column", dbcols, index=None, placeholder="Chunein", key=f"m3_db{i}_{fk}")
         x = b.selectbox(f"Match {i+1}: apni file ki heading", raw, index=None, placeholder="Chunein", key=f"m3_f{i}_{fk}")
         pairs.append((m, x))
+    ma, mb, _sp = st.columns([1, 1, 3])
+    if ma.button("➕ Match column jodein", key=f"m3_madd_{fk}"):
+        ss[mk] += 1
+        st.rerun()
+    if ss[mk] > 1 and mb.button("➖ Akhri match hatayein", key=f"m3_mdel_{fk}"):
+        ss[mk] -= 1
+        st.rerun()
     if any(m is None or x is None for m, x in pairs):
         return
-    if len({m for m, _ in pairs}) < 3 or len({x for _, x in pairs}) < 3:
-        st.error("Teeno match column alag-alag hone chahiye.")
+    if len({m for m, _ in pairs}) < len(pairs) or len({x for _, x in pairs}) < len(pairs):
+        st.error("Saare match column alag-alag hone chahiye.")
         return
 
     st.markdown("**🎯 6. Kis column ka data chahiye?**")
