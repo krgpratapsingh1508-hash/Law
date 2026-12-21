@@ -6292,15 +6292,140 @@ def _p1_render_aadhar_entry():
         _p1_render_aadhar_table()
 
 
+def _m3_norm(v, col):
+    """Match ke liye value ko ek jaisa banata hai (bade/chhote akshar, extra space, .0, date format)."""
+    t = " ".join(str(_upd_n(v)).split()).casefold()
+    if t.endswith(".0") and t[:-2].isdigit():
+        t = t[:-2]
+    if "date" in col.lower() and t:
+        iso = bool(re.match(r"\d{4}-\d{1,2}-\d{1,2}", t))
+        d = pd.to_datetime(t, errors="coerce", dayfirst=not iso)
+        if pd.notna(d):
+            t = d.strftime("%Y-%m-%d")
+    return t
+
+def _p1_render_match3_update():
+    ss = st.session_state
+    cur = load_live_data().reset_index(drop=True)
+    st.markdown("<div class='upd-banner'><div class='h'>🧩 3-Column Match Update</div>"
+                "<div class='d'>Jab teeno column match honge tabhi chune hue column me data jayega.</div></div>",
+                unsafe_allow_html=True)
+    adm = pd.to_numeric(cur["Admission Year"], errors="coerce")
+    years = sorted({int(y) for y in adm.dropna()}, reverse=True)
+    if not years:
+        st.info("Master Database me Admission Year nahi mila.")
+        return
+    y = st.selectbox("📆 1. Academic Year chunein", years, index=None, placeholder="Pehle saal chunein", key="m3_year")
+    if y is None:
+        return
+    everyone = st.radio("Kin students me khojein?", ["Us saal admission wale", "Us saal tak ke sabhi admission"],
+                        horizontal=True, key="m3_scope").endswith("admission")
+    pool = cur[adm <= y] if everyone else cur[adm == y]
+    st.caption(f"🔎 {len(pool)} students me khoj hogi.")
+
+    rc = ss.get("m3_reset", 0)
+    f = st.file_uploader("📤 2. File chunein", type=["csv", "xlsx", "xls", "zip"], key=f"m3_file_{rc}")
+    if f is None:
+        return
+    try:
+        up = read_uploaded_file_as_csv_df(f)
+        up = up.loc[:, ~up.columns.duplicated()].fillna("").astype(str)
+    except Exception as e:
+        st.error(f"File padhne me samasya: {e}")
+        return
+    if up.empty:
+        st.warning("File me koi data nahi mila.")
+        return
+    raw = list(up.columns)
+    fk = f"{rc}_{abs(hash((f.name, tuple(raw))))}"
+    dbcols = [c for c in DEFAULT_COLUMNS if c != "Academic Year"]
+
+    st.markdown("**🔗 3. Teeno match column chunein**")
+    pairs = []
+    for i in range(3):
+        a, b = st.columns(2)
+        m = a.selectbox(f"Match {i+1}: Master DB column", dbcols, index=None, placeholder="Chunein", key=f"m3_db{i}_{fk}")
+        x = b.selectbox(f"Match {i+1}: apni file ka column", raw, index=None, placeholder="Chunein", key=f"m3_f{i}_{fk}")
+        pairs.append((m, x))
+    if any(m is None or x is None for m, x in pairs):
+        return
+    if len({m for m, _ in pairs}) < 3 or len({x for _, x in pairs}) < 3:
+        st.error("Teeno match column alag-alag hone chahiye.")
+        return
+
+    st.markdown("**🎯 4. Kis column ka data chahiye?**")
+    used = {m for m, _ in pairs}
+    targets = st.multiselect("Sirf inhi Master DB columns me data jayega", [c for c in dbcols if c not in used], key=f"m3_t_{fk}")
+    src = {}
+    for t in targets:
+        src[t] = st.selectbox(f"'{t}' ke liye file ka column", raw, index=raw.index(t) if t in raw else None,
+                              placeholder="Chunein", key=f"m3_src_{t}_{fk}")
+    if not src or any(v is None for v in src.values()):
+        return
+    keep = st.checkbox("File me khali ho to purani value na hatayein", value=True, key="m3_keep")
+
+    index = {}
+    for pos, r in pool.iterrows():
+        k = tuple(_m3_norm(r[m], m) for m, _ in pairs)
+        if all(k):
+            index.setdefault(k, []).append(pos)
+    seen, problems, found = {}, [], []
+    for n, r in enumerate(up.to_dict("records"), start=2):
+        k = tuple(_m3_norm(r[x], m) for m, x in pairs)
+        hits = index.get(k, []) if all(k) else []
+        if len(hits) != 1:
+            why = "Match value khali" if not all(k) else "Match nahi mila" if not hits else "Ek se zyada student mile"
+            problems.append({"File row": n, "Karan": why, **{x: r[x] for _, x in pairs}})
+            continue
+        vals = tuple(_upd_n(r[c]) for c in src.values())
+        if hits[0] in seen:
+            if seen[hits[0]] != vals:
+                problems.append({"File row": n, "Karan": "File me dobara, alag data (pehli row li gayi)", **{x: r[x] for _, x in pairs}})
+            continue
+        seen[hits[0]] = vals
+        found.append(hits[0])
+
+    result, changes = cur.copy(), []
+    for pos in found:
+        for t, v in zip(src, seen[pos]):
+            old = _upd_n(cur.at[pos, t])
+            if (v == "" and keep) or v == old:
+                continue
+            result.at[pos, t] = v
+            changes.append({"Student": _upd_n(cur.at[pos, "Student Name"]), "Column": t, "Purani value": old, "Nayi value": v})
+
+    st.markdown(_upd_tiles([("Match hue", len(found), _UPD_GREEN, "students"),
+                            ("Cells badlenge", len(changes), _UPD_GOLD, "total"),
+                            ("Chhodi rows", len(problems), _UPD_RED, "neeche dekhein")]), unsafe_allow_html=True)
+    if changes:
+        _upd_table(pd.DataFrame(changes), height=320)
+    if problems:
+        with st.expander(f"⚠️ Chhodi gayi rows ({len(problems)})"):
+            _upd_table(pd.DataFrame(problems), height=280)
+    if not changes:
+        st.info("Update karne layak kuch nahi mila.")
+        return
+    ok = confirm_select("Update ki pushti chunein:", key=f"m3_ok_{rc}")
+    if st.button("✅ Backup lekar update karein", type="primary", disabled=not ok, key=f"m3_go_{rc}"):
+        try:
+            _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+            save_live_data(result)
+            ss["m3_reset"] = rc + 1
+            ss["p1_flash"] = (f"{len(changes)} cells update ho gaye.", "✅")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Update fail hua: {e}")
+
 def _p1_render_data_update_tab():
     st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
     t1, t2 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List"])
     opts = ["📋 List dekhein", "✏️ Sudharein (edit)", "📤 File se update karein"]
     with t1:
-        opts_m = opts + ["🪪 Aadhar Card Entry"]
+        opts_m = opts + ["🪪 Aadhar Card Entry", "🧩 3-Column Match Update"]
         m = st.radio("Kya karna hai?", opts_m, horizontal=True, key="p1_upd_m_view4")
         (_p1_render_master_view if m == opts_m[0] else _p1_render_master_edit if m == opts_m[1]
-         else _p1_render_master_file_update if m == opts_m[2] else _p1_render_aadhar_entry)()
+         else _p1_render_master_file_update if m == opts_m[2]
+         else _p1_render_aadhar_entry if m == opts_m[3] else _p1_render_match3_update)()
     with t2:
         m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_c_view3")
         (_p1_render_cce_view if m == opts[0] else _p1_render_cce_edit if m == opts[1] else _p1_render_cce_file_update)()
