@@ -2722,9 +2722,57 @@ def _load_live_data_cached():
                 
                 mask2 = (df[target_col].astype(str).str.strip() != "") & (df[source_col].astype(str).str.strip() == "")
                 df.loc[mask2, source_col] = df.loc[mask2, target_col]
+        df = sync_aadhar_by_enrollment(df)     # 🔗 same Enrollment No. -> same Aadhar
         return df
     except:
         return pd.DataFrame(columns=DEFAULT_COLUMNS)
+
+# ---------- 🔗 Same Enrollment No. = same Aadhar No. ----------
+_AAD_COL = "Aadhar Card No."
+
+def _aad_enr_keys(df):
+    """Har row ki Enrollment key. Khali / 'NA' / '-' / '0' jaise values ko joda nahi jata."""
+    if "Enrollment No." not in df.columns:
+        return pd.Series("", index=df.index)
+    k = df["Enrollment No."].fillna("").astype(str).str.replace(r"\s+", "", regex=True).str.upper().str.replace(r"\.0+$", "", regex=True)
+    return k.where(k.str.contains(r"[1-9]", regex=True), "")
+
+def _aad_norm(df):
+    """Aadhar ke sirf digits (spaces / dash ka farak nahi)."""
+    return df[_AAD_COL].fillna("").astype(str).str.replace(r"\.0+$", "", regex=True).str.replace(r"\D", "", regex=True)
+
+def sync_aadhar_by_enrollment(df, old=None):
+    """Same Enrollment No. wali sabhi rows me ek hi Aadhar rakhta hai (df ko badalta aur lautata hai).
+    - old diya ho aur group ki kisi row ka Aadhar abhi badla / hataya gaya ho -> wahi poore group me.
+    - warna group me ek hi Aadhar ho -> khali rows me bhar do.
+    - alag-alag Aadhar ho -> kuch nahi badalta (galat number apne aap copy na ho)."""
+    if df.empty or _AAD_COL not in df.columns:
+        return df
+    keys, digs = _aad_enr_keys(df), _aad_norm(df)
+    prev = {}
+    if old is not None and not old.empty and _AAD_COL in old.columns and "Admission Application Number" in old.columns \
+            and "Admission Application Number" in df.columns:
+        def _ids(d):
+            a = d["Admission Application Number"].fillna("").astype(str).str.strip()
+            return list(zip(a, _aad_enr_keys(d), a.groupby([a, _aad_enr_keys(d)]).cumcount()))
+        prev = dict(zip(_ids(old), _aad_norm(old)))
+        now_ids = dict(zip(df.index, _ids(df)))
+    for _, idx in keys[keys != ""].groupby(keys[keys != ""]).groups.items():
+        if len(idx) < 2:
+            continue
+        changed = {digs[i] for i in idx if prev and now_ids[i] in prev and prev[now_ids[i]] != digs[i]}
+        filled = {digs[i] for i in idx if digs[i]}
+        if len(changed) == 1:
+            d = changed.pop()
+        elif not changed and len(filled) == 1:
+            d = next(iter(filled))
+        else:
+            continue
+        val = " ".join(d[k:k + 4] for k in range(0, len(d), 4))
+        for i in idx:
+            if digs[i] != d:
+                df.at[i, _AAD_COL] = val
+    return df
 
 def save_live_data(df_to_save):
     if df_to_save.empty:
@@ -2745,6 +2793,13 @@ def save_live_data(df_to_save):
             _m_src = (_t != "") & (_s == "")      # source खाली, target भरा -> source = target
             df_temp.loc[_m_tgt, target_col] = _s[_m_tgt]
             df_temp.loc[_m_src, source_col] = _t[_m_src]
+
+    # 🔗 Same Enrollment No. -> same Aadhar (jo abhi badla, wahi poore group me)
+    try:
+        _old = sync_aadhar_by_enrollment(pd.read_csv(DB_FILE, dtype=str).fillna(""))
+    except Exception:
+        _old = None
+    df_temp = sync_aadhar_by_enrollment(df_temp, _old)
 
     # 🛑 नो न्यू कॉलम पॉलिसी: केवल ओरिजिनल DEFAULT_COLUMNS ही सीएसवी फ़ाइल में सेव होंगे
     final_cols_to_save = [col for col in DEFAULT_COLUMNS if col in df_temp.columns]
@@ -5992,6 +6047,7 @@ def _p1_render_aadhar_table():
     errs, new_vals = [], {}
     all_digits = full[COL].map(_aadhar_digits)
     chg_idx = {i for i, _, _, _ in ch}
+    enr = _aad_enr_keys(full)
     for i, _, o, n in ch:
         who = f"{_upd_n(full.at[i, 'Admission Application Number'])} · {_upd_n(full.at[i, 'Student Name'])}"
         d = _aadhar_digits(n)
@@ -6001,7 +6057,8 @@ def _p1_render_aadhar_table():
         if not (12 <= len(d) <= 14):
             errs.append(f"{who}: Aadhar {len(d)} digit ka hai — kam se kam 12, zyada se zyada 14 digit chahiye.")
             continue
-        clash = all_digits[(all_digits == d) & (~all_digits.index.isin(chg_idx))]
+        other = ~((enr == enr[i]) & (enr != ""))          # same Enrollment = wahi student
+        clash = all_digits[(all_digits == d) & (~all_digits.index.isin(chg_idx)) & other]
         if len(clash):
             j = clash.index[0]
             errs.append(f"{who}: ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) ke naam par hai.")
@@ -6010,9 +6067,13 @@ def _p1_render_aadhar_table():
     seen = {}
     for i, v in new_vals.items():                          # isi save me do students par same number
         if v:
-            if v in seen:
+            if v in seen and not (enr[i] and enr[i] == enr[seen[v]]):
                 errs.append(f"{_upd_n(full.at[i, 'Student Name'])} aur {_upd_n(full.at[seen[v], 'Student Name'])} — dono par ek hi Aadhar ({v}).")
             seen[v] = i
+    by_enr = {}
+    for i, v in new_vals.items():                          # ek Enrollment par do alag number nahi
+        if enr[i] and by_enr.setdefault(enr[i], v) != v:
+            errs.append(f"Enrollment No. {enr[i]}: is student ki rows me alag-alag Aadhar likhe hain — ek hi number likhein.")
 
     st.markdown(_upd_tiles([("Naye / badle Aadhar", len(ch), _UPD_GOLD, "save hone baaki")]), unsafe_allow_html=True)
     _upd_table(pd.DataFrame([{"Application No.": _upd_n(full.at[i, "Admission Application Number"]), "Student": _upd_n(full.at[i, "Student Name"]),
@@ -6179,6 +6240,7 @@ def _p1_render_aadhar_search():
                 unsafe_allow_html=True)
     res = res.iloc[(page - 1) * per: page * per]
 
+    enr = _aad_enr_keys(full)
     for i in res.index:
         row = full.loc[i]
         cur_fmt = _aadhar_fmt(row[COL]) if digs[i] else ""
@@ -6199,7 +6261,7 @@ def _p1_render_aadhar_search():
         elif len(d) > 14:
             err = f"{len(d)} digit ho gaye — zyada se zyada 14 digit."
         elif d:
-            clash = digs[(digs == d) & (digs.index != i)]
+            clash = digs[(digs == d) & (digs.index != i) & ~((enr == enr[i]) & (enr != ""))]
             if len(clash):
                 j = clash.index[0]
                 err = f"Ye Aadhar pehle se {_upd_n(full.at[j, 'Student Name'])} ({_upd_n(full.at[j, 'Admission Application Number'])}) par hai."
