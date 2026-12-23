@@ -1109,7 +1109,7 @@ def _p7_teacher_sign_img(uri, height=34):
     return f'<img src="{uri}" style="height:{height}px;max-width:180px;object-fit:contain;vertical-align:bottom;">'
 
 
-def _p7_teacher_card_html(sno, x, papers):
+def _p7_teacher_card_html(sno, x, subjects=()):
     """Saved list ka ek teacher — ID card jaisa design."""
     import html as _h
     e = lambda v: _h.escape(str(v or "").strip())
@@ -1129,12 +1129,18 @@ def _p7_teacher_card_html(sno, x, papers):
                 f'color:{c1};font-size:12px;font-weight:600;line-height:1.4;">{icon} {e(text)}</span>')
 
     chips = chip("🎓", x.get("course") or "सभी Branch") + chip("📅", x.get("scope") or "सभी Semester")
-    if not is_class:
-        chips += chip("📘", ", ".join(papers) if papers else "सभी Papers")
     desig = str(x.get("designation", "") or "").strip()
     aadhar = re.sub(r"[\s-]", "", str(x.get("aadhar", "") or ""))
     if len(aadhar) >= 4:
         aadhar = f"XXXX XXXX {aadhar[-4:]}"   # card par sirf aakhri 4 ank
+
+    account = str(x.get("account", "") or "").strip()
+    if len(account) > 4:
+        account = "XXXXXX" + account[-4:]   # card par sirf aakhri 4 ank
+    emp_id = e(x.get("emp_id")) or "नहीं भरा"
+    logo_uri = _p8_logo_uri()
+    logo = (f'<img src="{logo_uri}" alt="logo" style="width:100%;height:100%;object-fit:contain;">' if logo_uri
+            else '<span style="font-size:24px;">🏛️</span>')
 
     def row(icon, label, val, last=False):
         v = e(val)
@@ -1145,21 +1151,44 @@ def _p7_teacher_card_html(sno, x, papers):
                 f'<span style="color:#7b6f73;white-space:nowrap;">{icon}&nbsp; {label}</span>{v}</div>')
 
     info = (row("📱", "Mobile", x.get("mobile")) + row("🪪", "Aadhar", aadhar)
-            + row("💳", "PAN", x.get("pan")) + row("📍", "Place", x.get("place"), True))
+            + row("💳", "PAN", x.get("pan"))
+            + row("🏦", "Bank", x.get("bank")) + row("🔢", "A/C No.", account) + row("🏷️", "IFSC", x.get("ifsc")) + row("📍", "Place", x.get("place"), True))
     sign = _p7_teacher_sign_img(x.get("sign"), 44) or '<span style="color:#b9b0b3;font-size:12px;padding-bottom:12px;">Sign upload नहीं हुआ</span>'
     badge = "background:rgba(255,255,255,.2);border-radius:20px;padding:3px 11px;"
-    return (
+    front = (
         '<div style="max-width:340px;margin:0 auto 8px;background:#fff;border:1px solid #ead9df;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(60,10,30,.10);text-align:center;color:#222;">'
         f'<div style="background:linear-gradient(135deg,{c1},{c2});height:80px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
-        f'<span style="{badge}">#{sno}</span><span style="{badge}">{e(x.get("type"))}</span></div>'
+        f'<div style="width:52px;height:52px;border-radius:50%;background:#fff;overflow:hidden;padding:3px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;">{logo}</div>'
+        f'<span style="{badge}">{e(x.get("type"))}</span></div>'
         f'<div style="width:92px;height:112px;margin:-40px auto 10px;border:4px solid #fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18);background:#fff;">{face}</div>'
         f'<div style="font-size:17px;font-weight:800;line-height:1.35;padding:0 12px;">{e(name)}</div>'
         + (f'<div style="font-size:13px;color:#7b6f73;margin-top:2px;">{e(desig)}</div>' if desig else "")
+        + f'<div style="display:inline-block;margin-top:8px;padding:3px 14px;border:1px dashed {c2};border-radius:8px;font-size:12px;color:{c1};">Employee ID: <b>{emp_id}</b></div>'
         + f'<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 12px 12px;">{chips}</div>'
         f'<div style="margin:0 14px;border:1px solid #f0e8eb;border-radius:12px;background:#fdfbfc;font-size:13px;text-align:left;">{info}</div>'
-        f'<div style="margin:8px 28px 0;border-bottom:1px solid #b9aeb2;height:52px;display:flex;align-items:flex-end;justify-content:center;">{sign}</div>'
-        '<div style="font-size:11px;color:#8d8286;padding:5px 0 12px;">✍️ Signature</div>'
+        f'<div style="margin:8px 16px 0 auto;width:160px;border-bottom:1px solid #b9aeb2;height:52px;display:flex;align-items:flex-end;justify-content:center;">{sign}</div>'
+        '<div style="margin:0 16px 0 auto;width:160px;font-size:11px;color:#8d8286;padding:5px 0 12px;">✍️ Signature</div>'
         '</div>')
+    if is_class:
+        return front
+    groups = ""
+    for course, scope, names in subjects:   # har Branch + Semester ke Subject
+        items = "".join(
+            f'<div style="display:flex;gap:10px;padding:7px 12px;border-top:1px solid #e3eef3;"><span style="color:{c2};font-weight:700;white-space:nowrap;">{e(no)}</span>'
+            f'<span style="font-weight:600;overflow-wrap:anywhere;">{e(nm) or "<span style=color:#9aa;>नाम नहीं भरा</span>"}</span></div>' for no, nm in names)
+        groups += (f'<div style="margin:0 14px 10px;border:1px solid #d5e6ee;border-radius:12px;overflow:hidden;text-align:left;font-size:13px;">'
+                   f'<div style="background:{soft};color:{c1};font-weight:700;padding:7px 12px;">🎓 {e(course or "सभी Branch")} · 📅 {e(scope or "सभी Semester")}</div>'
+                   + (items or '<div style="padding:7px 12px;">सभी Papers</div>') + '</div>')
+    hint = f'<div style="font-size:11px;color:#8d8286;padding:4px 0 10px;">👆 card दबाएँ — '
+    back = (
+        '<div style="max-width:340px;min-height:636px;margin:0 auto 8px;background:#fff;border:1px solid #d5e6ee;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(60,10,30,.10);text-align:center;color:#222;">'
+        f'<div style="background:linear-gradient(135deg,{c1},{c2});color:#fff;padding:14px 12px;margin-bottom:12px;">'
+        f'<div style="font-size:16px;font-weight:800;">📘 मेरे Subject</div><div style="font-size:12px;opacity:.9;">{e(name)} · Employee ID: {emp_id}</div></div>'
+        f'{groups}{hint}सामने का हिस्सा</div></div>')
+    css = ('<style>.tid>summary{list-style:none;cursor:pointer;display:block;}.tid>summary::-webkit-details-marker{display:none;}'
+           '.tid .tid-b,.tid[open] .tid-f{display:none;}.tid[open] .tid-b{display:block;}</style>')
+    return (f'{css}<details class="tid"><summary><div class="tid-f">{front}{hint}पीछे Subject देखें</div></div>'
+            f'<div class="tid-b">{back}</div></summary></details>')
 
 
 def _p7_tn_norm(v):
@@ -5245,9 +5274,10 @@ def _p15_panel_excels():
 
     _tn_rows = _p7_teacher_load().get("rows", [])
     if _tn_rows:
-        _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
+        _tn_df = pd.DataFrame([{"Employee ID": r.get("emp_id", ""), "Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
                                 "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Place": r.get("place", ""), "Teacher Name": r.get("name", ""),
-                                "Mobile No.": r.get("mobile", ""), "Aadhar Card No.": r.get("aadhar", ""), "PAN Card No.": r.get("pan", "")} for r in _tn_rows])
+                                "Mobile No.": r.get("mobile", ""), "Aadhar Card No.": r.get("aadhar", ""), "PAN Card No.": r.get("pan", ""),
+                                "Bank Name": r.get("bank", ""), "Account No.": r.get("account", ""), "IFSC Code": r.get("ifsc", "")} for r in _tn_rows])
         out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
 
     p8 = p8_load()
@@ -7179,13 +7209,29 @@ def _p2_render_teacher_names_tab():
     _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
     _tn_saved = _tn.get("rows", [])
 
+    def _tn_subjects(_t):
+        """Is teacher (same Employee ID, warna same naam) ki sabhi Subject Teacher rows ke Subject."""
+        def _same(_r):   # dono ki Employee ID ho to ID se, warna naam se
+            _i, _j = _p7_tn_norm(_r.get("emp_id")), _p7_tn_norm(_t.get("emp_id"))
+            return _i == _j if _i and _j else _p7_tn_norm(_r.get("name")) == _p7_tn_norm(_t.get("name"))
+        _out = []
+        for _r in _tn_saved:
+            if _r.get("type") != "Subject Teacher" or not _same(_r):
+                continue
+            _course, _scope = _r.get("course", ""), _r.get("scope", "")
+            _picked = [_q.strip() for _q in str(_r.get("paper", "") or "").split(",") if _q.strip()]
+            if not _picked and _scope:   # kuch nahi chuna = sabhi Paper
+                _picked = [f"Paper {_k}" for _k in range(1, _tn_paper_n(_scope) + 1)]
+            _out.append((_course, _scope, [(_q, _p7_subj_get(_scope, _q, _course or None)) for _q in _picked]))
+        return _out
+
     # 📋 Pehle Type chunein, phir Teacher — dono list me "All" bhi hai
     if _tn_saved:
         def _tn_opt(_k):
             if _k == -1:
                 return "All — सभी Teacher"
             _t = _tn_saved[_k]
-            return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
+            return f"{_t.get('emp_id') or 'ID नहीं'} · {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
         _tf = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key=f"p7tn_type_{_tn_ver}")
         _ids = [_k for _k, _t in enumerate(_tn_saved) if _tf == "All" or _t.get("type") == _tf]
         if not _ids:
@@ -7202,10 +7248,8 @@ def _p2_render_teacher_names_tab():
                         _tn_cols = st.columns(3)
                     _box = _tn_cols[_n % 3]
                 _x = _tn_saved[_si]
-                _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
-                _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
                 with _box:
-                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
+                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _tn_subjects(_x)), unsafe_allow_html=True)
                     if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
                         if _si in _tn_ed:
                             st.caption("✏️ Form नीचे खुला है")
@@ -7219,7 +7263,7 @@ def _p2_render_teacher_names_tab():
         _i = _r["_id"]
         _kp = f"p7tn_{_tn_ver}_{_i}"
         with st.container(border=True):
-            st.markdown(f"**✏️ S.No {_i + 1} बदल रहे हैं**" if _i < len(_tn_saved) else "**➕ नया Teacher**")
+            st.markdown(f"**✏️ {_r.get('name', '')} — Employee ID: {_r.get('emp_id') or 'नहीं भरा'} बदल रहे हैं**" if _i < len(_tn_saved) else "**➕ नया Teacher**")
             _c1, _c2, _c3 = st.columns([1, 1.4, 1])
             _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
             _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
@@ -7246,6 +7290,17 @@ def _p2_render_teacher_names_tab():
             _rm = _d3.selectbox("🗑️ Row हटाएँ", _tn_confirm_opts, key=_kp + "_del", disabled=_tn_dis)
             if _rm == "Confirmation" and not _tn_dis:
                 _tn_del = _i
+
+            # 🏦 Employee ID aur Bank details
+            _e1, _e2, _e3, _e4 = st.columns([1, 1.4, 1.3, 1])
+            _r["emp_id"] = _e1.text_input("🆔 Employee ID", value=_r.get("emp_id", ""), key=_kp + "_empid", disabled=_tn_dis).strip()
+            _r["bank"] = _e2.text_input("🏦 Bank Name", value=_r.get("bank", ""), key=_kp + "_bank", disabled=_tn_dis).strip()
+            _r["account"] = _e3.text_input("🔢 Account No.", value=_r.get("account", ""), max_chars=18, key=_kp + "_acc", disabled=_tn_dis).strip()
+            _r["ifsc"] = _e4.text_input("🏷️ IFSC Code", value=_r.get("ifsc", ""), max_chars=11, key=_kp + "_ifsc", disabled=_tn_dis).strip().upper()
+            if _r["account"] and not re.fullmatch(r"\d{9,18}", _r["account"]):
+                _e3.warning("Account No. में 9 से 18 अंक होते हैं।")
+            if _r["ifsc"] and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", _r["ifsc"]):
+                _e4.warning("IFSC ऐसा होता है: SBIN0001234")
 
             # 🆔 Mobile / Aadhar / PAN (sirf record ke liye, Sign ke neeche nahi chhapte)
             _m1, _m2, _m3 = st.columns(3)
@@ -7307,7 +7362,7 @@ def _p2_render_teacher_names_tab():
                            "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                            "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
                            "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or "",
-                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("mobile", "aadhar", "pan")}})
+                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("emp_id", "mobile", "aadhar", "pan", "bank", "account", "ifsc")}})
         return _o
 
     if not _tn_can:
@@ -7319,7 +7374,7 @@ def _p2_render_teacher_names_tab():
                 if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
                     _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                     st.session_state[_tn_wk_key + "_next"] = _nid + 1
-                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "mobile": "", "aadhar": "", "pan": ""})
+                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "mobile": "", "aadhar": "", "pan": "", "emp_id": "", "bank": "", "account": "", "ifsc": ""})
                     _tn_ed.append(_nid)
                     st.rerun()
             with _a2:
