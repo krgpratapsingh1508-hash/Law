@@ -6389,6 +6389,19 @@ def _aad_photo_editor(row, i):
                         data = fh.read()
                 except Exception as ex:
                     st.error(f"Photo khul nahi payi: {ex}")
+        # 🗑️ lagi hui photo hatana (pehle tick, phir button — galti se na hate)
+        if student_photo_file(row):
+            sure = st.checkbox("Haan, is student ki photo hatani hai", key=f"p1_aadS_phsure_{phv}_{i}")
+            if st.button("🗑️ Photo delete karein", disabled=not sure, use_container_width=True, key=f"p1_aadS_phdel_{phv}_{i}"):
+                try:
+                    if student_photo_delete([row]):
+                        ss["p1_aadS_phv"] = phv + 1
+                        ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ki photo delete ho gayi.", "🗑️")
+                        st.rerun()
+                    else:
+                        st.error("Photo delete nahi ho payi.")
+                except Exception as ex:
+                    st.error(f"Photo delete nahi hui: {ex}")
     if data is None:
         with right:
             st.info("Edit karne ke liye photo chunein, ya lagi hui photo ka edit button chalu karein.")
