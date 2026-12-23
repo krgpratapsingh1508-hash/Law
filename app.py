@@ -7952,34 +7952,69 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
 def _p1_teacher_form_html(items, show_empty, logo=""):
-    """Student form jaisa Teacher form: har teacher alag A4 page par. items = [(sno, row), ...]"""
+    """Official Teacher Details Form: har teacher alag A4 page par. items = [(sno, row), ...]"""
     e = lambda v: _html_escape_lib.escape(str(v or "").strip())
-    head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
-            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
-            "<div class='col2'>TEACHER DETAILS FORM</div>"
-            + ("</div><div class='sp'></div></div>" if logo else ""))
-    fields = (("name", "Name"), ("type", "Teacher Type"), ("designation", "Designation"), ("emp_id", "Employee ID"),
-              ("course", "Branch / Subject"), ("scope", "Year / Semester"), ("paper", "Paper"), ("mobile", "Mobile No."),
-              ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."), ("bank", "Bank Name"), ("account", "Bank A/C No."),
-              ("ifsc", "IFSC Code"), ("place", "Place"))
+    css = (
+        "<style>"
+        ".tf{border:3px double #5A1422;padding:18px 20px 22px;color:#1d1a1b}"
+        ".tf-hd{display:flex;align-items:center;gap:14px;padding-bottom:12px;border-bottom:3px solid #5A1422}"
+        ".tf-hd img,.tf-sp{width:84px;height:84px;object-fit:contain;flex:none}.tf-ht{flex:1;text-align:center}"
+        ".tf-c1{font:700 23px Georgia,'Times New Roman',serif;color:#5A1422;line-height:1.3}"
+        ".tf-c2{font-size:14px;color:#4a4244;margin-top:4px}"
+        ".tf-title{background:#5A1422;color:#fff;text-align:center;font-size:16px;font-weight:700;padding:8px;margin-top:3px;border-bottom:4px solid #C39A3F}"
+        ".tf-top{display:flex;justify-content:space-between;align-items:stretch;gap:18px;margin:18px 0 4px}"
+        ".tf-id{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between}"
+        ".tf-sno{font-size:13px;color:#6b6063}"
+        ".tf-name{font:700 27px Georgia,'Times New Roman',serif;line-height:1.25;overflow-wrap:anywhere}"
+        ".tf-role{font-size:15px;color:#8A6414;font-weight:700;margin-top:5px}"
+        ".tf-ph{width:140px;height:178px;flex:none;border:1px solid #5A1422;padding:4px;display:flex;align-items:center;justify-content:center;color:#999;font-size:12px}"
+        ".tf-ph img{width:100%;height:100%;object-fit:cover}"
+        ".tf-sec{font-size:14px;font-weight:700;color:#5A1422;border-bottom:2px solid #C39A3F;padding-bottom:4px;margin:16px 0 0}"
+        ".tf table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}"
+        ".tf th,.tf td{border:1px solid #d9cdd0;padding:9px 11px;text-align:left;overflow-wrap:anywhere;height:38px}"
+        ".tf th{width:34%;background:#f8f1f3;color:#5A1422;font-weight:700}.tf td{font-weight:600}"
+        ".tf-ft{display:flex;justify-content:space-between;align-items:flex-end;margin-top:34px;font-size:13px;page-break-inside:avoid}"
+        ".tf-sign{width:240px;text-align:center}.tf-sl{height:54px;display:flex;align-items:flex-end;justify-content:center}"
+        ".tf-line{border-top:1px solid #222;padding-top:5px;font-weight:700}"
+        "@media(max-width:560px){.tf{padding:10px}.tf-hd img{width:56px;height:56px}.tf-sp{display:none}"
+        ".tf-c1{font-size:16px}.tf-name{font-size:20px}.tf-ph{width:100px;height:128px}.tf th{width:42%}.tf-sign{width:170px}}"
+        "</style>"
+    )
+    head = ("<div class='tf-hd'>" + (f"<img src='{logo}' alt=''>" if logo else "")
+            + "<div class='tf-ht'><div class='tf-c1'>Institute of Law</div>"
+              "<div class='tf-c2'>Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div></div>"
+            + ("<div class='tf-sp'></div>" if logo else "")
+            + "</div><div class='tf-title'>Teacher Details Form</div>")
+    groups = (
+        ("Teaching details", (("emp_id", "Employee ID"), ("course", "Branch / Subject"),
+                              ("scope", "Year / Semester"), ("paper", "Paper"))),
+        ("Contact and identity", (("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
+        ("Bank details", (("bank", "Bank Name"), ("account", "Bank A/C No."), ("ifsc", "IFSC Code"))),
+    )
     pages = ""
     for sno, x in items:
         uri = str(x.get("photo", "") or "")
-        photo = f"<img src='{uri}' style='width:130px;height:167px;object-fit:cover'>" if uri.startswith("data:image/") else "Photo"
-        trs = "".join(
-            f"<tr><th style='width:34%;text-align:left;border:1px solid #bbb;padding:7px;background:#f7f0f2'>{label}</th>"
-            f"<td style='border:1px solid #bbb;padding:7px;overflow-wrap:anywhere'>{e(x.get(key))}</td></tr>"
-            for key, label in fields if show_empty or e(x.get(key)))
+        photo = f"<img src='{uri}' alt=''>" if uri.startswith("data:image/") else "Photo"
+        body = ""
+        for title, fields in groups:
+            trs = "".join(f"<tr><th>{label}</th><td>{e(x.get(key))}</td></tr>"
+                          for key, label in fields if show_empty or e(x.get(key)))
+            if trs:
+                body += f"<div class='tf-sec'>{title}</div><table>{trs}</table>"
+        role = ", ".join(v for v in (e(x.get("designation")), e(x.get("type"))) if v)
+        place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
         sign = _p7_teacher_sign_img(x.get("sign"), 50)
-        pages += (f"<div class='pg'>{head}<div style='margin:10px 0'>"
-                  f"<div style='width:134px;height:171px;margin:0 auto;border:2px solid #5A1422;display:flex;align-items:center;justify-content:center'>{photo}</div><b>S.No. {sno}</b></div>"
-                  f"<table style='width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px'>{trs}</table>"
-                  f"<div style='margin:30px 0 0 auto;width:230px;text-align:center'><div style='height:52px'>{sign}</div>"
-                  "<div style='border-top:1px solid #333;padding-top:4px'>Signature of Teacher</div></div></div>")
+        pages += (f"<div class='pg'><div class='tf'>{head}"
+                  f"<div class='tf-top'><div class='tf-id'><div class='tf-sno'>S.No. {sno}</div>"
+                  f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div></div><div></div></div>"
+                  f"<div class='tf-ph'>{photo}</div></div>{body}"
+                  f"<div class='tf-ft'><div>{place}Date: ____________</div>"
+                  f"<div class='tf-sign'><div class='tf-sl'>{sign}</div><div class='tf-line'>Signature of Teacher</div></div></div></div></div>")
     # PDF / Print button, CSS aur script student form wale hi
     page = p1f_print_html_all([], [], {}, show_empty, logo)
     cut = page.index("<script src=")
-    return (page[:cut] + pages + page[cut:]).replace("Student", "Teacher")
+    return (page[:cut].replace("Student", "Teacher").replace(">0 students</span>", f">{len(items)} teachers</span>")
+            + css + pages + page[cut:].replace("Students", "Teachers"))
 
 
 def _p1_render_teacher_cards():
