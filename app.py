@@ -6318,7 +6318,16 @@ def _p1_render_aadhar_search():
             st.markdown(f"<div class='aad-live {'mid' if len(d) < 12 else 'bad'}'>⚠️ {e(err)}</div>", unsafe_allow_html=True)
         elif d and not unchanged:
             st.markdown(f"<div class='aad-live ok'>✔️ {e(_aadhar_fmt(d))} — sahi hai, Save kar sakte hain</div>", unsafe_allow_html=True)
-        if k2.button("💾 Save", type="primary", use_container_width=True, disabled=bool(err) or unchanged, key=f"p1_aadS_save_{ver}_{i}"):
+        # 📞 Mobile No. 1 aur uske neeche 2nd
+        m1, m2 = _upd_n(row.get("Mobile Number", "")), _upd_n(row.get("Mobile Number 2", ""))
+        parts = [x.strip() for x in re.split(r"[,/;|]", m1) if x.strip()]
+        d1, d2 = (parts[0], ", ".join(parts[1:])) if len(parts) > 1 and not m2 else (m1, m2)
+        n1 = _upd_n(st.text_input("📞 Mobile No. 1", value=d1, key=f"p1_aadS_m1_{ver}_{i}"))
+        n2 = _upd_n(st.text_input("📞 Mobile No. 2", value=d2, key=f"p1_aadS_m2_{ver}_{i}"))
+        mob_changed = (n1, n2) != (m1, m2)
+        # Aadhar na badla ho to uski purani galti Mobile No. save karne se na roke
+        blocked = bool(err) and not (unchanged and mob_changed)
+        if k2.button("💾 Save", type="primary", use_container_width=True, disabled=blocked or (unchanged and not mob_changed), key=f"p1_aadS_save_{ver}_{i}"):
             try:
                 bp = _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
                 cur = load_live_data().reset_index(drop=True)
@@ -6332,10 +6341,13 @@ def _p1_render_aadhar_search():
                     return
                 if COL not in cur.columns:
                     cur[COL] = ""
-                cur.at[tgt, COL] = _aadhar_fmt(d) if d else ""
+                if not unchanged:
+                    cur.at[tgt, COL] = _aadhar_fmt(d) if d else ""
+                if mob_changed:
+                    cur.at[tgt, "Mobile Number"], cur.at[tgt, "Mobile Number 2"] = n1, n2
                 save_live_data(cur)
                 ss["p1_aad_ver"] = ver + 1
-                ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ka Aadhar add ho gaya (P1 me dikhega)."
+                ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ki jaankari save ho gayi (P1 me dikhegi)."
                                   + (f" Backup: {os.path.basename(bp)}" if bp else ""), "✅")
                 st.rerun()
             except Exception as ex:
