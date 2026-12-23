@@ -1079,6 +1079,36 @@ def _p7_teacher_photo_html(uri):
     return f'<img src="{uri}" style="width:42px;height:54px;object-fit:cover;border:1px solid #999;border-radius:4px;">'
 
 
+def _p7_teacher_sign_uri(data):
+    """Sign ki photo se sirf syahi nikalta hai (kaagaz / parchhai hata kar), kinare kaat kar transparent PNG banata hai."""
+    import base64
+    import io
+    from PIL import Image, ImageChops, ImageFilter, ImageOps
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGBA")
+    flat = Image.new("RGB", im.size, "white")
+    flat.paste(im, mask=im.getchannel("A"))
+    flat.thumbnail((900, 900), Image.LANCZOS)
+    gray = flat.convert("L")
+    paper = gray.filter(ImageFilter.MaxFilter(15)).filter(ImageFilter.GaussianBlur(12))   # kaagaz ka rang (syahi ke bina)
+    ink = ImageChops.subtract(paper, gray)
+    alpha = ink.point(lambda v: 0 if v < 35 else min(255, v * 3))
+    box = alpha.getbbox()
+    if not box:
+        raise ValueError("Sign nahi dikha — safed kaagaz par gehri pen se kiya hua sign upload karein")
+    flat.putalpha(alpha)
+    out_im = flat.crop(box)
+    out_im.thumbnail((360, 140), Image.LANCZOS)
+    out = io.BytesIO()
+    out_im.save(out, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
+def _p7_teacher_sign_img(uri, height=34):
+    if not str(uri or "").startswith("data:image/"):
+        return ""
+    return f'<img src="{uri}" style="height:{height}px;max-width:180px;object-fit:contain;vertical-align:bottom;">'
+
+
 def _p7_teacher_card_html(sno, x, papers):
     """Saved list ka ek teacher — ID card jaisa design."""
     import html as _h
@@ -1111,7 +1141,9 @@ def _p7_teacher_card_html(sno, x, papers):
         f'<div style="width:84px;height:104px;margin:-34px auto 8px;border:4px solid #fff;border-radius:14px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.18);background:#fff;">{face}</div>'
         f'<div style="font-size:16px;font-weight:800;line-height:1.3;padding:0 8px;min-height:42px;">{e(name)}</div>'
         f'<div style="font-size:12px;color:#777;min-height:18px;">{e(desig)}</div>'
-        f'<div style="padding:8px 6px;min-height:102px;">{chips}</div>'
+        f'<div style="padding:8px 6px;">{chips}</div>'
+        f'<div style="margin:0 24px 6px;border-bottom:1px solid #999;height:48px;display:flex;align-items:flex-end;justify-content:center;">{_p7_teacher_sign_img(x.get("sign"), 44) or "<span style=color:#bbb;font-size:12px;>—</span>"}</div>'
+        '<div style="font-size:11px;color:#888;margin-bottom:6px;">✍️ Signature</div>'
         f'<div style="border-top:1px dashed #ead9df;padding:6px;font-size:12px;color:#666;">📍 {e(place) or "—"}</div>'
         '</div>')
 
@@ -1180,7 +1212,11 @@ def _p7_teacher_desig(role_label, course="", scope="", paper=""):
     return str(_p7_teacher_row(role_label, course, scope, paper).get("designation", "")).strip()
 
 
-def _p7_teacher_sign_html(role_label, name, desig=""):
+def _p7_teacher_sign(role_label, course="", scope="", paper=""):
+    return str(_p7_teacher_row(role_label, course, scope, paper).get("sign", ""))
+
+
+def _p7_teacher_sign_html(role_label, name, desig="", sign=""):
     import html as _h
     # Naam mile to sirf Naam + Designation chhapta hai (Class Teacher / Subject Teacher likha nahi jaata);
     # naam na ho (list Lock nahi) to sign ki line ke neeche role ka naam hi chhapta hai.
@@ -1193,7 +1229,7 @@ def _p7_teacher_sign_html(role_label, name, desig=""):
         nm = ""
     return ('<div class="tsign" style="display:flex;justify-content:flex-end;margin-top:34px;padding-right:12px;page-break-inside:avoid;break-inside:avoid;">'
             '<div style="text-align:center;min-width:230px;font:bold 12px Arial,sans-serif;color:#000;">'
-            '<div style="height:38px;"></div>'
+            f'<div style="height:38px;display:flex;align-items:flex-end;justify-content:center;">{_p7_teacher_sign_img(sign, 38) if name else ""}</div>'
             f'<div style="border-top:1px solid #000;padding-top:3px;">{nm}{role_label}</div></div></div>')
 
 
@@ -11006,6 +11042,22 @@ else:
                                     _r["photo"] = ""
                                     st.session_state[_ph_ver_key] = _phv + 1    # uploader khali karo
                                     st.rerun()
+
+                                # ✍️ Signature
+                                _sg_ver_key = _kp + "_sgv"
+                                _sgv = st.session_state.get(_sg_ver_key, 0)
+                                _g1, _g2 = st.columns([1, 4])
+                                _g_file = _g2.file_uploader("✍️ Signature (safed kaagaz par sign ki photo)", type=["jpg", "jpeg", "png", "webp"], key=f"{_kp}_sign_{_sgv}", disabled=_tn_dis)
+                                if _g_file is not None:
+                                    try:
+                                        _r["sign"] = _p7_teacher_sign_uri(_g_file.getvalue())
+                                    except Exception as _ex:
+                                        _g2.error(f"Sign nahi lag paya: {_ex}")
+                                _g1.markdown(_p7_teacher_sign_img(_r.get("sign"), 44) or "—", unsafe_allow_html=True)
+                                if _r.get("sign") and _g1.button("🗑️ Sign हटाएँ", key=_kp + "_sgdel", disabled=_tn_dis):
+                                    _r["sign"] = ""
+                                    st.session_state[_sg_ver_key] = _sgv + 1
+                                    st.rerun()
                         if _tn_del is not None:
                             st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
                             if _tn_del in _tn_ed:
@@ -11022,7 +11074,7 @@ else:
                                     _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
                                                "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                                                "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
-                                               "photo": _r.get("photo", "") or ""})
+                                               "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or ""})
                             return _o
 
                         if not _tn_can:
@@ -11598,6 +11650,7 @@ else:
                             _u_tn_nm = _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
                             _u_tn_ds = _p7_teacher_desig("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
                             _u_tn_pl = _p7_teacher_place("Subject Teacher", selected_subject, chosen_option, _u_paper_key)
+                            _u_tn_sg = _p7_teacher_sign_img(_p7_teacher_sign("Subject Teacher", selected_subject, chosen_option, _u_paper_key), 30) if _u_tn_nm else ""
                             _u_exam_txt = (_h_u.escape(_u_tn_nm) + (f" ({_h_u.escape(_u_tn_ds)})" if _u_tn_ds else "")) if _u_tn_nm else ""
                             _u_exam_html = (f"<div>Name of Examiner: <b style='border-bottom:1px solid #000;'>{_u_exam_txt}</b></div>" if _u_exam_txt
                                             else "<div>Name of Examiner...........................................................</div>")
@@ -11634,7 +11687,7 @@ else:
                                     "</thead>"
                                     f"<tbody>{rows}</tbody></table>"
                                     "<div class='note'><b>Note:</b> Roll Number and Marks awarded to the candidate may be entered under respective columns very carefully. Marks and Roll Number should be legible.</div>"
-                                    "<div class='sg'><div>Signature of Examiner........................................................</div>"
+                                    "<div class='sg'><div>Signature of Examiner" + ((" " + _u_tn_sg) if (editable and _u_tn_sg) else "........................................................") + "</div>"
                                     + _u_exam_html +
                                     "<div style='display:flex;justify-content:space-between;margin-top:3px;'>" + _u_place_html +
                                     "<span style='font-size:9px;'>Date: ____/____/________</span></div></div>"
@@ -11900,7 +11953,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
 
                                 # 📄 Marks pages (Code No. foil)
                                 f5_pages_html = ""
-                                _f5_sign_html = _p7_teacher_sign_html("Subject Teacher", _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _f5_paper), _p7_teacher_desig("Subject Teacher", selected_subject, chosen_option, _f5_paper))
+                                _f5_sign_html = _p7_teacher_sign_html("Subject Teacher", _p7_teacher_name("Subject Teacher", selected_subject, chosen_option, _f5_paper), _p7_teacher_desig("Subject Teacher", selected_subject, chosen_option, _f5_paper), _p7_teacher_sign("Subject Teacher", selected_subject, chosen_option, _f5_paper))
                                 for _pstart in range(0, _f5_total, F5_ROWS_PER_PAGE):
                                     _rows_html = ""
                                     for _code in range(_pstart + 1, min(_pstart + F5_ROWS_PER_PAGE, _f5_total) + 1):
@@ -12196,7 +12249,7 @@ body.signmode #marksSet { display:none; }
                             )
                             _f6_roll_hdr = "Roll No." if _f6_has_roll else "Unique ID"
                             _f6_pages = ""
-                            _f6_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option))
+                            _f6_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option), _p7_teacher_sign("Class Teacher", selected_subject, chosen_option))
                             for _ps in range(0, _f6_total_rows, F6_ROWS_PER_PAGE):
                                 _rows = ""
                                 for _i in range(_ps, min(_ps + F6_ROWS_PER_PAGE, _f6_total_rows)):
@@ -12381,7 +12434,7 @@ body.signmode #marksSet { display:none; }
                             _f7_total_rows = len(records_list)
                             _f7_apps = [_f7_clean(_r.get("Admission Application Number", "")) for _r in records_list]
 
-                            _f7_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option))
+                            _f7_sign_html = _p7_teacher_sign_html("Class Teacher", _p7_teacher_name("Class Teacher", selected_subject, chosen_option), _p7_teacher_desig("Class Teacher", selected_subject, chosen_option), _p7_teacher_sign("Class Teacher", selected_subject, chosen_option))
 
                             def _f7_page(rows_html, last=False):
                                 return f"""
