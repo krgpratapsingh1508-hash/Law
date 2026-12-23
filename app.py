@@ -1133,6 +1133,11 @@ def _p7_teacher_card_html(sno, x, papers):
         chips += chip("📘", ", ".join(papers) if papers else "सभी Papers")
     desig = str(x.get("designation", "") or "").strip()
     place = str(x.get("place", "") or "").strip()
+    aadhar = re.sub(r"[\s-]", "", str(x.get("aadhar", "") or ""))
+    ids = "".join(f"<div>{icon} {label}: <b>{e(val) or '—'}</b></div>" for icon, label, val in (
+        ("📱", "Mobile", x.get("mobile")),
+        ("🪪", "Aadhar", f"XXXX XXXX {aadhar[-4:]}" if len(aadhar) >= 4 else aadhar),   # card par sirf aakhri 4 ank
+        ("💳", "PAN", x.get("pan"))))
     return (
         '<div style="background:#fff;border:1px solid #ead9df;border-radius:16px;overflow:hidden;box-shadow:0 4px 14px rgba(60,10,30,.10);text-align:center;color:#222;margin-bottom:6px;">'
         f'<div style="background:linear-gradient(135deg,{c1},{c2});height:66px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
@@ -1142,6 +1147,7 @@ def _p7_teacher_card_html(sno, x, papers):
         f'<div style="font-size:16px;font-weight:800;line-height:1.3;padding:0 8px;min-height:42px;">{e(name)}</div>'
         f'<div style="font-size:12px;color:#777;min-height:18px;">{e(desig)}</div>'
         f'<div style="padding:8px 6px;">{chips}</div>'
+        f'<div style="font-size:12px;color:#555;line-height:1.7;padding:0 8px 4px;">{ids}</div>'
         f'<div style="margin:0 24px 6px;border-bottom:1px solid #999;height:48px;display:flex;align-items:flex-end;justify-content:center;">{_p7_teacher_sign_img(x.get("sign"), 44) or "<span style=color:#bbb;font-size:12px;>—</span>"}</div>'
         '<div style="font-size:11px;color:#888;margin-bottom:6px;">✍️ Signature</div>'
         f'<div style="border-top:1px dashed #ead9df;padding:6px;font-size:12px;color:#666;">📍 {e(place) or "—"}</div>'
@@ -5232,7 +5238,8 @@ def _p15_panel_excels():
     _tn_rows = _p7_teacher_load().get("rows", [])
     if _tn_rows:
         _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
-                                "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Place": r.get("place", ""), "Teacher Name": r.get("name", "")} for r in _tn_rows])
+                                "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Place": r.get("place", ""), "Teacher Name": r.get("name", ""),
+                                "Mobile No.": r.get("mobile", ""), "Aadhar Card No.": r.get("aadhar", ""), "PAN Card No.": r.get("pan", "")} for r in _tn_rows])
         out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
 
     p8 = p8_load()
@@ -7232,6 +7239,18 @@ def _p2_render_teacher_names_tab():
             if _rm == "Confirmation" and not _tn_dis:
                 _tn_del = _i
 
+            # 🆔 Mobile / Aadhar / PAN (sirf record ke liye, Sign ke neeche nahi chhapte)
+            _m1, _m2, _m3 = st.columns(3)
+            _r["mobile"] = _m1.text_input("📱 Mobile No.", value=_r.get("mobile", ""), max_chars=14, key=_kp + "_mob", disabled=_tn_dis).strip()
+            _r["aadhar"] = _m2.text_input("🪪 Aadhar Card No.", value=_r.get("aadhar", ""), max_chars=14, key=_kp + "_aadhar", disabled=_tn_dis).strip()
+            _r["pan"] = _m3.text_input("💳 PAN Card No.", value=_r.get("pan", ""), max_chars=10, key=_kp + "_pan", disabled=_tn_dis).strip().upper()
+            if _r["mobile"] and not re.fullmatch(r"(\+?91)?[\s-]?\d{10}", _r["mobile"]):
+                _m1.warning("Mobile No. 10 अंकों का होना चाहिए।")
+            if _r["aadhar"] and not re.fullmatch(r"\d{12}", re.sub(r"[\s-]", "", _r["aadhar"])):
+                _m2.warning("Aadhar No. 12 अंकों का होना चाहिए।")
+            if _r["pan"] and not re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", _r["pan"]):
+                _m3.warning("PAN ऐसा होता है: ABCDE1234F")
+
             # 📷 Faculty photo
             _ph_ver_key = _kp + "_phv"
             _phv = st.session_state.get(_ph_ver_key, 0)
@@ -7279,7 +7298,8 @@ def _p2_render_teacher_names_tab():
                 _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
                            "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                            "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
-                           "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or ""})
+                           "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or "",
+                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("mobile", "aadhar", "pan")}})
         return _o
 
     if not _tn_can:
@@ -7291,7 +7311,7 @@ def _p2_render_teacher_names_tab():
                 if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
                     _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                     st.session_state[_tn_wk_key + "_next"] = _nid + 1
-                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": ""})
+                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "mobile": "", "aadhar": "", "pan": ""})
                     _tn_ed.append(_nid)
                     st.rerun()
             with _a2:
