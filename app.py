@@ -7197,26 +7197,20 @@ def _p2_render_teacher_names_tab():
         else:
             _sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + _ids, format_func=_tn_opt, key=f"p7tn_pick_{_tn_ver}_{_tf}")
             _show = _ids if _sel == -1 else [_sel]
-            _tn_cols = []
-            for _n, _si in enumerate(_show):
-                if len(_show) == 1:
-                    _box = st.container()                  # ek card: poori width, card khud beech me
-                else:
-                    if _n % 3 == 0:
-                        _tn_cols = st.columns(3)
-                    _box = _tn_cols[_n % 3]
-                _x = _tn_saved[_si]
-                _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
-                _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
-                with _box:
-                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
-                    if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
-                        if _si in _tn_ed:
-                            st.caption("✏️ Form नीचे खुला है")
-                        elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
-                            if any(_w_["_id"] == _si for _w_ in _tn_wk):
-                                _tn_ed.append(_si)
-                            st.rerun()
+            st.dataframe(pd.DataFrame([{
+                "S.No": _k + 1,
+                **{_h: str(_tn_saved[_k].get(_f, "") or "") for _f, _h in (
+                    ("name", "Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
+                    ("course", "Branch"), ("scope", "Year/Sem"), ("paper", "Paper"), ("mobile", "Mobile"),
+                    ("aadhar", "Aadhar"), ("pan", "PAN"), ("bank", "Bank"), ("account", "A/C No."),
+                    ("ifsc", "IFSC"), ("place", "Place"))}} for _k in _show]), hide_index=True, use_container_width=True)
+            if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
+                _e1, _e2 = st.columns([3, 1])
+                _es = _e1.selectbox("✏️ Edit के लिए Teacher", _show, format_func=_tn_opt, key=f"p7tn_editpick_{_tn_ver}_{_tf}")
+                if _e2.button("✏️ Edit", key=f"p7tn_editbtn_{_tn_ver}", use_container_width=True) and _es not in _tn_ed:
+                    if any(_w_["_id"] == _es for _w_ in _tn_wk):
+                        _tn_ed.append(_es)
+                    st.rerun()
 
     _tn_del = None
     for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
@@ -7962,6 +7956,29 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
             + p1f_sign_html() +
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
+def _p1_render_teacher_cards():
+    """P1: Teacher ke ID card (sirf dekhne ke liye; bharna/badalna P2 me)."""
+    rows = _p7_teacher_load().get("rows", [])
+    if not rows:
+        return
+    st.markdown("#### 👩‍🏫 Teachers")
+    kind = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key="p1_tn_type")
+    ids = [k for k, t in enumerate(rows) if kind == "All" or t.get("type") == kind]
+    if not ids:
+        st.info(f"अभी कोई {kind} नहीं जुड़ा।")
+        return
+    sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + ids, key=f"p1_tn_pick_{kind}",
+                       format_func=lambda k: "All — सभी Teacher" if k == -1 else f"{k + 1}. {rows[k].get('name', '')} — {rows[k].get('type', '')}")
+    show = ids if sel == -1 else [sel]
+    boxes = []
+    for n, k in enumerate(show):
+        if len(show) > 1 and n % 3 == 0:
+            boxes = st.columns(3)
+        with (boxes[n % 3] if len(show) > 1 else st.container()):
+            papers = [p.strip() for p in str(rows[k].get("paper", "") or "").split(",") if p.strip()]
+            st.markdown(_p7_teacher_card_html(k + 1, rows[k], papers), unsafe_allow_html=True)
+
+
 def render_p1_master_list():
     """P1 — poori Master Database ki list (sirf dekhne ke liye) + search.
     1) Upar ka search box: naam / application no. / roll no. / mobile — kuch bhi likho (kai shabd likhne par sabhi shabd milne chahiye).
@@ -7974,6 +7991,8 @@ def render_p1_master_list():
         "<div class='d'>Poori Master Database list yahan dikhti hai. Upar ke search box se kuch bhi khojein, "
         "ya table ke andar <b>header ke neeche</b> har column ka alag search box use karein. "
         "Header par click karke sort karein.</div></div>", unsafe_allow_html=True)
+
+    _p1_render_teacher_cards()
 
     full = live_db.copy().reset_index(drop=True)
     if full.empty:
