@@ -1230,6 +1230,23 @@ def _p7_teacher_desig(role_label, course="", scope="", paper=""):
     return str(_p7_teacher_row(role_label, course, scope, paper).get("designation", "")).strip()
 
 
+def _p7_sign_flip():
+    st.session_state["sign_on"] = not st.session_state.get("sign_on", True)
+
+
+def _p7_sign_button(where):
+    """Har sign wale panel me ON/OFF button. Ek jagah badlo to sab jagah lagu hota hai."""
+    on = st.session_state.get("sign_on", True)
+    key = f"sgbtn_{'on' if on else 'off'}_{where}"
+    look = ("background:linear-gradient(135deg,#14633f,#1f8a58);color:#fff;border:2px solid #14633f;" if on
+            else "background:#fff;color:#5A1422;border:2px dashed #5A1422;")
+    st.markdown(f"<style>.st-key-{key} button{{{look}border-radius:40px;padding:10px 26px;min-height:50px;"
+                "box-shadow:0 4px 12px rgba(60,10,30,.18);}"
+                f".st-key-{key} button p{{font-size:16px;font-weight:800;color:inherit;}}</style>", unsafe_allow_html=True)
+    st.button("✅ Sign laga hai · hatane ke liye dabayein" if on else "✍️ Sign lagane ke liye dabayein",
+              key=key, on_click=_p7_sign_flip, use_container_width=True)
+
+
 def _p7_teacher_sign(role_label, course="", scope="", paper=""):
     if not st.session_state.get("sign_on", True):   # sidebar button OFF -> list par sign nahi
         return ""
@@ -8060,6 +8077,7 @@ def _p1_render_teacher_cards():
         opts = ["Haan — khali fields bhi dikhayein", "Nahi — sirf bhari hui fields"]
         show_empty = st.selectbox("Khali fields:", opts, key="p1_tn_empty") == opts[0]
         items = [(k + 1, rows[k]) for k in (ids if sel == -1 else [sel])]
+        _p7_sign_button("p1")
         components.html(_p1_teacher_form_html(items, show_empty, _p8_logo_uri()), height=1200, scrolling=True)
 
 
@@ -10462,8 +10480,6 @@ else:
             "</style>",
             unsafe_allow_html=True,
         )
-        st.sidebar.toggle("✍️ Sign lagayein", value=True, key="sign_on",
-                          help="ON: saved sign form aur list par lagega. OFF: sign ki jagah khali rahegi.")
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
 
         if selected_tab_ui in _P7_SUBS:
@@ -11701,6 +11717,7 @@ else:
                             return words_dict.get(m_str, m_str) + " ONLY"
 
                         if foil_format_type == "University Entry Foil (Side-by-Side + Marks Entry)":
+                            _p7_sign_button("f1")
                             import html as _h_u
                             import re as _re_u
                             import hashlib as _hl_u
@@ -12009,6 +12026,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
 
                         # --- फ़ॉर्मेट 5: CCE FOIL - CODE NO. FORMAT (CCE-I, CCE-II, CCE-III + Total + In Words) ---
                         elif foil_format_type == "CCE Foil - Code No. Format (CCE-I, II, III + Total + In Words)":
+                            _p7_sign_button("f2")
                             import html as _html_f5
                             import re as _re_f5
                             if not records_list:
@@ -12343,6 +12361,7 @@ body.signmode #marksSet { display:none; }
 
                         # --- फ़ॉर्मेट 6: CCE LIST (Internal Evaluation) — Paper-wise P-1..P-6 marks ---
                         elif foil_format_type == "CCE List - Paper-wise (P-1 to P-6)":
+                            _p7_sign_button("f3")
                             import html as _html_f6
                             import re as _re_f6
                             F6_ROWS_PER_PAGE = 35   # ✏️ ek page par kitni rows
@@ -12516,6 +12535,7 @@ body.signmode #marksSet { display:none; }
 
                         # --- फ़ॉर्मेट 7: CCE LIST — har Paper (Paper-1..Paper-6) ke CCE-1, CCE-2, CCE-3, Total + Master Total ---
                         elif foil_format_type == "CCE List - Paper-wise Detail (CCE-1/2/3 + Total)":
+                            _p7_sign_button("f4")
                             import html as _html_f7
                             import re as _re_f7
                             import hashlib as _hashlib_f7
