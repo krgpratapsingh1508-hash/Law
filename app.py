@@ -6137,12 +6137,13 @@ _P1_AAD_CSS = """
 <style>
 .aad-card{display:flex;gap:18px;align-items:flex-start;border-radius:18px;padding:16px 18px;margin:12px 0 6px 0;color:#F4E7C8;
   background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);border:1px solid rgba(233,201,137,.35);box-shadow:0 6px 18px rgba(79,17,28,.25);}
-.aad-ph{flex:0 0 auto;width:128px;height:auto;min-height:64px;line-height:0;border-radius:14px;border:2px solid #C9A24B;background:#fff;overflow:hidden;}
-.aad-ph details{width:100%;height:auto;margin:0;padding:0;border:0;background:transparent;}
-.aad-ph summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%;height:auto;cursor:zoom-in;padding:0;margin:0;background:#fff;}
+.aad-ph{flex:0 0 auto;width:126px;height:162px;line-height:0;border-radius:14px;border:2px solid #C9A24B;background:#fff;overflow:hidden;}
+.aad-ph details{width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;}
+.aad-ph summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%;cursor:zoom-in;padding:0;margin:0;background:#fff;}
 .aad-ph summary::-webkit-details-marker{display:none;}
 .aad-ph summary::marker{content:'';}
-.aad-ph img{width:100%;height:auto;display:block;}
+.aad-ph img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block;}
+.aad-ph.logo img{object-fit:contain;object-position:center;}
 .aad-ph details[open] summary{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;z-index:999999;
   background:rgba(20,5,8,.88);cursor:zoom-out;}
 .aad-ph details[open] summary img{width:min(92vw,460px);height:auto;max-height:86vh;object-fit:contain;background:#fff;
@@ -6217,7 +6218,8 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
     no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
     img = (f"<details><summary><img src='{photo_uri}'></summary>"
            f"<a class='aad-dl' href='{photo_uri}' download='{_photo_dl_name(r.get('Student Name', ''), photo_uri)}'>⬇️ Download</a></details>") if photo_uri else ""
-    return (f"<div class='aad-card'><div class='aad-ph'>{img}</div><div class='aad-bd'>"
+    ph_cls = "aad-ph" if student_photo_file(r) else "aad-ph logo"     # logo ko na kaatein
+    return (f"<div class='aad-card'><div class='{ph_cls}'>{img}</div><div class='aad-bd'>"
             f"<div class='nm'>{nm}{badge}</div><div class='aad-grid'>{g}</div>"
             f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div></div>")
 
