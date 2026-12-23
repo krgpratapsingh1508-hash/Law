@@ -8010,11 +8010,28 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
                   f"<div class='tf-ph'>{photo}</div></div>{body}"
                   f"<div class='tf-ft'><div>{place}Date: ____________</div>"
                   f"<div class='tf-sign'><div class='tf-sl'>{sign}</div><div class='tf-line'>Signature of Teacher</div></div></div></div></div>")
+    zoom = (
+        "<style>.tf-ph img,.tf-sl img{cursor:zoom-in}"
+        "#zm{position:absolute;left:0;top:0;width:100%;background:rgba(0,0,0,.82);z-index:20;display:none}"
+        "#zmbox{position:absolute;left:0;width:100%;text-align:center;padding:12px}"
+        "#zmimg{width:min(360px,90%);max-height:440px;object-fit:contain;background:#fff;border-radius:8px;cursor:zoom-out}"
+        "#zmdl{display:inline-block;margin-top:12px;padding:11px 30px;border-radius:30px;background:#fff;color:#5A1422;font-weight:700;text-decoration:none}"
+        "@media print{#zm{display:none!important}}</style>"
+        "<div id='zm'><div id='zmbox'><img id='zmimg' alt=''><br><a id='zmdl'>⬇️ Download</a></div></div>"
+        "<script>(function(){var z=document.getElementById('zm'),i=document.getElementById('zmimg'),d=document.getElementById('zmdl');"
+        "document.addEventListener('click',function(ev){var t=ev.target;"
+        "if(z.style.display==='block'){if(t!==d)z.style.display='none';return;}"
+        "if(!t.matches('.tf-ph img,.tf-sl img'))return;"
+        "var sign=!!t.closest('.tf-sl'),n=t.closest('.pg').querySelector('.tf-name').textContent.trim()||'Teacher';"
+        "i.src=t.src;d.href=t.src;d.download=n.replace(/[^A-Za-z0-9]+/g,'_')+(sign?'_Sign.png':'_Photo.jpg');"
+        "z.style.display='block';z.style.height=document.documentElement.scrollHeight+'px';"
+        "document.getElementById('zmbox').style.top=Math.max(0,t.getBoundingClientRect().top+window.scrollY-200)+'px';});})();</script>"
+    )
     # PDF / Print button, CSS aur script student form wale hi
     page = p1f_print_html_all([], [], {}, show_empty, logo)
     cut = page.index("<script src=")
     return (page[:cut].replace("Student", "Teacher").replace(">0 students</span>", f">{len(items)} teachers</span>")
-            + css + pages + page[cut:].replace("Students", "Teachers"))
+            + css + pages + zoom + page[cut:].replace("Students", "Teachers"))
 
 
 def _p1_render_teacher_cards():
