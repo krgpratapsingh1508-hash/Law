@@ -2406,7 +2406,7 @@ DEFAULT_COLUMNS = [
     "Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
     "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
-    "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Email ID", "Address", "Status",
+    "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Mobile Number 2", "Email ID", "Address", "Status",
     "Current Year", "Application Number", "Student Abc Id", "Aadhar Card No.", "Gender", "Admission Category", "Degree",
     "Branch",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
@@ -5263,7 +5263,8 @@ def master_normalize_headers(df):
                   "admissionapplicationno": "Admission Application Number", "fathername": "Father Name",
                   "mothername": "Mother Name", "studentname": "Student Name", "nameofstudent": "Student Name",
                   "enrollno": "Enrollment No.", "enrolno": "Enrollment No.", "enrollmentnumber": "Enrollment No.",
-                  "name": "Student Name", "mobno": "Mobile Number", "mobile": "Mobile Number", "dob": "Date of Birth",
+                  "name": "Student Name", "mobno": "Mobile Number", "mobile": "Mobile Number", "mobileno2": "Mobile Number 2", "mobile2": "Mobile Number 2", "mobno2": "Mobile Number 2",
+                  "alternatemobileno": "Mobile Number 2", "dob": "Date of Birth",
                   "aadhar": "Aadhar Card No.", "aadhaar": "Aadhar Card No.", "aadharno": "Aadhar Card No.", "aadhaarno": "Aadhar Card No.",
                   "aadharcardno": "Aadhar Card No.", "aadhaarcardno": "Aadhar Card No.", "aadharcard": "Aadhar Card No.", "aadhaarcard": "Aadhar Card No.",
                   "aadharnumber": "Aadhar Card No.", "aadhaarnumber": "Aadhar Card No."})
@@ -5749,7 +5750,7 @@ def _upd_colsearch(df, cols, kp):
 
 # ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
 _UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
-                       "Enrollment No.", "Degree", "Branch", "Subject", "Status", "Current Year"]
+                       "Enrollment No.", "Mobile Number", "Mobile Number 2", "Degree", "Branch", "Subject", "Status", "Current Year"]
 _UPD_STATUS_OPTS = ["Regular", "EX-STUDENT", "Dropout", "Passout"]
 
 def _upd_status_norm(v):
@@ -5777,8 +5778,43 @@ def _upd_changes(orig, edited, cols):
                 out.append((i, c, o, n))
     return out
 
+def _p1_render_mobile_edit():
+    """Ek student ke do Mobile No. — upar 1st, uske neeche 2nd."""
+    ss = st.session_state
+    full = load_live_data().reset_index(drop=True)
+    if full.empty:
+        return
+    ver = ss.get("p1_mob_ver", 0)
+    with st.expander("📞 Mobile No. bharein — 1st aur uske neeche 2nd"):
+        def _label(i):
+            r = full.loc[i]
+            return " · ".join(x for x in (_upd_n(r.get(c, "")) for c in ("Student Name", "Father Name", "Admission Application Number", "Roll No.")) if x)
+        i = st.selectbox("🔎 Student chunein", list(full.index), index=None, format_func=_label,
+                         placeholder="Naam / Application No. likhkar khojein", key="p1_mob_sel")
+        if i is None:
+            return
+        m1, m2 = _upd_n(full.at[i, "Mobile Number"]), _upd_n(full.at[i, "Mobile Number 2"])
+        parts = [x.strip() for x in re.split(r"[,/;|]", m1) if x.strip()]
+        d1, d2 = (parts[0], ", ".join(parts[1:])) if len(parts) > 1 and not m2 else (m1, m2)   # "a, b" ek saath likha ho to alag
+        n1 = _upd_n(st.text_input("📞 Mobile No. 1", value=d1, key=f"p1_mob_1_{ver}_{i}"))
+        n2 = _upd_n(st.text_input("📞 Mobile No. 2", value=d2, key=f"p1_mob_2_{ver}_{i}"))
+        if st.button("💾 Mobile No. Save karein", type="primary", use_container_width=True,
+                     disabled=(n1, n2) == (m1, m2), key=f"p1_mob_save_{ver}_{i}"):
+            try:
+                _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
+                cur = load_live_data().reset_index(drop=True)
+                cur.at[i, "Mobile Number"], cur.at[i, "Mobile Number 2"] = n1, n2
+                save_live_data(cur)
+                ss["p1_mob_ver"] = ver + 1
+                ss["p1_ed_m_ver"] = ss.get("p1_ed_m_ver", 0) + 1      # neeche wali table bhi taaza ho
+                ss["p1_flash"] = (f"{_upd_n(full.at[i, 'Student Name'])} ke Mobile No. save ho gaye.", "✅")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Save fail hua: {e}")
+
 def _p1_render_master_edit():
     ss = st.session_state
+    _p1_render_mobile_edit()
     full = with_current_year(load_live_data().reset_index(drop=True))
     ver = ss.get("p1_ed_m_ver", 0)
     st.markdown(
@@ -6171,7 +6207,13 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
               ("Admission Application Number", "Application No."), ("Roll No.", "Roll No."), ("Enrollment No.", "Enrollment No."),
               ("Subject", "Subject"), ("Admission Year", "Admission Year"), ("Current Year", "Current Year"),
               ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile")]
-    g = "".join(f"<div><span>{e(lab)}</span><b>{e(_upd_n(r.get(c, '')))}</b></div>" for c, lab in fields if _upd_n(r.get(c, "")))
+    def _val(c):
+        v = e(_upd_n(r.get(c, "")))
+        if c == "Mobile Number" and _upd_n(r.get("Mobile Number 2", "")):
+            v += "<br>" + e(_upd_n(r.get("Mobile Number 2", "")))      # 2nd number neeche
+        return v
+    g = "".join(f"<div><span>{e(lab)}</span><b>{_val(c)}</b></div>" for c, lab in fields
+                if _upd_n(r.get(c, "")) or (c == "Mobile Number" and _upd_n(r.get("Mobile Number 2", ""))))
     no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
     img = (f"<details><summary><img src='{photo_uri}'></summary>"
            f"<a class='aad-dl' href='{photo_uri}' download='{_photo_dl_name(r.get('Student Name', ''), photo_uri)}'>⬇️ Download</a></details>") if photo_uri else ""
@@ -6704,7 +6746,7 @@ def _p1m_clear_search():
 # ---------- 👤 Student Details: sundar Form + Print/PDF design ----------
 _P1F_SECTIONS = [
     ("👤", "Personal Details", ["Father Name", "Mother Name", "Date of Birth", "Aadhar Card No.", "Gender", "Category", "Admission Category"]),
-    ("📞", "Contact Details", ["Mobile Number", "Email ID", "Address"]),
+    ("📞", "Contact Details", ["Mobile Number", "Mobile Number 2", "Email ID", "Address"]),
     ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status"]),
     ("🗂️", "Admission Details", ["Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
                                   "Application Number", "Admission Date"]),
