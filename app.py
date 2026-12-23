@@ -6436,14 +6436,10 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
     fields = [("Father Name", "Father"), ("Mother Name", "Mother"), ("Date of Birth", "Date of Birth"),
               ("Admission Application Number", "Application No."), ("Roll No.", "Roll No."), ("Enrollment No.", "Enrollment No."),
               ("Subject", "Subject"), ("Admission Year", "Admission Year"), ("Current Year", "Current Year"),
-              ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile"), ("Current Mobile No.", "Current Mob. No.")]
+              ("Gender", "Gender"), ("Category", "Category"), ("Current Mobile No.", "Current Mob. No."), ("Mobile Number", "Old Mob. No.")]
     def _val(c):
-        v = e(_upd_n(r.get(c, "")))
-        if c == "Mobile Number" and _upd_n(r.get("Mobile Number 2", "")):
-            v += "<br>" + e(_upd_n(r.get("Mobile Number 2", "")))      # 2nd number neeche
-        return v
-    g = "".join(f"<div><span>{e(lab)}</span><b>{_val(c)}</b></div>" for c, lab in fields
-                if _upd_n(r.get(c, "")) or (c == "Mobile Number" and _upd_n(r.get("Mobile Number 2", ""))))
+        return _old_mobiles(r) if c == "Mobile Number" else _upd_n(r.get(c, ""))
+    g = "".join(f"<div><span>{e(lab)}</span><b>{e(_val(c))}</b></div>" for c, lab in fields if _val(c))
     no_h = f"<div class='v'>{e(aad_fmt)}</div>" if aad_fmt else "<div class='v empty'>Abhi bhara nahi hai — neeche likhkar Save karein</div>"
     img = (f"<details><summary><img src='{photo_uri}'></summary>"
            f"<a class='aad-dl' href='{photo_uri}' download='{_photo_dl_name(r.get('Student Name', ''), photo_uri)}'>⬇️ Download</a></details>") if photo_uri else ""
@@ -7056,6 +7052,12 @@ _P1F_SECTIONS = [
 ]
 _P1F_WIDE = {"Address", "Email ID", "Eligibility Name", "Scholarship Name", "Exam Remarks"}
 
+def _old_mobiles(rec):
+    """Current (aakhri) number ko chhodkar baaki purane number — dikhane me koi number do baar na aaye."""
+    nums = _mob_list(rec.get("Mobile Number", ""), rec.get("Mobile Number 2", ""))
+    cur = re.sub(r"\D", "", nums[-1])[-10:] if nums else ""
+    return ", ".join(x for x in nums[:-1] if re.sub(r"\D", "", x)[-10:] != cur)
+
 def _p1f_sections(rec, cols, shown_names, show_empty):
     """[(icon, title, [(label, value, wide)])] — jo column kisi section me nahi, wo 'Other Details' me."""
     head = {"Student Name", "Subject", "Current Year"}
@@ -7068,8 +7070,15 @@ def _p1f_sections(rec, cols, shown_names, show_empty):
             if c not in cols:
                 continue
             v = str(rec[c]).strip()
+            label = shown_names[c]
+            if c == "Mobile Number 2" and "Current Mobile No." in cols:
+                continue
+            if c == "Mobile Number" and "Current Mobile No." in cols:     # sirf purane number, ho to hi
+                v, label = _old_mobiles(rec), "Old Mobile No."
+                if not v:
+                    continue
             if v or show_empty:
-                items.append((shown_names[c], v, c in _P1F_WIDE))
+                items.append((label, v, c in _P1F_WIDE))
         if items:
             out.append((icon, title, items))
     return out
