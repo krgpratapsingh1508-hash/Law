@@ -10938,23 +10938,25 @@ else:
                         _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
                         _tn_saved = _tn.get("rows", [])
 
-                        # 📋 Saved list: ID card design (ek line me 3 card; mobile par ek ke neeche ek)
+                        # 📋 Scroll-list se Teacher chunein — sirf usi ka ID card dikhta hai
                         if _tn_saved:
-                            _tn_cols = []
-                            for _si, _x in enumerate(_tn_saved):
-                                if _si % 3 == 0:
-                                    _tn_cols = st.columns(3)
-                                _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
-                                _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
-                                with _tn_cols[_si % 3]:
-                                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
-                                    if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
-                                        if _si in _tn_ed:
-                                            st.caption("✏️ Form नीचे खुला है")
-                                        elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
-                                            if any(_w_["_id"] == _si for _w_ in _tn_wk):
-                                                _tn_ed.append(_si)
-                                            st.rerun()
+                            def _tn_opt(_k):
+                                _t = _tn_saved[_k]
+                                return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
+                            _si = st.selectbox("👩‍🏫 Teacher चुनें", list(range(len(_tn_saved))), format_func=_tn_opt, key=f"p7tn_pick_{_tn_ver}")
+                            _x = _tn_saved[_si]
+                            _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
+                            _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
+                            _, _mid, _ = st.columns([1, 1.6, 1])
+                            with _mid:
+                                st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
+                                if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
+                                    if _si in _tn_ed:
+                                        st.caption("✏️ Form नीचे खुला है")
+                                    elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
+                                        if any(_w_["_id"] == _si for _w_ in _tn_wk):
+                                            _tn_ed.append(_si)
+                                        st.rerun()
 
                         _tn_del = None
                         for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
@@ -11069,7 +11071,7 @@ else:
                                         _p7_teacher_save(_tn)
                                         st.session_state["p7_teacher_ver"] = _tn_ver + 1
                                         st.rerun()
-                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए list में ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
+                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए Teacher चुनकर ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
                 
                     st.markdown(
                         '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
