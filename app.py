@@ -8005,7 +8005,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
         sign = _p7_teacher_sign_img(x.get("sign"), 50)
         pages += (f"<div class='pg'><div class='tf'>{head}"
-                  f"<div class='tf-top'><div class='tf-id'><div class='tf-sno'>S.No. {sno}</div>"
+                  f"<div class='tf-top'><div class='tf-id'><div></div>"
                   f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div></div><div></div></div>"
                   f"<div class='tf-ph'>{photo}</div></div>{body}"
                   f"<div class='tf-ft'><div>{place}Date: ____________</div>"
