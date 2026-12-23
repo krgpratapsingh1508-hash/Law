@@ -6021,6 +6021,151 @@ def _aadhar_fmt(v):
     d = _aadhar_digits(v)
     return " ".join(d[k:k + 4] for k in range(0, len(d), 4)) if 12 <= len(d) <= 14 else _upd_n(v)
 
+# ---------- 🪪 Aadhar table: header ke neeche search box (table ke andar) + Aadhar likhne ke khane ----------
+_AAD_TABLE_HTML = r"""<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent}
+body{font-family:"Source Sans Pro","Segoe UI","Noto Sans Devanagari","Nirmala UI",Arial,sans-serif;font-size:14px;color:#31333f}
+#bar{display:flex;justify-content:space-between;align-items:center;min-height:32px;padding:0 2px 4px;font-size:13px;color:#555}
+button{font-family:inherit;cursor:pointer}
+#clr{display:none;border:1px solid #d0d4dc;background:#fff;border-radius:6px;padding:4px 10px;font-size:12px;margin-left:8px}
+#save{width:100%;margin-top:10px;height:42px;border:0;border-radius:8px;background:#6E1F2F;color:#F4E7C8;font-size:15px;font-weight:700}
+#save:disabled{opacity:.45;cursor:default}
+#wrap{border:1px solid #e6e9ef;border-radius:8px;overflow:auto;height:520px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}
+th,td{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #eceef3;border-right:1px solid #f1f2f6;text-align:left}
+td{height:38px}
+td.n{text-align:right}
+thead th{position:sticky;background:#4F111C;z-index:2}
+thead tr.h th{top:0;height:36px;color:#F4E7C8;font-weight:600}
+thead tr.f th{top:36px;height:40px;padding:4px 5px;background:#F3E6E9}
+thead tr.f input{width:100%;height:30px;border:1px solid transparent;background:#fff;border-radius:6px;padding:0 8px;font-size:13px;font-family:inherit;outline:none}
+thead tr.f input:focus{border-color:#7A2336}
+tbody tr:hover td{background:#F7EDEF}
+td input.a{width:100%;height:30px;border:1px solid #C9A24B;border-radius:6px;padding:0 8px;font-size:14px;font-family:inherit;background:#FFFCF2;outline:none}
+td input.a.ch{background:#D9F0DD;border-color:#2F6B3E}
+td input.a.bad{background:#F9D5D8;border-color:#C0392B}
+td img{width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3;cursor:zoom-in}
+#lb{display:none;position:fixed;inset:0;z-index:99;background:rgba(20,5,8,.9);align-items:center;justify-content:center;cursor:zoom-out}
+#lb img{max-width:80%;max-height:80%;background:#fff;border:3px solid #C9A24B;border-radius:14px}
+</style></head>
+<body>
+<div id="lb"><img id="lbi" alt=""></div>
+<div id="bar"><span id="cnt"></span><span><span id="pend"></span><button id="clr" type="button">🧹 सर्च साफ़ करें</button></span></div>
+<div id="wrap"><table id="tbl"><colgroup id="cg"></colgroup><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+<button id="save" type="button" disabled>💾 Aadhar Save karein</button>
+<script>
+(function(){
+var A = null, filters = {}, edits = {}, sig = null;
+function $(id){ return document.getElementById(id); }
+function post(type, data){ var m = {isStreamlitMessage: true, type: type}; for (var k in data) m[k] = data[k]; window.parent.postMessage(m, '*'); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function digits(s){ return String(s).replace(/\D/g, ''); }
+function val(r){ return (r.id in edits) ? edits[r.id] : r.a; }
+function cls(r){
+  if (!(r.id in edits)) return 'a';
+  var d = digits(edits[r.id]);
+  return (d.length === 0 || (d.length >= 12 && d.length <= 14)) ? 'a ch' : 'a bad';
+}
+function pending(){
+  var n = Object.keys(edits).length;
+  $('pend').textContent = n ? ('✏️ ' + n + ' badlav save hone baaki') : '';
+  $('save').disabled = !n;
+}
+function render(){
+  var out = '', shown = 0, C = A.headers.length;
+  for (var i = 0; i < A.rows.length; i++) {
+    var r = A.rows[i], ok = true;
+    for (var k in filters) {
+      var f = filters[k];
+      if (!f) continue;
+      if (k === 'aad') { var fd = digits(f); if ((fd ? digits(val(r)) : val(r).toLowerCase()).indexOf(fd || f) === -1) ok = false; }
+      else if (String(r.c[+k]).toLowerCase().indexOf(f) === -1) ok = false;
+    }
+    if (!ok) continue;
+    shown++;
+    out += '<tr><td class="n">' + shown + '</td>';
+    if (A.photo) out += '<td><img src="' + A.photos[r.p] + '" alt=""></td>';
+    for (var c = 0; c < C; c++) out += '<td title="' + esc(r.c[c]) + '">' + esc(r.c[c]) + '</td>';
+    out += '<td><input class="' + cls(r) + '" data-id="' + r.id + '" value="' + esc(val(r)) + '" maxlength="20" inputmode="numeric" placeholder="1234 5678 9012"></td></tr>';
+  }
+  $('tbody').innerHTML = out || '<tr><td colspan="' + (C + 3) + '" style="height:70px;text-align:center;color:#888">कोई रिकॉर्ड मैच नहीं हुआ</td></tr>';
+  var act = Object.keys(filters).some(function(k){ return filters[k]; });
+  $('cnt').innerHTML = '📈 कुल रिकॉर्ड्स: <b>' + shown + '</b>' + (act ? ' (पूरे ' + A.rows.length + ' में से)' : '');
+  $('clr').style.display = act ? 'inline-block' : 'none';
+}
+function build(){
+  var cg = '<col style="width:64px">', h1 = '<tr class="h"><th>S.No.</th>', h2 = '<tr class="f"><th></th>', total = 64;
+  if (A.photo) { cg += '<col style="width:80px">'; h1 += '<th>📷 Photo</th>'; h2 += '<th></th>'; total += 80; }
+  A.headers.forEach(function(h, i){
+    cg += '<col style="width:' + A.widths[i] + 'px">'; total += A.widths[i];
+    h1 += '<th>' + esc(h) + '</th>';
+    h2 += '<th><input type="text" data-c="' + i + '" placeholder="🔎 खोजें..." autocomplete="off"></th>';
+  });
+  cg += '<col style="width:200px">'; total += 200;
+  h1 += '<th>Aadhar Card No.</th></tr>';
+  h2 += '<th><input type="text" data-c="aad" placeholder="🔎 खोजें..." autocomplete="off"></th></tr>';
+  $('cg').innerHTML = cg; $('thead').innerHTML = h1 + h2; $('tbl').style.width = total + 'px';
+  var ins = $('thead').querySelectorAll('input');
+  for (var j = 0; j < ins.length; j++) ins[j].value = filters[ins[j].getAttribute('data-c')] || '';
+  render(); pending();
+}
+$('thead').addEventListener('input', function(ev){
+  filters[ev.target.getAttribute('data-c')] = ev.target.value.trim().toLowerCase();
+  $('wrap').scrollTop = 0; render();
+});
+$('tbody').addEventListener('input', function(ev){
+  var t = ev.target, id = t.getAttribute('data-id');
+  if (id === null) return;
+  var r = A.rows.filter(function(x){ return String(x.id) === id; })[0];
+  if (t.value.trim() === r.a) delete edits[r.id]; else edits[r.id] = t.value.trim();
+  t.className = cls(r); pending();
+});
+$('tbody').addEventListener('keydown', function(ev){       // Enter -> agla khana
+  if (ev.key !== 'Enter') return;
+  var all = Array.prototype.slice.call($('tbody').querySelectorAll('input.a')), n = all.indexOf(ev.target);
+  if (n > -1 && all[n + 1]) all[n + 1].focus();
+});
+$('tbody').addEventListener('click', function(ev){
+  if (ev.target.tagName === 'IMG') { $('lbi').src = ev.target.src; $('lb').style.display = 'flex'; }
+});
+$('lb').addEventListener('click', function(){ $('lb').style.display = 'none'; });
+$('clr').addEventListener('click', function(){
+  filters = {};
+  var ins = $('thead').querySelectorAll('input');
+  for (var j = 0; j < ins.length; j++) ins[j].value = '';
+  render();
+});
+$('save').addEventListener('click', function(){
+  post('streamlit:setComponentValue', {value: {nonce: String(Date.now()), sig: sig, edits: edits}, dataType: 'json'});
+});
+window.addEventListener('message', function(ev){
+  if (!ev.data || ev.data.type !== 'streamlit:render') return;
+  var a = ev.data.args;
+  if (a.sig !== sig) { A = a; sig = a.sig; edits = {}; build(); }
+  post('streamlit:setFrameHeight', {height: 660});
+});
+post('streamlit:componentReady', {apiVersion: 1});
+})();
+</script></body></html>"""
+
+@st.cache_resource(show_spinner=False)
+def _aad_table_component():
+    """index.html likh kar two-way table component register karta hai."""
+    import tempfile
+    for root in (os.getcwd(), tempfile.gettempdir()):
+        try:
+            d = os.path.join(root, "_p1_aadhar_table_v1")
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as fh:
+                fh.write(_AAD_TABLE_HTML)
+            return components.declare_component("p1_aadhar_table_v1", path=d)
+        except Exception:
+            continue
+    return None
+
 def _p1_render_aadhar_table():
     ss = st.session_state
     COL = "Aadhar Card No."
@@ -6038,63 +6183,49 @@ def _p1_render_aadhar_table():
         st.info("Master Database abhi khali hai.")
         return
 
-    c1, c2, c3 = st.columns([4, 2, 1])
-    q = c1.text_input("🔎 Student khojein", key="p1_aad_q", placeholder="Naam, Application No., Roll No., Enrollment No., Mobile ... kuch bhi likhein")
-    only_empty = c2.checkbox("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
-    limit = c3.selectbox("Rows", [50, 100, 300], key="p1_aad_lim")
-
+    only_empty = st.checkbox("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
+    show_photo = photo_col_toggle("photo_col_aadhar_table")
     show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Enrollment No.", "Subject", "Admission Year"]
     show = [c for c in show if c in full.columns]
-    view = full
-    if only_empty:
-        view = view[view[COL].map(_aadhar_digits) == ""]
-    words = [w for w in q.casefold().split() if w]
-    if words and not view.empty:
-        hay = view[show[0]].astype(str)
-        for c in show[1:] + [c for c in ("Mobile Number", "Mobile Number 2", "Unique ID") if c in view.columns]:
-            hay = hay + " " + view[c].astype(str)
-        hay = hay.str.casefold()
-        mask = pd.Series(True, index=view.index)
-        for w in words:
-            mask &= hay.str.contains(w, regex=False, na=False)
-        view = view[mask]
-    show_photo = photo_col_toggle("photo_col_aadhar_table")
-    # 🔎 har column ka apna search box, table ke column ke kram me (sab bhare boxes ek saath lagte hain)
-    cs = {}
-    for slot, c in zip(st.columns(len(show) + 1), show + [COL]):
-        label = "Application No." if c == "Admission Application Number" else c
-        cs[c] = slot.text_input(label, key=f"p1_aad_cs_{c}", placeholder="🔎 खोजें...").strip()
-    for c, t in cs.items():
-        if t and not view.empty:
-            if c == COL:                                     # Aadhar: space ke bina bhi mil jaye
-                hit = view[c].map(_aadhar_digits).str.contains(_aadhar_digits(t) or t, regex=False, na=False)
-            else:
-                hit = view[c].astype(str).str.contains(t, case=False, regex=False, na=False)
-            view = view[hit]
-    total_hit = len(view)
-    view = view.head(int(limit))
-    st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + (f"  ·  पहले `{len(view)}` दिखाए (khojkar chhota karein)" if total_hit > len(view) else ""))
+    view = full[full[COL].map(_aadhar_digits) == ""] if only_empty else full
     if view.empty:
-        st.info("Is filter me koi student nahi." if (words or any(cs.values()) or not only_empty) else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
+        st.info("🎉 Sabhi students ka Aadhar bhara ja chuka hai." if only_empty else "Koi student nahi.")
         return
 
     base = view[show + [COL]].astype(str).copy()        # index = asli row position
     base[COL] = base[COL].map(_upd_n)
-    sig = abs(hash((q, only_empty, int(limit), tuple(cs.values()), show_photo)))
-    disp = base.copy()
-    disp.insert(0, "S.No.", range(1, len(disp) + 1))
-    cfg = {COL: st.column_config.TextColumn(COL, help="12 se 14 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)}
-    if show_photo:
-        disp.insert(1, PHOTO_GRID_NAME, p15_photo_uris(full.loc[view.index]))
-        cfg[PHOTO_GRID_NAME] = st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")
-    edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
-                            column_config=cfg,
-                            disabled=["S.No.", PHOTO_GRID_NAME] + show, key=f"p1_aad_tbl_{ver}_{sig}")
-    edited = edited.drop(columns=["S.No.", PHOTO_GRID_NAME], errors="ignore")
+    photos, pidx = [], {}                                # ek jaisi photo / logo ek hi baar bhejte hain
+    rows = []
+    uris = p15_photo_uris(view) if show_photo else None
+    for i in base.index:
+        p = 0
+        if show_photo:
+            u = uris[i]
+            if u not in pidx:
+                pidx[u] = len(photos)
+                photos.append(u)
+            p = pidx[u]
+        rows.append({"id": int(i), "c": [_upd_n(base.at[i, c]) for c in show], "a": base.at[i, COL], "p": p})
+    widths = {"Admission Application Number": 170, "Student Name": 190, "Father Name": 190, "Roll No.": 130,
+              "Enrollment No.": 150, "Subject": 190, "Admission Year": 130}
+    sig = abs(hash((ver, only_empty, show_photo, tuple((r["id"], r["a"], tuple(r["c"])) for r in rows), tuple(photos))))
+    comp = _aad_table_component()
+    if comp is None:
+        st.error("Table load nahi ho payi — app folder me likhne ki permission jaanchein.")
+        return
+    res = comp(headers=["Application No." if c == "Admission Application Number" else c for c in show],
+               widths=[widths.get(c, 150) for c in show], rows=rows, photos=photos, photo=show_photo, sig=str(sig),
+               key=f"p1_aad_grid_{ver}", default=None)
+    edited = base.copy()
+    if res and res.get("sig") == str(sig):
+        for k_, v_ in res.get("edits", {}).items():
+            if int(k_) in edited.index:
+                edited.at[int(k_), COL] = v_
     ch = _upd_changes(base, edited, [COL])
     if not ch:
-        st.caption("✏️ **Aadhar Card No.** wale cell par double-click karke number likhein.")
+        st.caption("✏️ **Aadhar Card No.** wale khane me number likhein, phir table ke neeche **Aadhar Save karein** dabayein.")
         return
+    sig = f"{sig}_{res.get('nonce')}"
 
     # --- jaanch: 12 digit + duplicate ---
     errs, new_vals = [], {}
