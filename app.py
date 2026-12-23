@@ -4299,7 +4299,7 @@ tbody tr.rg td{background:#D9F0DD;color:#14532D}
 tbody tr.rg:hover td{background:#C4E8CA}
 tbody img{cursor:zoom-in}
 #lb{display:none;position:fixed;inset:0;z-index:99;background:rgba(20,5,8,.9);flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:zoom-out}
-#lb img{width:min(80vw,320px);max-height:70%;object-fit:contain;background:#fff;border:3px solid #C9A24B;border-radius:14px}
+#lb img{width:min(80vw,320px);height:min(70vh,411px);object-fit:contain;background:#fff;border:3px solid #C9A24B;border-radius:14px}
 #lb a{background:#C9A24B;color:#3B0A14;font-weight:700;text-decoration:none;padding:9px 24px;border-radius:30px}
 </style></head>
 <body>
@@ -4365,7 +4365,7 @@ function render(){
       html += '<tr' + rc + '><td class="n">' + (p + 1) + '</td>';
       for (var c = 0; c < C; c++) {
         var v = row[c];
-        if (v.indexOf('data:image/') === 0) { html += '<td style="padding:0 6px"><img data-r="' + view[p] + '" src="' + v + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3"></td>'; continue; }
+        if (v.indexOf('data:image/') === 0) { html += '<td style="padding:0 6px"><img data-r="' + view[p] + '" src="' + v + '" alt="" style="width:26px;height:33px;border-radius:3px;object-fit:contain;vertical-align:middle;border:1px solid #d9dce3"></td>'; continue; }
         html += (v.length > 18) ? '<td title="' + esc(v) + '">' + esc(v) + '</td>' : '<td>' + esc(v) + '</td>';
       }
       html += '</tr>';
@@ -6047,9 +6047,9 @@ tbody tr:hover td{background:#F7EDEF}
 td input.a{width:100%;height:30px;border:1px solid #C9A24B;border-radius:6px;padding:0 8px;font-size:14px;font-family:inherit;background:#FFFCF2;outline:none}
 td input.a.ch{background:#D9F0DD;border-color:#2F6B3E}
 td input.a.bad{background:#F9D5D8;border-color:#C0392B}
-td img{width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;border:1px solid #d9dce3;cursor:zoom-in}
+td img{width:28px;height:36px;border-radius:3px;object-fit:contain;vertical-align:middle;border:1px solid #d9dce3;cursor:zoom-in}
 #lb{display:none;position:fixed;inset:0;z-index:99;background:rgba(20,5,8,.9);align-items:center;justify-content:center;cursor:zoom-out}
-#lb img{max-width:80%;max-height:80%;background:#fff;border:3px solid #C9A24B;border-radius:14px}
+#lb img{height:min(70%,420px);max-width:80%;object-fit:contain;background:#fff;border:3px solid #C9A24B;border-radius:14px}
 </style></head>
 <body>
 <div id="lb"><img id="lbi" alt=""></div>
@@ -7002,10 +7002,10 @@ def p1f_photo_path(rec):
     return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
 
 def p1f_photo_save(data, path):
-    """Photo ko seedha karke, chaukor (square) kaat kar chhoti JPG banakar save karta hai."""
+    """Photo ko seedha karke, passport size (35x45) me kaat kar chhoti JPG banakar save karta hai."""
     from PIL import Image, ImageOps
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-    im = ImageOps.fit(im, (360, 360), centering=(0.5, 0.35))
+    im = ImageOps.fit(im, (350, 450), centering=(0.5, 0.35))
     os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
     im.save(path, "JPEG", quality=88)
 
@@ -7064,13 +7064,16 @@ def _institute_logo_file():
     return ""
 
 @st.cache_data(show_spinner=False)
-def _photo_thumb_uri(path, mtime, size=64):
+def _photo_thumb_uri(path, mtime, size=64, passport=False):
     """Photo / logo ka chhota (size x size) JPEG data-URI — grid me tez dikhane ke liye."""
     from PIL import Image, ImageOps
     im = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
     bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
     bg.alpha_composite(im)
-    im = ImageOps.pad(bg.convert("RGB"), (size, size), color=(255, 255, 255))
+    if passport:          # 🪪 passport size 35x45
+        im = ImageOps.fit(bg.convert("RGB"), (round(size * 35 / 45), size), centering=(0.5, 0.35))
+    else:
+        im = ImageOps.pad(bg.convert("RGB"), (size, size), color=(255, 255, 255))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=80)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -7135,11 +7138,12 @@ def student_photo_file(rec):
 
 def student_photo_or_logo_uri(rec, size=64):
     """Student ki photo (data-URI); photo na ho to Institute logo. Kisi bhi panel me photo chahiye to yahi use karein."""
-    f = student_photo_file(rec) or _institute_logo_file()
+    own = student_photo_file(rec)
+    f = own or _institute_logo_file()
     if not f:
         return ""
     try:
-        return _photo_thumb_uri(f, os.path.getmtime(f), size)
+        return _photo_thumb_uri(f, os.path.getmtime(f), size, passport=bool(own))
     except Exception:
         return ""
 
@@ -7803,7 +7807,7 @@ def _p2ph_editor(data, pp, ver_key, tag):
         ss.setdefault(k + n, v)
     st.markdown(_P2ED_CSS, unsafe_allow_html=True)
     st.markdown("<div class='upd-banner'><div class='h'>✂️ Photo Edit</div>"
-                "<div class='d'><b>Zoom</b> aur <b>Left-Right / Up-Down</b> se chehra square frame me set karein (frame me 3x3 guide lines hain). "
+                "<div class='d'><b>Zoom</b> aur <b>Left-Right / Up-Down</b> se chehra passport frame me set karein (frame me 3x3 guide lines hain). "
                 "<b>Rotate</b> se photo ghumayein. Theek lage to <b>Save</b> dabayein.</div></div>", unsafe_allow_html=True)
     ctl, prev = st.columns([3, 2], gap="large")
     with ctl:
@@ -7841,7 +7845,7 @@ def _p2ph_editor(data, pp, ver_key, tag):
     args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "pct", "px", "py"))
     args += (ss[k + "br"] / 100.0, ss[k + "ct"] / 100.0)
     try:
-        pv = _p2ed_render(data, *args, size=360, grid=True)
+        pv = _p2ed_render(data, *args, size=350, grid=True, hr=45 / 35)
     except Exception as e:
         st.error(f"Photo kholne me samasya: {e}")
         return
@@ -7849,7 +7853,7 @@ def _p2ph_editor(data, pp, ver_key, tag):
         st.image(pv, width=300, caption="Preview (final photo aisi dikhegi)")
         if st.button("💾 Edit ki hui photo save karein", type="primary", use_container_width=True, key=k + "save"):
             try:
-                fin = _p2ed_render(data, *args, size=360, grid=False)
+                fin = _p2ed_render(data, *args, size=350, grid=False, hr=45 / 35)
                 os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
                 fin.save(pp, "JPEG", quality=90)
                 student_photo_set_ref(pp, os.path.basename(pp))
@@ -7908,7 +7912,7 @@ def _p1_render_photo_tab():
             _edit_src = None
             if _up is not None:
                 _edit_src = (_up.getvalue(), "new")
-                if st.button("⚡ Bina edit seedha save (automatic square crop)", key=f"p2ph_quick_{_pp}"):
+                if st.button("⚡ Bina edit seedha save (automatic passport size crop)", key=f"p2ph_quick_{_pp}"):
                     try:
                         p1f_photo_save(_up.getvalue(), _pp)
                         student_photo_set_ref(_pp, os.path.basename(_pp))
