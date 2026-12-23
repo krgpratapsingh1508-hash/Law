@@ -1231,6 +1231,8 @@ def _p7_teacher_desig(role_label, course="", scope="", paper=""):
 
 
 def _p7_teacher_sign(role_label, course="", scope="", paper=""):
+    if not st.session_state.get("sign_on", True):   # sidebar button OFF -> list par sign nahi
+        return ""
     return str(_p7_teacher_row(role_label, course, scope, paper).get("sign", ""))
 
 
@@ -8011,7 +8013,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
                 body += f"<div class='tf-sec'>{title}</div><table>{trs}</table>"
         role = ", ".join(v for v in (e(x.get("designation")), e(x.get("type"))) if v)
         place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
-        sign = _p7_teacher_sign_img(x.get("sign"), 50)
+        sign = _p7_teacher_sign_img(x.get("sign"), 50) if st.session_state.get("sign_on", True) else ""
         pages += (f"<div class='pg'><div class='tf'>{wm}{head}"
                   f"<div class='tf-top'><div class='tf-id'><div></div>"
                   f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div></div><div></div></div>"
@@ -10460,6 +10462,8 @@ else:
             "</style>",
             unsafe_allow_html=True,
         )
+        st.sidebar.toggle("✍️ Sign lagayein", value=True, key="sign_on",
+                          help="ON: saved sign form aur list par lagega. OFF: sign ki jagah khali rahegi.")
         selected_tab_ui = st.sidebar.radio("🧭 Navigate Active Modules:", options=_nav_options, key="main_nav_choice")
 
         if selected_tab_ui in _P7_SUBS:
