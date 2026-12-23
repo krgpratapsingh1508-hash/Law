@@ -1125,32 +1125,40 @@ def _p7_teacher_card_html(sno, x, papers):
         face = f'<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:{c1};background:{soft};">{e(ini)}</div>'
 
     def chip(icon, text):
-        return (f'<span style="display:inline-block;margin:3px;padding:3px 10px;border-radius:20px;background:{soft};'
-                f'color:{c1};font-size:12px;font-weight:600;">{icon} {e(text)}</span>')
+        return (f'<span style="display:inline-block;padding:4px 11px;border-radius:20px;background:{soft};border:1px solid {c2}33;'
+                f'color:{c1};font-size:12px;font-weight:600;line-height:1.4;">{icon} {e(text)}</span>')
 
     chips = chip("🎓", x.get("course") or "सभी Branch") + chip("📅", x.get("scope") or "सभी Semester")
     if not is_class:
         chips += chip("📘", ", ".join(papers) if papers else "सभी Papers")
     desig = str(x.get("designation", "") or "").strip()
-    place = str(x.get("place", "") or "").strip()
     aadhar = re.sub(r"[\s-]", "", str(x.get("aadhar", "") or ""))
-    ids = "".join(f"<div>{icon} {label}: <b>{e(val) or '—'}</b></div>" for icon, label, val in (
-        ("📱", "Mobile", x.get("mobile")),
-        ("🪪", "Aadhar", f"XXXX XXXX {aadhar[-4:]}" if len(aadhar) >= 4 else aadhar),   # card par sirf aakhri 4 ank
-        ("💳", "PAN", x.get("pan"))))
+    if len(aadhar) >= 4:
+        aadhar = f"XXXX XXXX {aadhar[-4:]}"   # card par sirf aakhri 4 ank
+
+    def row(icon, label, val, last=False):
+        v = e(val)
+        v = (f'<span style="font-weight:700;color:#222;text-align:right;overflow-wrap:anywhere;">{v}</span>' if v
+             else '<span style="color:#b9b0b3;text-align:right;">नहीं भरा</span>')
+        line = "" if last else "border-bottom:1px solid #f0e8eb;"
+        return (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;{line}">'
+                f'<span style="color:#7b6f73;white-space:nowrap;">{icon}&nbsp; {label}</span>{v}</div>')
+
+    info = (row("📱", "Mobile", x.get("mobile")) + row("🪪", "Aadhar", aadhar)
+            + row("💳", "PAN", x.get("pan")) + row("📍", "Place", x.get("place"), True))
+    sign = _p7_teacher_sign_img(x.get("sign"), 44) or '<span style="color:#b9b0b3;font-size:12px;padding-bottom:12px;">Sign upload नहीं हुआ</span>'
+    badge = "background:rgba(255,255,255,.2);border-radius:20px;padding:3px 11px;"
     return (
-        '<div style="background:#fff;border:1px solid #ead9df;border-radius:16px;overflow:hidden;box-shadow:0 4px 14px rgba(60,10,30,.10);text-align:center;color:#222;margin-bottom:6px;">'
-        f'<div style="background:linear-gradient(135deg,{c1},{c2});height:66px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
-        f'<span style="background:rgba(255,255,255,.22);border-radius:20px;padding:2px 10px;">#{sno}</span>'
-        f'<span style="background:rgba(255,255,255,.22);border-radius:20px;padding:2px 10px;">{e(x.get("type"))}</span></div>'
-        f'<div style="width:84px;height:104px;margin:-34px auto 8px;border:4px solid #fff;border-radius:14px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.18);background:#fff;">{face}</div>'
-        f'<div style="font-size:16px;font-weight:800;line-height:1.3;padding:0 8px;min-height:42px;">{e(name)}</div>'
-        f'<div style="font-size:12px;color:#777;min-height:18px;">{e(desig)}</div>'
-        f'<div style="padding:8px 6px;">{chips}</div>'
-        f'<div style="font-size:12px;color:#555;line-height:1.7;padding:0 8px 4px;">{ids}</div>'
-        f'<div style="margin:0 24px 6px;border-bottom:1px solid #999;height:48px;display:flex;align-items:flex-end;justify-content:center;">{_p7_teacher_sign_img(x.get("sign"), 44) or "<span style=color:#bbb;font-size:12px;>—</span>"}</div>'
-        '<div style="font-size:11px;color:#888;margin-bottom:6px;">✍️ Signature</div>'
-        f'<div style="border-top:1px dashed #ead9df;padding:6px;font-size:12px;color:#666;">📍 {e(place) or "—"}</div>'
+        '<div style="max-width:340px;margin:0 auto 8px;background:#fff;border:1px solid #ead9df;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(60,10,30,.10);text-align:center;color:#222;">'
+        f'<div style="background:linear-gradient(135deg,{c1},{c2});height:80px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
+        f'<span style="{badge}">#{sno}</span><span style="{badge}">{e(x.get("type"))}</span></div>'
+        f'<div style="width:92px;height:112px;margin:-40px auto 10px;border:4px solid #fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18);background:#fff;">{face}</div>'
+        f'<div style="font-size:17px;font-weight:800;line-height:1.35;padding:0 12px;">{e(name)}</div>'
+        + (f'<div style="font-size:13px;color:#7b6f73;margin-top:2px;">{e(desig)}</div>' if desig else "")
+        + f'<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 12px 12px;">{chips}</div>'
+        f'<div style="margin:0 14px;border:1px solid #f0e8eb;border-radius:12px;background:#fdfbfc;font-size:13px;text-align:left;">{info}</div>'
+        f'<div style="margin:8px 28px 0;border-bottom:1px solid #b9aeb2;height:52px;display:flex;align-items:flex-end;justify-content:center;">{sign}</div>'
+        '<div style="font-size:11px;color:#8d8286;padding:5px 0 12px;">✍️ Signature</div>'
         '</div>')
 
 
