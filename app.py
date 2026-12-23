@@ -7978,6 +7978,13 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         ".tf-line{border-top:1px solid #222;padding-top:5px;font-weight:700}"
         "@media(max-width:560px){.tf{padding:10px}.tf-hd img{width:56px;height:56px}.tf-sp{display:none}"
         ".tf-c1{font-size:16px}.tf-name{font-size:20px}.tf-ph{width:100px;height:128px}.tf th{width:42%}.tf-sign{width:170px}}"
+        ".tf{position:relative;outline:2px solid #C39A3F;outline-offset:-11px;padding:24px 28px 28px!important}"
+        ".tf-wm{position:absolute;left:22%;top:32%;width:56%;opacity:.08;z-index:1;pointer-events:none}"
+        ".tf-ph,.tf-sl,.tf-sec{position:relative;z-index:2}"
+        ".tf-ph{border:2px solid #C39A3F;background:#fff}"
+        ".tf-top{border-bottom:1px solid #e6d9dc;padding-bottom:14px}"
+        ".tf-sec{background:#5A1422;color:#fff;border-bottom:3px solid #C39A3F;padding:6px 11px}"
+        "@media(max-width:560px){.tf{padding:18px!important}}"
         "</style>"
     )
     head = ("<div class='tf-hd'>" + (f"<img src='{logo}' alt=''>" if logo else "")
@@ -7991,6 +7998,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         ("Contact and identity", (("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
         ("Bank details", (("bank", "Bank Name"), ("account", "Bank A/C No."), ("ifsc", "IFSC Code"))),
     )
+    wm = f"<img class='tf-wm' src='{logo}' alt=''>" if logo else ""
     pages = ""
     for sno, x in items:
         uri = str(x.get("photo", "") or "")
@@ -8004,7 +8012,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         role = ", ".join(v for v in (e(x.get("designation")), e(x.get("type"))) if v)
         place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
         sign = _p7_teacher_sign_img(x.get("sign"), 50)
-        pages += (f"<div class='pg'><div class='tf'>{head}"
+        pages += (f"<div class='pg'><div class='tf'>{wm}{head}"
                   f"<div class='tf-top'><div class='tf-id'><div></div>"
                   f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div></div><div></div></div>"
                   f"<div class='tf-ph'>{photo}</div></div>{body}"
