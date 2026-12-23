@@ -6195,8 +6195,11 @@ def _p1_render_aadhar_table():
         st.info("Master Database abhi khali hai.")
         return
 
-    only_empty = btn_check("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
-    show_photo = photo_col_toggle("photo_col_aadhar_table")
+    b1, b2, _ = st.columns([2, 2, 3])                    # dono button ek hi line me
+    with b1:
+        only_empty = btn_check("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
+    with b2:
+        show_photo = photo_col_toggle("photo_col_aadhar_table")
     show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Enrollment No.", "Subject", "Admission Year"]
     show = [c for c in show if c in full.columns]
     view = full[full[COL].map(_aadhar_digits) == ""] if only_empty else full
