@@ -7190,13 +7190,8 @@ def _p2_render_teacher_names_tab():
                 return "All — सभी Teacher"
             _t = _tn_saved[_k]
             return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
-        _tf = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key=f"p7tn_type_{_tn_ver}")
-        _ids = [_k for _k, _t in enumerate(_tn_saved) if _tf == "All" or _t.get("type") == _tf]
-        if not _ids:
-            st.info(f"अभी कोई {_tf} नहीं जुड़ा।")
-        else:
-            _sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + _ids, format_func=_tn_opt, key=f"p7tn_pick_{_tn_ver}_{_tf}")
-            _show = _ids if _sel == -1 else [_sel]
+        _show = list(range(len(_tn_saved)))     # P2 me poori list (filter sirf P1 me)
+        if _show:
             st.dataframe(pd.DataFrame([{
                 "S.No": _k + 1,
                 **{_h: str(_tn_saved[_k].get(_f, "") or "") for _f, _h in (
@@ -7206,7 +7201,7 @@ def _p2_render_teacher_names_tab():
                     ("ifsc", "IFSC"), ("place", "Place"))}} for _k in _show]), hide_index=True, use_container_width=True)
             if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
                 _e1, _e2 = st.columns([3, 1])
-                _es = _e1.selectbox("✏️ Edit के लिए Teacher", _show, format_func=_tn_opt, key=f"p7tn_editpick_{_tn_ver}_{_tf}")
+                _es = _e1.selectbox("✏️ Edit के लिए Teacher", _show, format_func=_tn_opt, key=f"p7tn_editpick_{_tn_ver}")
                 if _e2.button("✏️ Edit", key=f"p7tn_editbtn_{_tn_ver}", use_container_width=True) and _es not in _tn_ed:
                     if any(_w_["_id"] == _es for _w_ in _tn_wk):
                         _tn_ed.append(_es)
