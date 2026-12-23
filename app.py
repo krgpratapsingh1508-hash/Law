@@ -1145,16 +1145,20 @@ def _p7_teacher_card_html(sno, x, papers):
                 f'<span style="color:#7b6f73;white-space:nowrap;">{icon}&nbsp; {label}</span>{v}</div>')
 
     info = (row("📱", "Mobile", x.get("mobile")) + row("🪪", "Aadhar", aadhar)
-            + row("💳", "PAN", x.get("pan")) + row("📍", "Place", x.get("place"), True))
+            + row("💳", "PAN", x.get("pan"))
+            + row("🏦", "Bank", x.get("bank")) + row("🔢", "A/C No.", x.get("account"))
+            + row("🏷️", "IFSC", x.get("ifsc")) + row("📍", "Place", x.get("place"), True))
     sign = _p7_teacher_sign_img(x.get("sign"), 44) or '<span style="color:#b9b0b3;font-size:12px;padding-bottom:12px;">Sign upload नहीं हुआ</span>'
     badge = "background:rgba(255,255,255,.2);border-radius:20px;padding:3px 11px;"
     return (
         '<div style="width:100%;max-width:400px;margin:0 auto 8px;background:#fff;border:1px solid #ead9df;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(60,10,30,.10);text-align:center;color:#222;">'
         f'<div style="background:linear-gradient(135deg,{c1},{c2});height:80px;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
-        f'<span style="{badge}">#{sno}</span><span style="{badge}">{e(x.get("type"))}</span></div>'
+        + (f'<img src="{_p8_logo_uri()}" style="width:52px;height:52px;border-radius:50%;background:#fff;">' if _p8_logo_uri() else f'<span style="{badge}">#{sno}</span>')
+        + f'<span style="{badge}">{e(x.get("type"))}</span></div>'
         f'<div style="width:92px;height:112px;margin:-40px auto 10px;border:4px solid #fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.18);background:#fff;">{face}</div>'
         f'<div style="font-size:17px;font-weight:800;line-height:1.35;padding:0 12px;">{e(name)}</div>'
         + (f'<div style="font-size:13px;color:#7b6f73;margin-top:2px;">{e(desig)}</div>' if desig else "")
+        + f'<div style="font-size:12px;margin-top:6px;color:{c1};">Employee ID: <b>{e(x.get("emp_id")) or "नहीं भरा"}</b></div>'
         + f'<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px 12px 12px;">{chips}</div>'
         f'<div style="margin:0 14px;border:1px solid #f0e8eb;border-radius:12px;background:#fdfbfc;font-size:13px;text-align:left;">{info}</div>'
         f'<div style="margin:8px 28px 0;border-bottom:1px solid #b9aeb2;height:52px;display:flex;align-items:flex-end;justify-content:center;">{sign}</div>'
@@ -7252,6 +7256,13 @@ def _p2_render_teacher_names_tab():
             _r["mobile"] = _m1.text_input("📱 Mobile No.", value=_r.get("mobile", ""), max_chars=14, key=_kp + "_mob", disabled=_tn_dis).strip()
             _r["aadhar"] = _m2.text_input("🪪 Aadhar Card No.", value=_r.get("aadhar", ""), max_chars=14, key=_kp + "_aadhar", disabled=_tn_dis).strip()
             _r["pan"] = _m3.text_input("💳 PAN Card No.", value=_r.get("pan", ""), max_chars=10, key=_kp + "_pan", disabled=_tn_dis).strip().upper()
+            _k1, _k2, _k3, _k4 = st.columns(4)
+            _r["emp_id"] = _k1.text_input("🆔 Employee ID", value=_r.get("emp_id", ""), key=_kp + "_emp", disabled=_tn_dis).strip()
+            _r["bank"] = _k2.text_input("🏦 Bank Name", value=_r.get("bank", ""), key=_kp + "_bank", disabled=_tn_dis).strip()
+            _r["account"] = _k3.text_input("🔢 Bank A/C No.", value=_r.get("account", ""), max_chars=18, key=_kp + "_acc", disabled=_tn_dis).strip()
+            _r["ifsc"] = _k4.text_input("🏷️ IFSC Code", value=_r.get("ifsc", ""), max_chars=11, key=_kp + "_ifsc", disabled=_tn_dis).strip().upper()
+            if _r["ifsc"] and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", _r["ifsc"]):
+                _k4.warning("IFSC ऐसा होता है: SBIN0001234")
             if _r["mobile"] and not re.fullmatch(r"(\+?91)?[\s-]?\d{10}", _r["mobile"]):
                 _m1.warning("Mobile No. 10 अंकों का होना चाहिए।")
             if _r["aadhar"] and not re.fullmatch(r"\d{12}", re.sub(r"[\s-]", "", _r["aadhar"])):
@@ -7303,11 +7314,11 @@ def _p2_render_teacher_names_tab():
         for _r in _rows:
             _nm = " ".join(str(_r.get("name", "") or "").split())
             if _r.get("type") in _P7_TEACHER_ROLES and _nm:
-                _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
+                _o.append({**{_k: _v for _k, _v in _r.items() if _k != "_id"}, "type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
                            "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                            "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
                            "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or "",
-                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("mobile", "aadhar", "pan")}})
+                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("mobile", "aadhar", "pan", "emp_id", "bank", "account", "ifsc")}})
         return _o
 
     if not _tn_can:
