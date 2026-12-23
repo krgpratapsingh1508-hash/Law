@@ -7111,9 +7111,229 @@ def _p1_render_match3_update():
         except Exception as e:
             st.error(f"Update fail hua: {e}")
 
+# 👩‍🏫 P2 > 🔄 Data Update > Teacher Names (pehle P7 Data Entry Desk me tha)
+def _p2_render_teacher_names_tab():
+    p7_authorized_db = exclude_inactive_students(live_db)
+    _tn = _p7_teacher_load()
+    _tn_locked = bool(_tn.get("locked"))
+    _tn_can = st.session_state.get("user_role") in ["full_admin", "p2_role", "p7_role"]
+    st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
+               "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है; Class Teacher के लिए **3rd Year** चुनने पर वह 5th Sem. और 6th Sem. दोनों पर लागू होगा (1st Year = 1st+2nd Sem., 2nd Year = 3rd+4th Sem.)। **Subject Teacher** के लिए नीचे **Papers** बॉक्स में Paper का **नाम** चुनें — एक से ज़्यादा भी चुन सकते हैं (कुछ नहीं चुना = सभी Paper)। "
+               "**Designation** (Guest Faculty / Visiting Faculty ...) नाम के नीचे छपेगी। नाम तभी छपेगा जब list 🔒 **Lock** होगी।")
+    _tn_sub_opts = [""]
+    for _c in ("Subject", "Branch"):
+        if _c in p7_authorized_db.columns:
+            _tn_sub_opts += sorted({" ".join(str(x).split()) for x in p7_authorized_db[_c].dropna().astype(str) if str(x).strip() and str(x).strip().lower() != "nan"} - set(_tn_sub_opts))
+    _tn_scope_opts = [""] + ["1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
+                             "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"]
+    _tn_ver = st.session_state.get("p7_teacher_ver", 0)
+    _tn_dis = bool(_tn_locked or not _tn_can)
+    _tn_confirm_opts = ["Not Confirmation", "Confirmation"]
+
+    def _tn_paper_n(_scope):
+        _m = re.search(r"(\d+)", str(_scope))
+        if not _m:
+            return 6
+        _n = int(_m.group(1))
+        if "sem" in str(_scope).lower():
+            return 6 if _n <= 6 else 5
+        if "year" in str(_scope).lower():
+            return 6 if _n <= 3 else 5
+        return 6
+
+    def _tn_paper_labels(_course, _scope):
+        """{Paper ka NAAM: 'Paper k'} — naam wahi jo S7.1 me likha gaya; naam na mile to hi 'Paper k'."""
+        _out = {}
+        for _k in range(1, _tn_paper_n(_scope) + 1):
+            _nm = " ".join(str(_p7_subj_get(_scope, f"Paper {_k}", _course or None) or "").split())
+            _lab = _nm or f"Paper {_k}"
+            if _lab in _out:
+                _lab = f"{_lab} (Paper {_k})"
+            _out[_lab] = f"Paper {_k}"
+        return _out
+
+    _tn_wk_key = f"p7_tn_work_{_tn_ver}"
+    if _tn_wk_key not in st.session_state:
+        st.session_state[_tn_wk_key] = [dict(_r, _id=_i) for _i, _r in enumerate(_tn.get("rows", []))]
+        st.session_state[_tn_wk_key + "_next"] = len(st.session_state[_tn_wk_key])
+    _tn_wk = st.session_state[_tn_wk_key]
+    _tn_desig_opts = list(_tn.get("designations") or _P7_DEFAULT_DESIGNATIONS)
+
+    # ✏️ Jin rows ka form abhi khula hai (Edit dabaya ya naya Teacher joda) — Save/Cancel ke baad band
+    _tn_ed_key = f"p7_tn_edit_{_tn_ver}"
+    _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
+    _tn_saved = _tn.get("rows", [])
+
+    # 📋 Pehle Type chunein, phir Teacher — dono list me "All" bhi hai
+    if _tn_saved:
+        def _tn_opt(_k):
+            if _k == -1:
+                return "All — सभी Teacher"
+            _t = _tn_saved[_k]
+            return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
+        _tf = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key=f"p7tn_type_{_tn_ver}")
+        _ids = [_k for _k, _t in enumerate(_tn_saved) if _tf == "All" or _t.get("type") == _tf]
+        if not _ids:
+            st.info(f"अभी कोई {_tf} नहीं जुड़ा।")
+        else:
+            _sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + _ids, format_func=_tn_opt, key=f"p7tn_pick_{_tn_ver}_{_tf}")
+            _show = _ids if _sel == -1 else [_sel]
+            _tn_cols = []
+            for _n, _si in enumerate(_show):
+                if len(_show) == 1:
+                    _box = st.columns([1, 1.6, 1])[1]      # ek card beech me
+                else:
+                    if _n % 3 == 0:
+                        _tn_cols = st.columns(3)
+                    _box = _tn_cols[_n % 3]
+                _x = _tn_saved[_si]
+                _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
+                _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
+                with _box:
+                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
+                    if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
+                        if _si in _tn_ed:
+                            st.caption("✏️ Form नीचे खुला है")
+                        elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
+                            if any(_w_["_id"] == _si for _w_ in _tn_wk):
+                                _tn_ed.append(_si)
+                            st.rerun()
+
+    _tn_del = None
+    for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
+        _i = _r["_id"]
+        _kp = f"p7tn_{_tn_ver}_{_i}"
+        with st.container(border=True):
+            st.markdown(f"**✏️ S.No {_i + 1} बदल रहे हैं**" if _i < len(_tn_saved) else "**➕ नया Teacher**")
+            _c1, _c2, _c3 = st.columns([1, 1.4, 1])
+            _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
+            _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
+            _r["course"] = _c2.selectbox("Branch/Subject (खाली = सभी)", _co, index=_co.index(_r.get("course") or ""), key=_kp + "_course", disabled=_tn_dis)
+            _so = _tn_scope_opts + ([_r.get("scope")] if _r.get("scope") and _r.get("scope") not in _tn_scope_opts else [])
+            _r["scope"] = _c3.selectbox("Semester/Year (खाली = सभी)", _so, index=_so.index(_r.get("scope") or ""), key=_kp + "_scope", disabled=_tn_dis)
+
+            if _r["type"] == "Subject Teacher":
+                _lab = _tn_paper_labels(_r["course"], _r["scope"])
+                _have = {_p7_tn_paper(_x) for _x in str(_r.get("paper", "") or "").split(",") if _x.strip()}
+                _dflt = [_l for _l, _v in _lab.items() if _p7_tn_paper(_v) in _have]
+                _pick = st.multiselect("Papers (Paper का नाम चुनें — कुछ नहीं चुना = सभी Paper)",
+                                       list(_lab.keys()), default=_dflt, key=f"{_kp}_pap_{abs(hash((_r['course'], _r['scope'])))}", disabled=_tn_dis)
+                _r["paper"] = ",".join(_lab[_l] for _l in _pick)
+            else:
+                _r["paper"] = ""
+                st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
+
+            _d1, _d2, _d2b, _d3 = st.columns([1.1, 1.5, 1.1, 0.9])
+            _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
+            _r["designation"] = _d1.selectbox("Designation", _do, index=_do.index(_r.get("designation") or ""), key=_kp + "_desig", disabled=_tn_dis)
+            _r["name"] = _d2.text_input("Teacher का नाम", value=_r.get("name", ""), key=_kp + "_name", disabled=_tn_dis)
+            _r["place"] = _d2b.text_input("Place (S7.1 में छपेगा)", value=_r.get("place", ""), key=_kp + "_place", disabled=_tn_dis)
+            _rm = _d3.selectbox("🗑️ Row हटाएँ", _tn_confirm_opts, key=_kp + "_del", disabled=_tn_dis)
+            if _rm == "Confirmation" and not _tn_dis:
+                _tn_del = _i
+
+            # 📷 Faculty photo
+            _ph_ver_key = _kp + "_phv"
+            _phv = st.session_state.get(_ph_ver_key, 0)
+            _f1, _f2 = st.columns([1, 4])
+            _f2_file = _f2.file_uploader("📷 Faculty Photo (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"], key=f"{_kp}_photo_{_phv}", disabled=_tn_dis)
+            if _f2_file is not None:
+                try:
+                    _r["photo"] = _p7_teacher_photo_uri(_f2_file.getvalue())
+                except Exception as _ex:
+                    _f2.error(f"Photo खुल नहीं पाई: {_ex}")
+            _f1.markdown(_p7_teacher_photo_html(_r.get("photo")), unsafe_allow_html=True)
+            if _r.get("photo") and _f1.button("🗑️ Photo हटाएँ", key=_kp + "_phdel", disabled=_tn_dis):
+                _r["photo"] = ""
+                st.session_state[_ph_ver_key] = _phv + 1    # uploader khali karo
+                st.rerun()
+
+            # ✍️ Signature
+            _sg_ver_key = _kp + "_sgv"
+            _sgv = st.session_state.get(_sg_ver_key, 0)
+            _g1, _g2 = st.columns([1, 4])
+            _g_file = _g2.file_uploader("✍️ Signature (safed kaagaz par sign ki photo)", type=["jpg", "jpeg", "png", "webp"], key=f"{_kp}_sign_{_sgv}", disabled=_tn_dis)
+            if _g_file is not None:
+                try:
+                    _r["sign"] = _p7_teacher_sign_uri(_g_file.getvalue())
+                except Exception as _ex:
+                    _g2.error(f"Sign nahi lag paya: {_ex}")
+            _g1.markdown(_p7_teacher_sign_img(_r.get("sign"), 44) or "—", unsafe_allow_html=True)
+            if _r.get("sign") and _g1.button("🗑️ Sign हटाएँ", key=_kp + "_sgdel", disabled=_tn_dis):
+                _r["sign"] = ""
+                st.session_state[_sg_ver_key] = _sgv + 1
+                st.rerun()
+    if _tn_del is not None:
+        st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
+        if _tn_del in _tn_ed:
+            _tn_ed.remove(_tn_del)
+        st.rerun()
+    if not _tn_saved and not _tn_ed and not _tn_locked:
+        st.info("अभी कोई Teacher नहीं जुड़ा। नीचे '➕ नया Teacher जोड़ें' दबाएँ।")
+
+    def _tn_rows_from(_rows):
+        _o = []
+        for _r in _rows:
+            _nm = " ".join(str(_r.get("name", "") or "").split())
+            if _r.get("type") in _P7_TEACHER_ROLES and _nm:
+                _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
+                           "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
+                           "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
+                           "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or ""})
+        return _o
+
+    if not _tn_can:
+        st.info("🔒 Teacher list सिर्फ़ Full Admin / P2 role बदल सकते हैं।")
+    else:
+        if not _tn_locked:
+            _a1, _a2 = st.columns([1, 1.4])
+            with _a1:
+                if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
+                    _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
+                    st.session_state[_tn_wk_key + "_next"] = _nid + 1
+                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": ""})
+                    _tn_ed.append(_nid)
+                    st.rerun()
+            with _a2:
+                _nd_c1, _nd_c2 = st.columns([2, 1])
+                _nd = _nd_c1.text_input("नई Designation जोड़ें", key=f"p7_tn_newdesig_{_tn_ver}", placeholder="जैसे: Guest Lecturer", label_visibility="collapsed")
+                if _nd_c2.button("➕ Designation", key="p7_tn_adddesig", use_container_width=True):
+                    _ndv = " ".join(str(_nd).split())
+                    if _ndv and _ndv.lower() not in [_x.lower() for _x in _tn_desig_opts]:
+                        _tn["designations"] = _tn_desig_opts + [_ndv]
+                        _p7_teacher_save(_tn)
+                    st.rerun()
+        _tn_c1, _tn_c2 = st.columns(2)
+        with _tn_c1:
+            if not _tn_locked and _tn_ed:
+                _sv1, _sv2 = st.columns([2, 1])
+                if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
+                    _tn["rows"] = _tn_rows_from(_tn_wk)
+                    _p7_teacher_save(_tn)
+                    st.session_state["p7_teacher_ver"] = _tn_ver + 1
+                    st.rerun()
+                if _sv2.button("↩️ Cancel", key="p7_teacher_cancel", use_container_width=True):
+                    st.session_state["p7_teacher_ver"] = _tn_ver + 1   # bina save kiye badlav hata do
+                    st.rerun()
+        with _tn_c2:
+            if _tn_locked:
+                if st.button("🔓 Unlock करें (बदलाव के लिए)", key="p7_teacher_unlock", use_container_width=True):
+                    _tn["locked"] = False
+                    _p7_teacher_save(_tn)
+                    st.rerun()
+            else:
+                if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
+                    _tn["rows"] = _tn_rows_from(_tn_wk)
+                    _tn["locked"] = True
+                    _p7_teacher_save(_tn)
+                    st.session_state["p7_teacher_ver"] = _tn_ver + 1
+                    st.rerun()
+    st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए Teacher चुनकर ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
+
+
 def _p1_render_data_update_tab():
     st.markdown(_P1_UPD_CSS, unsafe_allow_html=True)
-    t1, t2 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List"])
+    t1, t2, t3 = st.tabs(["🗄️ Master Database List", "📝 CCE Marks List", "👩‍🏫 Teacher Names"])
     opts = ["📋 List dekhein", "✏️ Sudharein (edit)", "📤 File se update karein"]
     with t1:
         opts_m = opts + ["🪪 Aadhar Card Entry", "🧩 3-Column Match Update"]
@@ -7124,6 +7344,8 @@ def _p1_render_data_update_tab():
     with t2:
         m = st.radio("Kya karna hai?", opts, horizontal=True, key="p1_upd_c_view3")
         (_p1_render_cce_view if m == opts[0] else _p1_render_cce_edit if m == opts[1] else _p1_render_cce_file_update)()
+    with t3:
+        _p2_render_teacher_names_tab()
 
 
 # ---------- 🗄️ P1: MASTER LIST & SEARCH ----------
@@ -10922,223 +11144,6 @@ else:
                 if _p7_sub is None:
                     st.markdown('<div class="print-hide">', unsafe_allow_html=True)
                     st.subheader("📝 1. CCE Data Entry Desk & 22-Columns Student List")
-                    with st.expander("👩‍🏫 Teacher Names — Class Teacher / Subject Teacher (Sign के नीचे छपेंगे)", expanded=bool(st.session_state.get("p7_teacher_open") or _p7_teacher_load().get("locked"))):
-                        _tn = _p7_teacher_load()
-                        _tn_locked = bool(_tn.get("locked"))
-                        _tn_can = role in ["full_admin", "p7_role"]
-                        st.caption("📌 **Class Teacher** का sign S7.3 व S7.4 की आख़िरी page पर, और **Subject Teacher** का sign S7.2 की आख़िरी page पर छपेगा (Print/PDF दोनों में)। "
-                                   "Branch / Semester खाली छोड़ने का मतलब 'सभी'। **Class Teacher** उस Semester के सभी Papers पर लागू होता है; Class Teacher के लिए **3rd Year** चुनने पर वह 5th Sem. और 6th Sem. दोनों पर लागू होगा (1st Year = 1st+2nd Sem., 2nd Year = 3rd+4th Sem.)। **Subject Teacher** के लिए नीचे **Papers** बॉक्स में Paper का **नाम** चुनें — एक से ज़्यादा भी चुन सकते हैं (कुछ नहीं चुना = सभी Paper)। "
-                                   "**Designation** (Guest Faculty / Visiting Faculty ...) नाम के नीचे छपेगी। नाम तभी छपेगा जब list 🔒 **Lock** होगी।")
-                        _tn_sub_opts = [""]
-                        for _c in ("Subject", "Branch"):
-                            if _c in p7_authorized_db.columns:
-                                _tn_sub_opts += sorted({" ".join(str(x).split()) for x in p7_authorized_db[_c].dropna().astype(str) if str(x).strip() and str(x).strip().lower() != "nan"} - set(_tn_sub_opts))
-                        _tn_scope_opts = [""] + ["1st Sem.", "2nd Sem.", "3rd Sem.", "4th Sem.", "5th Sem.", "6th Sem.", "7th Sem.", "8th Sem.", "9th Sem.", "10th Sem.", "11th Sem.", "12th Sem.",
-                                                 "1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "6th Year"]
-                        _tn_ver = st.session_state.get("p7_teacher_ver", 0)
-                        _tn_dis = bool(_tn_locked or not _tn_can)
-                        _tn_confirm_opts = ["Not Confirmation", "Confirmation"]
-
-                        def _tn_paper_n(_scope):
-                            _m = re.search(r"(\d+)", str(_scope))
-                            if not _m:
-                                return 6
-                            _n = int(_m.group(1))
-                            if "sem" in str(_scope).lower():
-                                return 6 if _n <= 6 else 5
-                            if "year" in str(_scope).lower():
-                                return 6 if _n <= 3 else 5
-                            return 6
-
-                        def _tn_paper_labels(_course, _scope):
-                            """{Paper ka NAAM: 'Paper k'} — naam wahi jo S7.1 me likha gaya; naam na mile to hi 'Paper k'."""
-                            _out = {}
-                            for _k in range(1, _tn_paper_n(_scope) + 1):
-                                _nm = " ".join(str(_p7_subj_get(_scope, f"Paper {_k}", _course or None) or "").split())
-                                _lab = _nm or f"Paper {_k}"
-                                if _lab in _out:
-                                    _lab = f"{_lab} (Paper {_k})"
-                                _out[_lab] = f"Paper {_k}"
-                            return _out
-
-                        _tn_wk_key = f"p7_tn_work_{_tn_ver}"
-                        if _tn_wk_key not in st.session_state:
-                            st.session_state[_tn_wk_key] = [dict(_r, _id=_i) for _i, _r in enumerate(_tn.get("rows", []))]
-                            st.session_state[_tn_wk_key + "_next"] = len(st.session_state[_tn_wk_key])
-                        _tn_wk = st.session_state[_tn_wk_key]
-                        st.session_state["p7_teacher_open"] = True
-                        _tn_desig_opts = list(_tn.get("designations") or _P7_DEFAULT_DESIGNATIONS)
-
-                        # ✏️ Jin rows ka form abhi khula hai (Edit dabaya ya naya Teacher joda) — Save/Cancel ke baad band
-                        _tn_ed_key = f"p7_tn_edit_{_tn_ver}"
-                        _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
-                        _tn_saved = _tn.get("rows", [])
-
-                        # 📋 Pehle Type chunein, phir Teacher — dono list me "All" bhi hai
-                        if _tn_saved:
-                            def _tn_opt(_k):
-                                if _k == -1:
-                                    return "All — सभी Teacher"
-                                _t = _tn_saved[_k]
-                                return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
-                            _tf = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key=f"p7tn_type_{_tn_ver}")
-                            _ids = [_k for _k, _t in enumerate(_tn_saved) if _tf == "All" or _t.get("type") == _tf]
-                            if not _ids:
-                                st.info(f"अभी कोई {_tf} नहीं जुड़ा।")
-                            else:
-                                _sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + _ids, format_func=_tn_opt, key=f"p7tn_pick_{_tn_ver}_{_tf}")
-                                _show = _ids if _sel == -1 else [_sel]
-                                _tn_cols = []
-                                for _n, _si in enumerate(_show):
-                                    if len(_show) == 1:
-                                        _box = st.columns([1, 1.6, 1])[1]      # ek card beech me
-                                    else:
-                                        if _n % 3 == 0:
-                                            _tn_cols = st.columns(3)
-                                        _box = _tn_cols[_n % 3]
-                                    _x = _tn_saved[_si]
-                                    _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
-                                    _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
-                                    with _box:
-                                        st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
-                                        if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
-                                            if _si in _tn_ed:
-                                                st.caption("✏️ Form नीचे खुला है")
-                                            elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
-                                                if any(_w_["_id"] == _si for _w_ in _tn_wk):
-                                                    _tn_ed.append(_si)
-                                                st.rerun()
-
-                        _tn_del = None
-                        for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
-                            _i = _r["_id"]
-                            _kp = f"p7tn_{_tn_ver}_{_i}"
-                            with st.container(border=True):
-                                st.markdown(f"**✏️ S.No {_i + 1} बदल रहे हैं**" if _i < len(_tn_saved) else "**➕ नया Teacher**")
-                                _c1, _c2, _c3 = st.columns([1, 1.4, 1])
-                                _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
-                                _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
-                                _r["course"] = _c2.selectbox("Branch/Subject (खाली = सभी)", _co, index=_co.index(_r.get("course") or ""), key=_kp + "_course", disabled=_tn_dis)
-                                _so = _tn_scope_opts + ([_r.get("scope")] if _r.get("scope") and _r.get("scope") not in _tn_scope_opts else [])
-                                _r["scope"] = _c3.selectbox("Semester/Year (खाली = सभी)", _so, index=_so.index(_r.get("scope") or ""), key=_kp + "_scope", disabled=_tn_dis)
-
-                                if _r["type"] == "Subject Teacher":
-                                    _lab = _tn_paper_labels(_r["course"], _r["scope"])
-                                    _have = {_p7_tn_paper(_x) for _x in str(_r.get("paper", "") or "").split(",") if _x.strip()}
-                                    _dflt = [_l for _l, _v in _lab.items() if _p7_tn_paper(_v) in _have]
-                                    _pick = st.multiselect("Papers (Paper का नाम चुनें — कुछ नहीं चुना = सभी Paper)",
-                                                           list(_lab.keys()), default=_dflt, key=f"{_kp}_pap_{abs(hash((_r['course'], _r['scope'])))}", disabled=_tn_dis)
-                                    _r["paper"] = ",".join(_lab[_l] for _l in _pick)
-                                else:
-                                    _r["paper"] = ""
-                                    st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
-
-                                _d1, _d2, _d2b, _d3 = st.columns([1.1, 1.5, 1.1, 0.9])
-                                _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
-                                _r["designation"] = _d1.selectbox("Designation", _do, index=_do.index(_r.get("designation") or ""), key=_kp + "_desig", disabled=_tn_dis)
-                                _r["name"] = _d2.text_input("Teacher का नाम", value=_r.get("name", ""), key=_kp + "_name", disabled=_tn_dis)
-                                _r["place"] = _d2b.text_input("Place (S7.1 में छपेगा)", value=_r.get("place", ""), key=_kp + "_place", disabled=_tn_dis)
-                                _rm = _d3.selectbox("🗑️ Row हटाएँ", _tn_confirm_opts, key=_kp + "_del", disabled=_tn_dis)
-                                if _rm == "Confirmation" and not _tn_dis:
-                                    _tn_del = _i
-
-                                # 📷 Faculty photo
-                                _ph_ver_key = _kp + "_phv"
-                                _phv = st.session_state.get(_ph_ver_key, 0)
-                                _f1, _f2 = st.columns([1, 4])
-                                _f2_file = _f2.file_uploader("📷 Faculty Photo (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"], key=f"{_kp}_photo_{_phv}", disabled=_tn_dis)
-                                if _f2_file is not None:
-                                    try:
-                                        _r["photo"] = _p7_teacher_photo_uri(_f2_file.getvalue())
-                                    except Exception as _ex:
-                                        _f2.error(f"Photo खुल नहीं पाई: {_ex}")
-                                _f1.markdown(_p7_teacher_photo_html(_r.get("photo")), unsafe_allow_html=True)
-                                if _r.get("photo") and _f1.button("🗑️ Photo हटाएँ", key=_kp + "_phdel", disabled=_tn_dis):
-                                    _r["photo"] = ""
-                                    st.session_state[_ph_ver_key] = _phv + 1    # uploader khali karo
-                                    st.rerun()
-
-                                # ✍️ Signature
-                                _sg_ver_key = _kp + "_sgv"
-                                _sgv = st.session_state.get(_sg_ver_key, 0)
-                                _g1, _g2 = st.columns([1, 4])
-                                _g_file = _g2.file_uploader("✍️ Signature (safed kaagaz par sign ki photo)", type=["jpg", "jpeg", "png", "webp"], key=f"{_kp}_sign_{_sgv}", disabled=_tn_dis)
-                                if _g_file is not None:
-                                    try:
-                                        _r["sign"] = _p7_teacher_sign_uri(_g_file.getvalue())
-                                    except Exception as _ex:
-                                        _g2.error(f"Sign nahi lag paya: {_ex}")
-                                _g1.markdown(_p7_teacher_sign_img(_r.get("sign"), 44) or "—", unsafe_allow_html=True)
-                                if _r.get("sign") and _g1.button("🗑️ Sign हटाएँ", key=_kp + "_sgdel", disabled=_tn_dis):
-                                    _r["sign"] = ""
-                                    st.session_state[_sg_ver_key] = _sgv + 1
-                                    st.rerun()
-                        if _tn_del is not None:
-                            st.session_state[_tn_wk_key] = [_x for _x in _tn_wk if _x["_id"] != _tn_del]
-                            if _tn_del in _tn_ed:
-                                _tn_ed.remove(_tn_del)
-                            st.rerun()
-                        if not _tn_saved and not _tn_ed and not _tn_locked:
-                            st.info("अभी कोई Teacher नहीं जुड़ा। नीचे '➕ नया Teacher जोड़ें' दबाएँ।")
-
-                        def _tn_rows_from(_rows):
-                            _o = []
-                            for _r in _rows:
-                                _nm = " ".join(str(_r.get("name", "") or "").split())
-                                if _r.get("type") in _P7_TEACHER_ROLES and _nm:
-                                    _o.append({"type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
-                                               "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
-                                               "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
-                                               "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or ""})
-                            return _o
-
-                        if not _tn_can:
-                            st.info("🔒 Teacher list सिर्फ़ Full Admin / P7 role बदल सकते हैं।")
-                        else:
-                            if not _tn_locked:
-                                _a1, _a2 = st.columns([1, 1.4])
-                                with _a1:
-                                    if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
-                                        _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
-                                        st.session_state[_tn_wk_key + "_next"] = _nid + 1
-                                        _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": ""})
-                                        _tn_ed.append(_nid)
-                                        st.rerun()
-                                with _a2:
-                                    _nd_c1, _nd_c2 = st.columns([2, 1])
-                                    _nd = _nd_c1.text_input("नई Designation जोड़ें", key=f"p7_tn_newdesig_{_tn_ver}", placeholder="जैसे: Guest Lecturer", label_visibility="collapsed")
-                                    if _nd_c2.button("➕ Designation", key="p7_tn_adddesig", use_container_width=True):
-                                        _ndv = " ".join(str(_nd).split())
-                                        if _ndv and _ndv.lower() not in [_x.lower() for _x in _tn_desig_opts]:
-                                            _tn["designations"] = _tn_desig_opts + [_ndv]
-                                            _p7_teacher_save(_tn)
-                                        st.rerun()
-                            _tn_c1, _tn_c2 = st.columns(2)
-                            with _tn_c1:
-                                if not _tn_locked and _tn_ed:
-                                    _sv1, _sv2 = st.columns([2, 1])
-                                    if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
-                                        _tn["rows"] = _tn_rows_from(_tn_wk)
-                                        _p7_teacher_save(_tn)
-                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1
-                                        st.rerun()
-                                    if _sv2.button("↩️ Cancel", key="p7_teacher_cancel", use_container_width=True):
-                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1   # bina save kiye badlav hata do
-                                        st.rerun()
-                            with _tn_c2:
-                                if _tn_locked:
-                                    if st.button("🔓 Unlock करें (बदलाव के लिए)", key="p7_teacher_unlock", use_container_width=True):
-                                        _tn["locked"] = False
-                                        _p7_teacher_save(_tn)
-                                        st.rerun()
-                                else:
-                                    if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
-                                        _tn["rows"] = _tn_rows_from(_tn_wk)
-                                        _tn["locked"] = True
-                                        _p7_teacher_save(_tn)
-                                        st.session_state["p7_teacher_ver"] = _tn_ver + 1
-                                        st.rerun()
-                        st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए Teacher चुनकर ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
                 
                     st.markdown(
                         '<div style="background-color: #f1f8e9; border-left: 5px solid #558b2f; padding: 10px; border-radius: 4px; margin-bottom: 15px;">'
