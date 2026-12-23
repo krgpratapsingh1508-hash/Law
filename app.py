@@ -6043,7 +6043,7 @@ def _p1_render_aadhar_table():
     only_empty = c2.checkbox("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
     limit = c3.selectbox("Rows", [50, 100, 300], key="p1_aad_lim")
 
-    show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Subject", "Admission Year"]
+    show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Enrollment No.", "Subject", "Admission Year"]
     show = [c for c in show if c in full.columns]
     view = full
     if only_empty:
@@ -6051,29 +6051,46 @@ def _p1_render_aadhar_table():
     words = [w for w in q.casefold().split() if w]
     if words and not view.empty:
         hay = view[show[0]].astype(str)
-        for c in show[1:] + [c for c in ("Enrollment No.", "Mobile Number", "Unique ID") if c in view.columns]:
+        for c in show[1:] + [c for c in ("Mobile Number", "Mobile Number 2", "Unique ID") if c in view.columns]:
             hay = hay + " " + view[c].astype(str)
         hay = hay.str.casefold()
         mask = pd.Series(True, index=view.index)
         for w in words:
             mask &= hay.str.contains(w, regex=False, na=False)
         view = view[mask]
+    show_photo = photo_col_toggle("photo_col_aadhar_table")
+    # 🔎 har column ka apna search box, table ke column ke kram me (sab bhare boxes ek saath lagte hain)
+    cs = {}
+    for slot, c in zip(st.columns(len(show) + 1), show + [COL]):
+        label = "Application No." if c == "Admission Application Number" else c
+        cs[c] = slot.text_input(label, key=f"p1_aad_cs_{c}", placeholder="🔎 खोजें...").strip()
+    for c, t in cs.items():
+        if t and not view.empty:
+            if c == COL:                                     # Aadhar: space ke bina bhi mil jaye
+                hit = view[c].map(_aadhar_digits).str.contains(_aadhar_digits(t) or t, regex=False, na=False)
+            else:
+                hit = view[c].astype(str).str.contains(t, case=False, regex=False, na=False)
+            view = view[hit]
     total_hit = len(view)
     view = view.head(int(limit))
     st.markdown(f"**📈 कुल रिकॉर्ड्स:** `{total_hit}`" + (f"  ·  पहले `{len(view)}` दिखाए (khojkar chhota karein)" if total_hit > len(view) else ""))
     if view.empty:
-        st.info("Is filter me koi student nahi." if (words or not only_empty) else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
+        st.info("Is filter me koi student nahi." if (words or any(cs.values()) or not only_empty) else "🎉 Sabhi students ka Aadhar bhara ja chuka hai.")
         return
 
     base = view[show + [COL]].astype(str).copy()        # index = asli row position
     base[COL] = base[COL].map(_upd_n)
-    sig = abs(hash((q, only_empty, int(limit))))
+    sig = abs(hash((q, only_empty, int(limit), tuple(cs.values()), show_photo)))
     disp = base.copy()
     disp.insert(0, "S.No.", range(1, len(disp) + 1))
+    cfg = {COL: st.column_config.TextColumn(COL, help="12 se 14 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)}
+    if show_photo:
+        disp.insert(1, PHOTO_GRID_NAME, p15_photo_uris(full.loc[view.index]))
+        cfg[PHOTO_GRID_NAME] = st.column_config.ImageColumn(PHOTO_GRID_NAME, width="small")
     edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed",
-                            column_config={COL: st.column_config.TextColumn(COL, help="12 se 14 digit — spaces chalenge, jaise 1234 5678 9012", max_chars=20)},
-                            disabled=["S.No."] + show, key=f"p1_aad_tbl_{ver}_{sig}")
-    edited = edited.drop(columns=["S.No."], errors="ignore")
+                            column_config=cfg,
+                            disabled=["S.No.", PHOTO_GRID_NAME] + show, key=f"p1_aad_tbl_{ver}_{sig}")
+    edited = edited.drop(columns=["S.No.", PHOTO_GRID_NAME], errors="ignore")
     ch = _upd_changes(base, edited, [COL])
     if not ch:
         st.caption("✏️ **Aadhar Card No.** wale cell par double-click karke number likhein.")
