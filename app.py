@@ -2406,7 +2406,7 @@ DEFAULT_COLUMNS = [
     "Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
     "Admission Date", "Unique ID", "Roll No.", "Application Enrollment No.",
     "Enrollment No.", "Student Name", "Father Name", "Mother Name", "Date of Birth",
-    "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Mobile Number 2", "Email ID", "Address", "Status",
+    "Category", "Subject Code", "Subject", "Duration", "Mobile Number", "Mobile Number 2", "Current Mobile No.", "Email ID", "Address", "Status",
     "Current Year", "Application Number", "Student Abc Id", "Aadhar Card No.", "Gender", "Admission Category", "Degree",
     "Branch",
     "Admssion & Enrollment Fees", "Scholarship Name", "Payment Date", "Target Panel Visibility",
@@ -2724,6 +2724,7 @@ def _load_live_data_cached():
                 df.loc[mask2, source_col] = df.loc[mask2, target_col]
         df = sync_aadhar_by_enrollment(df)     # 🔗 same Enrollment No. -> same Aadhar
         df = sync_mobile_by_enrollment(df)     # 🔗 same Enrollment No. -> dono Mobile No.
+        df = set_current_mobile(df)            # 📞 aakhri number = Current Mobile No.
         return df
     except:
         return pd.DataFrame(columns=DEFAULT_COLUMNS)
@@ -2827,6 +2828,13 @@ def sync_mobile_by_enrollment(df, old=None):
             df.at[i, c1], df.at[i, c2] = m1, m2
     return df
 
+def set_current_mobile(df):
+    """Current Mobile No. = sabse aakhri bhara number (3 > 2 > 1). Ye column apne aap banta hai."""
+    if df.empty or "Mobile Number" not in df.columns or "Mobile Number 2" not in df.columns:
+        return df
+    df["Current Mobile No."] = [(_mob_list(a, b) or [""])[-1] for a, b in zip(df["Mobile Number"], df["Mobile Number 2"])]
+    return df
+
 def save_live_data(df_to_save):
     if df_to_save.empty:
         df_to_save.fillna("").astype(str).to_csv(DB_FILE, index=False)
@@ -2857,6 +2865,7 @@ def save_live_data(df_to_save):
         _old = None
     df_temp = sync_aadhar_by_enrollment(df_temp, _old)
     df_temp = sync_mobile_by_enrollment(df_temp, _old)
+    df_temp = set_current_mobile(df_temp)
 
     # 🛑 नो न्यू कॉलम पॉलिसी: केवल ओरिजिनल DEFAULT_COLUMNS ही सीएसवी फ़ाइल में सेव होंगे
     final_cols_to_save = [col for col in DEFAULT_COLUMNS if col in df_temp.columns]
@@ -5819,7 +5828,7 @@ def _upd_colsearch(df, cols, kp):
 
 # ---------- LIST DEKHEIN / SUDHARIN (edit) — Master Database ----------
 _UPD_M_SHOW_DEFAULT = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Unique ID",
-                       "Enrollment No.", "Mobile Number", "Mobile Number 2", "Degree", "Branch", "Subject", "Status", "Current Year"]
+                       "Enrollment No.", "Mobile Number", "Mobile Number 2", "Current Mobile No.", "Degree", "Branch", "Subject", "Status", "Current Year"]
 _UPD_STATUS_OPTS = ["Regular", "EX-STUDENT", "Dropout", "Passout"]
 
 def _upd_status_norm(v):
@@ -5923,7 +5932,7 @@ def _p1_render_master_edit():
     disp = base.copy()
     disp.insert(0, "S.No.", range(1, len(disp) + 1))    # serial 1 se shuru (P15 jaisa)
     edited = st.data_editor(disp, use_container_width=True, hide_index=True, num_rows="fixed", column_config=cfg,
-                            disabled=["S.No.", "Admission Application Number", "Current Year"], key=f"p1_ed_m_tbl_{ver}_{sig}")
+                            disabled=["S.No.", "Admission Application Number", "Current Year", "Current Mobile No."], key=f"p1_ed_m_tbl_{ver}_{sig}")
     edited = edited.drop(columns=["S.No."], errors="ignore")
     ch = _upd_changes(base, edited, [c for c in show_cols if c != "Admission Application Number"])
     if not ch:
@@ -6427,7 +6436,7 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
     fields = [("Father Name", "Father"), ("Mother Name", "Mother"), ("Date of Birth", "Date of Birth"),
               ("Admission Application Number", "Application No."), ("Roll No.", "Roll No."), ("Enrollment No.", "Enrollment No."),
               ("Subject", "Subject"), ("Admission Year", "Admission Year"), ("Current Year", "Current Year"),
-              ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile")]
+              ("Gender", "Gender"), ("Category", "Category"), ("Mobile Number", "Mobile"), ("Current Mobile No.", "Current Mob. No.")]
     def _val(c):
         v = e(_upd_n(r.get(c, "")))
         if c == "Mobile Number" and _upd_n(r.get("Mobile Number 2", "")):
@@ -7036,7 +7045,7 @@ def _p1m_clear_search():
 # ---------- 👤 Student Details: sundar Form + Print/PDF design ----------
 _P1F_SECTIONS = [
     ("👤", "Personal Details", ["Father Name", "Mother Name", "Date of Birth", "Aadhar Card No.", "Gender", "Category", "Admission Category"]),
-    ("📞", "Contact Details", ["Mobile Number", "Mobile Number 2", "Email ID", "Address"]),
+    ("📞", "Contact Details", ["Current Mobile No.", "Mobile Number", "Mobile Number 2", "Email ID", "Address"]),
     ("🎓", "Academic Details", ["Degree", "Branch", "Subject Code", "Duration", "Status"]),
     ("🗂️", "Admission Details", ["Academic Year", "Admission Year", "Admission Session", "Eligibility Name", "Admission Application Number",
                                   "Application Number", "Admission Date"]),
