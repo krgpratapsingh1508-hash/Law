@@ -7971,8 +7971,8 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
             f"<td style='border:1px solid #bbb;padding:7px;overflow-wrap:anywhere'>{e(x.get(key))}</td></tr>"
             for key, label in fields if show_empty or e(x.get(key)))
         sign = _p7_teacher_sign_img(x.get("sign"), 50)
-        pages += (f"<div class='pg'>{head}<div style='display:flex;justify-content:space-between;align-items:flex-end;margin:6px 0 10px'>"
-                  f"<b>S.No. {sno}</b><div style='width:134px;height:171px;border:2px solid #5A1422;display:flex;align-items:center;justify-content:center'>{photo}</div></div>"
+        pages += (f"<div class='pg'>{head}<div style='margin:10px 0'>"
+                  f"<div style='width:134px;height:171px;margin:0 auto;border:2px solid #5A1422;display:flex;align-items:center;justify-content:center'>{photo}</div><b>S.No. {sno}</b></div>"
                   f"<table style='width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px'>{trs}</table>"
                   f"<div style='margin:30px 0 0 auto;width:230px;text-align:center'><div style='height:52px'>{sign}</div>"
                   "<div style='border-top:1px solid #333;padding-top:4px'>Signature of Teacher</div></div></div>")
