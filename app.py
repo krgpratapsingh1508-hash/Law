@@ -6137,18 +6137,18 @@ _P1_AAD_CSS = """
 <style>
 .aad-card{display:flex;gap:18px;align-items:flex-start;border-radius:18px;padding:16px 18px;margin:12px 0 6px 0;color:#F4E7C8;
   background:linear-gradient(135deg,#4F111C 0%,#6E1F2F 100%);border:1px solid rgba(233,201,137,.35);box-shadow:0 6px 18px rgba(79,17,28,.25);}
-.aad-ph{flex:0 0 112px;width:112px;height:136px;border-radius:14px;border:2px solid #C9A24B;background:#fff;overflow:hidden;}
-.aad-ph details{width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;}
-.aad-ph summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%;height:100%;cursor:zoom-in;padding:0;margin:0;background:#fff;}
+.aad-ph{flex:0 0 auto;width:128px;height:auto;min-height:64px;line-height:0;border-radius:14px;border:2px solid #C9A24B;background:#fff;overflow:hidden;}
+.aad-ph details{width:100%;height:auto;margin:0;padding:0;border:0;background:transparent;}
+.aad-ph summary{list-style:none;display:flex;align-items:center;justify-content:center;width:100%;height:auto;cursor:zoom-in;padding:0;margin:0;background:#fff;}
 .aad-ph summary::-webkit-details-marker{display:none;}
 .aad-ph summary::marker{content:'';}
-.aad-ph img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;}
+.aad-ph img{width:100%;height:auto;display:block;}
 .aad-ph details[open] summary{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;z-index:999999;
   background:rgba(20,5,8,.88);cursor:zoom-out;}
 .aad-ph details[open] summary img{width:min(92vw,460px);height:auto;max-height:86vh;object-fit:contain;background:#fff;
   border-radius:16px;border:3px solid #C9A24B;box-shadow:0 10px 40px rgba(0,0,0,.6);}
-.aad-ph details[open] summary::after{content:'dobara touch karein — band';position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#E9C989;font-size:13px;}
-.aad-ph a.aad-dl{position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:1000000;background:#C9A24B;color:#3B0A14 !important;
+.aad-ph details[open] summary::after{content:'dobara touch karein — band';position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#E9C989;font-size:13px;line-height:1.4;}
+.aad-ph a.aad-dl{line-height:1.4;position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:1000000;background:#C9A24B;color:#3B0A14 !important;
   font-weight:700;font-size:15px;text-decoration:none;padding:9px 24px;border-radius:30px;white-space:nowrap;}
 .aad-bd{flex:1 1 auto;min-width:0;}
 .aad-bd .nm{font-family:'Newsreader',serif;font-size:24px;font-weight:700;color:#fff;line-height:1.15;}
