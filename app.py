@@ -2723,6 +2723,7 @@ def _load_live_data_cached():
                 mask2 = (df[target_col].astype(str).str.strip() != "") & (df[source_col].astype(str).str.strip() == "")
                 df.loc[mask2, source_col] = df.loc[mask2, target_col]
         df = sync_aadhar_by_enrollment(df)     # 🔗 same Enrollment No. -> same Aadhar
+        df = sync_mobile_by_enrollment(df)     # 🔗 same Enrollment No. -> dono Mobile No.
         return df
     except:
         return pd.DataFrame(columns=DEFAULT_COLUMNS)
@@ -2774,6 +2775,58 @@ def sync_aadhar_by_enrollment(df, old=None):
                 df.at[i, _AAD_COL] = val
     return df
 
+# ---------- 🔗 Same Enrollment No. = dono Mobile No. jod do ----------
+def _mob_list(*vals):
+    """'a, b' / 'a / b' jaise text se alag-alag number (kam se kam 6 digit)."""
+    out = []
+    for v in vals:
+        for x in re.split(r"[,/;|]", str(v)):
+            x = re.sub(r"\.0+$", "", x.strip())
+            if len(re.sub(r"\D", "", x)) >= 6:
+                out.append(x)
+    return out
+
+def sync_mobile_by_enrollment(df, old=None):
+    """Same Enrollment No. wali rows ke Mobile No. milata hai (df ko badalta aur lautata hai).
+    - Sab number same -> ek hi number (dobara nahi judta).
+    - Alag-alag -> purane Admission Year wala Mobile 1, naye wala Mobile 2 (2 se zyada hon to baaki bhi Mobile 2 me).
+    - old diya ho aur kisi row ka Mobile abhi haath se badla gaya ho -> wahi poore group me (galat number hat sake)."""
+    c1, c2 = "Mobile Number", "Mobile Number 2"
+    if df.empty or c1 not in df.columns or c2 not in df.columns or "Admission Application Number" not in df.columns:
+        return df
+    keys = _aad_enr_keys(df)
+    def _ids(d):
+        a = d["Admission Application Number"].fillna("").astype(str).str.strip()
+        k = _aad_enr_keys(d)
+        return list(zip(a, k, a.groupby([a, k]).cumcount()))
+    def _pair(d, i):
+        return (str(d.at[i, c1]).strip(), str(d.at[i, c2]).strip())
+    prev, now_ids = {}, {}
+    if old is not None and not old.empty and {c1, c2, "Admission Application Number"} <= set(old.columns):
+        prev = {k: _pair(old, i) for k, i in zip(_ids(old), old.index)}
+        now_ids = dict(zip(df.index, _ids(df)))
+    year = pd.to_numeric(df["Admission Year"], errors="coerce") if "Admission Year" in df.columns else pd.Series(0, index=df.index)
+    for _, idx in keys[keys != ""].groupby(keys[keys != ""]).groups.items():
+        if len(idx) < 2:
+            continue
+        changed = {_pair(df, i) for i in idx if prev and now_ids[i] in prev and prev[now_ids[i]] != _pair(df, i)}
+        if len(changed) > 1:
+            continue
+        if changed:
+            m1, m2 = changed.pop()
+        else:
+            nums = {}
+            for i in year.loc[idx].sort_values(kind="stable", na_position="last").index:   # purana saal pehle
+                for x in _mob_list(*_pair(df, i)):
+                    nums.setdefault(re.sub(r"\D", "", x)[-10:], x)
+            nums = list(nums.values())
+            if not nums:
+                continue
+            m1, m2 = nums[0], ", ".join(nums[1:])
+        for i in idx:
+            df.at[i, c1], df.at[i, c2] = m1, m2
+    return df
+
 def save_live_data(df_to_save):
     if df_to_save.empty:
         df_to_save.fillna("").astype(str).to_csv(DB_FILE, index=False)
@@ -2796,10 +2849,14 @@ def save_live_data(df_to_save):
 
     # 🔗 Same Enrollment No. -> same Aadhar (jo abhi badla, wahi poore group me)
     try:
-        _old = sync_aadhar_by_enrollment(pd.read_csv(DB_FILE, dtype=str).fillna(""))
+        _raw = pd.read_csv(DB_FILE, dtype=str).fillna("")
+        if "Mobile Number 2" not in _raw.columns:
+            _raw["Mobile Number 2"] = ""
+        _old = sync_mobile_by_enrollment(sync_aadhar_by_enrollment(_raw))
     except Exception:
         _old = None
     df_temp = sync_aadhar_by_enrollment(df_temp, _old)
+    df_temp = sync_mobile_by_enrollment(df_temp, _old)
 
     # 🛑 नो न्यू कॉलम पॉलिसी: केवल ओरिजिनल DEFAULT_COLUMNS ही सीएसवी फ़ाइल में सेव होंगे
     final_cols_to_save = [col for col in DEFAULT_COLUMNS if col in df_temp.columns]
