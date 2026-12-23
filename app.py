@@ -7951,27 +7951,54 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
             + p1f_sign_html() +
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
+def _p1_teacher_form_html(items, show_empty, logo=""):
+    """Student form jaisa Teacher form: har teacher alag A4 page par. items = [(sno, row), ...]"""
+    e = lambda v: _html_escape_lib.escape(str(v or "").strip())
+    head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
+            + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
+            "<div class='col2'>TEACHER DETAILS FORM</div>"
+            + ("</div><div class='sp'></div></div>" if logo else ""))
+    fields = (("name", "Name"), ("type", "Teacher Type"), ("designation", "Designation"), ("emp_id", "Employee ID"),
+              ("course", "Branch / Subject"), ("scope", "Year / Semester"), ("paper", "Paper"), ("mobile", "Mobile No."),
+              ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."), ("bank", "Bank Name"), ("account", "Bank A/C No."),
+              ("ifsc", "IFSC Code"), ("place", "Place"))
+    pages = ""
+    for sno, x in items:
+        uri = str(x.get("photo", "") or "")
+        photo = f"<img src='{uri}' style='width:130px;height:167px;object-fit:cover'>" if uri.startswith("data:image/") else "Photo"
+        trs = "".join(
+            f"<tr><th style='width:34%;text-align:left;border:1px solid #bbb;padding:7px;background:#f7f0f2'>{label}</th>"
+            f"<td style='border:1px solid #bbb;padding:7px;overflow-wrap:anywhere'>{e(x.get(key))}</td></tr>"
+            for key, label in fields if show_empty or e(x.get(key)))
+        sign = _p7_teacher_sign_img(x.get("sign"), 50)
+        pages += (f"<div class='pg'>{head}<div style='display:flex;justify-content:space-between;align-items:flex-end;margin:6px 0 10px'>"
+                  f"<b>S.No. {sno}</b><div style='width:134px;height:171px;border:2px solid #5A1422;display:flex;align-items:center;justify-content:center'>{photo}</div></div>"
+                  f"<table style='width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px'>{trs}</table>"
+                  f"<div style='margin:30px 0 0 auto;width:230px;text-align:center'><div style='height:52px'>{sign}</div>"
+                  "<div style='border-top:1px solid #333;padding-top:4px'>Signature of Teacher</div></div></div>")
+    # PDF / Print button, CSS aur script student form wale hi
+    page = p1f_print_html_all([], [], {}, show_empty, logo)
+    cut = page.index("<script src=")
+    return (page[:cut] + pages + page[cut:]).replace("Student", "Teacher")
+
+
 def _p1_render_teacher_cards():
-    """P1: Teacher ke ID card (sirf dekhne ke liye; bharna/badalna P2 me)."""
+    """P1: Teacher Details (Form) — student form jaisa (sirf dekhne / print ke liye; bharna P2 me)."""
     rows = _p7_teacher_load().get("rows", [])
     if not rows:
         return
-    st.markdown("#### 👩‍🏫 Teachers")
-    kind = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key="p1_tn_type")
-    ids = [k for k, t in enumerate(rows) if kind == "All" or t.get("type") == kind]
-    if not ids:
-        st.info(f"अभी कोई {kind} नहीं जुड़ा।")
-        return
-    sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + ids, key=f"p1_tn_pick_{kind}",
-                       format_func=lambda k: "All — सभी Teacher" if k == -1 else f"{k + 1}. {rows[k].get('name', '')} — {rows[k].get('type', '')}")
-    show = ids if sel == -1 else [sel]
-    boxes = []
-    for n, k in enumerate(show):
-        if len(show) > 1 and n % 3 == 0:
-            boxes = st.columns(3)
-        with (boxes[n % 3] if len(show) > 1 else st.container()):
-            papers = [p.strip() for p in str(rows[k].get("paper", "") or "").split(",") if p.strip()]
-            st.markdown(_p7_teacher_card_html(k + 1, rows[k], papers), unsafe_allow_html=True)
+    with st.expander(f"👩‍🏫 Teacher Details (Form) — {len(rows)} teacher", expanded=False):
+        kind = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key="p1_tn_type")
+        ids = [k for k, t in enumerate(rows) if kind == "All" or t.get("type") == kind]
+        if not ids:
+            st.info(f"अभी कोई {kind} नहीं जुड़ा।")
+            return
+        sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + ids, index=1, key=f"p1_tn_pick_{kind}",
+                           format_func=lambda k: f"👥 Sabhi Teachers ({len(ids)})" if k == -1 else f"{k + 1}. {rows[k].get('name', '')} — {rows[k].get('type', '')}")
+        opts = ["Haan — khali fields bhi dikhayein", "Nahi — sirf bhari hui fields"]
+        show_empty = st.selectbox("Khali fields:", opts, key="p1_tn_empty") == opts[0]
+        items = [(k + 1, rows[k]) for k in (ids if sel == -1 else [sel])]
+        components.html(_p1_teacher_form_html(items, show_empty, _p8_logo_uri()), height=1200, scrolling=True)
 
 
 def render_p1_master_list():
