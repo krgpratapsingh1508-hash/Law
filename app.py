@@ -1079,6 +1079,43 @@ def _p7_teacher_photo_html(uri):
     return f'<img src="{uri}" style="width:42px;height:54px;object-fit:cover;border:1px solid #999;border-radius:4px;">'
 
 
+def _p7_teacher_card_html(sno, x, papers):
+    """Saved list ka ek teacher — ID card jaisa design."""
+    import html as _h
+    e = lambda v: _h.escape(str(v or "").strip())
+    is_class = x.get("type") == "Class Teacher"
+    c1, c2, soft = ("#6d1233", "#b03a5b", "#fbeef2") if is_class else ("#0f3d5e", "#2b7a9e", "#eaf4f9")
+    name = str(x.get("name", "") or "").strip()
+    uri = str(x.get("photo", "") or "")
+    if uri.startswith("data:image/"):
+        face = f'<img src="{uri}" style="width:100%;height:100%;object-fit:cover;display:block;">'
+    else:   # photo na ho to naam ke pehle akshar
+        words = [w for w in re.sub(r"^\s*(dr|mr|mrs|ms|prof|smt|shri|km)\b\.?", "", name, flags=re.I).split() if w]
+        ini = "".join(w[0] for w in (words[:1] + words[1:][-1:])).upper() or "👤"
+        face = f'<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;color:{c1};background:{soft};">{e(ini)}</div>'
+
+    def chip(icon, text):
+        return (f'<span style="display:inline-block;margin:3px;padding:3px 10px;border-radius:20px;background:{soft};'
+                f'color:{c1};font-size:12px;font-weight:600;">{icon} {e(text)}</span>')
+
+    chips = chip("🎓", x.get("course") or "सभी Branch") + chip("📅", x.get("scope") or "सभी Semester")
+    if not is_class:
+        chips += chip("📘", ", ".join(papers) if papers else "सभी Papers")
+    desig = str(x.get("designation", "") or "").strip()
+    place = str(x.get("place", "") or "").strip()
+    return (
+        '<div style="background:#fff;border:1px solid #ead9df;border-radius:16px;overflow:hidden;box-shadow:0 4px 14px rgba(60,10,30,.10);text-align:center;color:#222;margin-bottom:6px;">'
+        f'<div style="background:linear-gradient(135deg,{c1},{c2});height:66px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;color:#fff;font-size:12px;font-weight:700;">'
+        f'<span style="background:rgba(255,255,255,.22);border-radius:20px;padding:2px 10px;">#{sno}</span>'
+        f'<span style="background:rgba(255,255,255,.22);border-radius:20px;padding:2px 10px;">{e(x.get("type"))}</span></div>'
+        f'<div style="width:84px;height:104px;margin:-34px auto 8px;border:4px solid #fff;border-radius:14px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.18);background:#fff;">{face}</div>'
+        f'<div style="font-size:16px;font-weight:800;line-height:1.3;padding:0 8px;min-height:42px;">{e(name)}</div>'
+        f'<div style="font-size:12px;color:#777;min-height:18px;">{e(desig)}</div>'
+        f'<div style="padding:8px 6px;min-height:102px;">{chips}</div>'
+        f'<div style="border-top:1px dashed #ead9df;padding:6px;font-size:12px;color:#666;">📍 {e(place) or "—"}</div>'
+        '</div>')
+
+
 def _p7_tn_norm(v):
     return " ".join(str(v if v is not None else "").split()).upper()
 
@@ -10901,34 +10938,23 @@ else:
                         _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
                         _tn_saved = _tn.get("rows", [])
 
-                        # 📋 Saved list: S.No | ✏️ Edit | Type | Photo | Branch/Subject | Semester/Year | Papers | Designation | Teacher का नाम | Place
+                        # 📋 Saved list: ID card design (ek line me 3 card; mobile par ek ke neeche ek)
                         if _tn_saved:
-                            _tn_w = [0.55, 0.85, 1.1, 0.8, 1.3, 1.0, 1.4, 1.1, 1.5, 0.9]
-                            _tn_hc = st.columns(_tn_w)
-                            for _hcol, _ht in zip(_tn_hc, ["S.No", "✏️ Edit", "Type", "📷 Photo", "Branch/Subject", "Semester/Year", "Papers", "Designation", "Teacher का नाम", "Place"]):
-                                _hcol.markdown(f"**{_ht}**")
+                            _tn_cols = []
                             for _si, _x in enumerate(_tn_saved):
+                                if _si % 3 == 0:
+                                    _tn_cols = st.columns(3)
                                 _ps = [_q.strip() for _q in str(_x.get("paper", "") or "").split(",") if _q.strip()]
                                 _pn = [next((_l for _l, _v in _tn_paper_labels(_x.get("course", ""), _x.get("scope", "")).items() if _p7_tn_paper(_v) == _p7_tn_paper(_q)), _q) for _q in _ps]
-                                _rc = st.columns(_tn_w)
-                                _rc[0].write(str(_si + 1))
-                                if _tn_locked or not _tn_can:
-                                    _rc[1].button("🔒", key=f"p7tn_edit_{_tn_ver}_{_si}", disabled=True, use_container_width=True)
-                                elif _si in _tn_ed:
-                                    _rc[1].caption("✏️ खुला है")
-                                else:
-                                    if _rc[1].button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
-                                        if any(_w_["_id"] == _si for _w_ in _tn_wk):
-                                            _tn_ed.append(_si)
-                                        st.rerun()
-                                _rc[2].write(_x.get("type", ""))
-                                _rc[3].markdown(_p7_teacher_photo_html(_x.get("photo")), unsafe_allow_html=True)
-                                _rc[4].write(_x.get("course", "") or "सभी")
-                                _rc[5].write(_x.get("scope", "") or "सभी")
-                                _rc[6].write(", ".join(_pn) if _pn else ("सभी" if _x.get("type") == "Subject Teacher" else "—"))
-                                _rc[7].write(_x.get("designation", ""))
-                                _rc[8].write(_x.get("name", ""))
-                                _rc[9].write(_x.get("place", ""))
+                                with _tn_cols[_si % 3]:
+                                    st.markdown(_p7_teacher_card_html(_si + 1, _x, _pn), unsafe_allow_html=True)
+                                    if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
+                                        if _si in _tn_ed:
+                                            st.caption("✏️ Form नीचे खुला है")
+                                        elif st.button("✏️ Edit", key=f"p7tn_edit_{_tn_ver}_{_si}", use_container_width=True):
+                                            if any(_w_["_id"] == _si for _w_ in _tn_wk):
+                                                _tn_ed.append(_si)
+                                            st.rerun()
 
                         _tn_del = None
                         for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
