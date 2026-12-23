@@ -6223,6 +6223,63 @@ def _aad_card_html(r, e, photo_uri, aad_fmt):
             f"<div class='nm'>{nm}{badge}</div><div class='aad-grid'>{g}</div>"
             f"<div class='aad-no'><div class='l'>🪪 Aadhar Card No.</div>{no_h}</div></div></div>")
 
+def _aad_photo_editor(row, i):
+    """Aadhar card ke andar: baayein photo + preview, daayein Crop / Rotate / Left-Right / Up-Down. Save passport size (35x45) me."""
+    ss = st.session_state
+    phv = ss.get("p1_aadS_phv", 0)
+    left, right = st.columns([2, 3], gap="large")
+    data = None
+    with left:
+        up = st.file_uploader("Photo chunein (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"], key=f"p1_aadS_ph_{phv}_{i}")
+        if up is not None:
+            data = up.getvalue()
+        else:
+            old = student_photo_file(row)
+            if old and st.toggle("✂️ Lagi hui photo edit karein", key=f"p1_aadS_phed_{phv}_{i}"):
+                try:
+                    with open(old, "rb") as fh:
+                        data = fh.read()
+                except Exception as ex:
+                    st.error(f"Photo khul nahi payi: {ex}")
+    if data is None:
+        with right:
+            st.info("Edit karne ke liye photo chunein, ya lagi hui photo ka edit button chalu karein.")
+        return
+    k = f"p2ed_aad_{phv}_{i}_{abs(hash(data))}_"
+    for n, v in _P2ED_DEF.items():
+        ss.setdefault(k + n, v)
+    st.markdown(_P2ED_CSS, unsafe_allow_html=True)
+    with right:
+        st.markdown("**✂️ Photo Edit**")
+        st.button("⟲ Left ghumayein (90°)", key=k + "b1", use_container_width=True, on_click=_p2ed_step, args=(k, -90))
+        st.button("⟳ Right ghumayein (90°)", key=k + "b2", use_container_width=True, on_click=_p2ed_step, args=(k, 90))
+        _p2ed_slider(k, "pct", "🔍 Crop / Zoom (%)", 50, 400, 5, 10)
+        _p2ed_slider(k, "px", "⬅️➡️ Left – Right", -100, 100, 1, 5)
+        _p2ed_slider(k, "py", "⬆️⬇️ Up – Down", -100, 100, 1, 5)
+        _p2ed_slider(k, "ang", "📐 Seedha karein (degree)", -45, 45, 1, 1)
+        st.button("🔄 Reset", key=k + "b4", use_container_width=True, on_click=_p2ed_reset, args=(k,))
+    args = tuple(ss[k + n] for n in ("rot", "flip", "ang", "pct", "px", "py"))
+    args += (ss[k + "br"] / 100.0, ss[k + "ct"] / 100.0)
+    with left:
+        try:
+            pv = _p2ed_render(data, *args, size=350, grid=True, hr=45 / 35)
+        except Exception as ex:
+            st.error(f"Photo kholne me samasya: {ex}")
+            return
+        st.image(pv, width=210, caption="Preview — save par aisi hi (passport size) dikhegi")
+        if st.button("📷 Ye photo save karein", type="primary", use_container_width=True, key=k + "save"):
+            try:
+                pp = p1f_photo_path(row)
+                os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
+                _p2ed_render(data, *args, size=350, hr=45 / 35).save(pp, "JPEG", quality=90)
+                student_photo_set_ref(pp, os.path.basename(pp))
+                _ENR_PHOTO_CACHE["sig"] = None
+                ss["p1_aadS_phv"] = phv + 1
+                ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ki photo save ho gayi.", "📷")
+                st.rerun()
+            except Exception as ex:
+                st.error(f"Photo save nahi hui: {ex}")
+
 def _p1_render_aadhar_search():
     ss = st.session_state
     e = _html_escape_lib.escape
@@ -6355,21 +6412,7 @@ def _p1_render_aadhar_search():
             except Exception as ex:
                 st.error(f"Save fail hua: {ex}")
         with st.expander("📷 Photo lagayein / badlein", expanded=False):
-            _pk = f"p1_aadS_ph_{ss.get('p1_aadS_phv', 0)}_{i}"
-            _up = st.file_uploader("Photo chunein (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"], key=_pk)
-            if _up is not None:
-                st.image(_up.getvalue(), width=130, caption="Nayi photo (save par chaukor ho jayegi)")
-                if st.button("📷 Ye photo save karein", type="primary", key=f"p1_aadS_phsave_{ss.get('p1_aadS_phv', 0)}_{i}"):
-                    try:
-                        _pp = p1f_photo_path(row)
-                        p1f_photo_save(_up.getvalue(), _pp)
-                        student_photo_set_ref(_pp, os.path.basename(_pp))
-                        _ENR_PHOTO_CACHE["sig"] = None
-                        ss["p1_aadS_phv"] = ss.get("p1_aadS_phv", 0) + 1
-                        ss["p1_flash"] = (f"{_upd_n(row.get('Student Name', ''))} ki photo save ho gayi.", "📷")
-                        st.rerun()
-                    except Exception as ex:
-                        st.error(f"Photo save nahi hui: {ex}")
+            _aad_photo_editor(row, i)
         st.markdown("<hr style='margin:6px 0 0 0;opacity:.15'>", unsafe_allow_html=True)
 
     if n_pages > 1:
@@ -7515,7 +7558,7 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
 # ---------- ✂️ P2: Photo Editor (crop / rotate / flip / brightness) ----------
 _P2ED_DEF = {"rot": 0, "flip": False, "ang": 0, "pct": 100, "px": 0, "py": -30, "br": 100, "ct": 100}
 
-def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False):
+def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False, hr=1.0):
     """Photo par rotate -> flip -> zoom/pan se chaukor (square) crop -> brightness/contrast. Return PIL image (size x size)."""
     from PIL import Image, ImageOps, ImageEnhance, ImageDraw
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
@@ -7525,16 +7568,18 @@ def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False
     if deg:
         im = im.rotate(-deg, expand=True, resample=Image.BICUBIC, fillcolor=(255, 255, 255))   # + = seedha (clockwise)
     w, h = im.size
-    side = max(8.0, min(w, h) / (float(pct) / 100.0))      # 100% = poori photo, >100% = zoom in, <100% = safed kinara
-    if side > min(w, h):                                    # photo chhoti karni ho to safed canvas par rakho
-        W, H = int(max(w, side)) + 1, int(max(h, side)) + 1
+    side = max(8.0, min(w, h / hr) / (float(pct) / 100.0))  # 100% = poori photo, >100% = zoom in, <100% = safed kinara
+    tall = side * hr
+    if side > w or tall > h:                                # photo chhoti karni ho to safed canvas par rakho
+        W, H = int(max(w, side)) + 1, int(max(h, tall)) + 1
         cv = Image.new("RGB", (W, H), (255, 255, 255))
         cv.paste(im, ((W - w) // 2, (H - h) // 2))
         im, w, h = cv, W, H
     cx = w / 2 + (px / 100.0) * (w - side) / 2
-    cy = h / 2 + (py / 100.0) * (h - side) / 2
-    box = (int(round(cx - side / 2)), int(round(cy - side / 2)), int(round(cx + side / 2)), int(round(cy + side / 2)))
-    im = im.crop(box).resize((size, size), Image.LANCZOS)
+    cy = h / 2 + (py / 100.0) * (h - tall) / 2
+    box = (int(round(cx - side / 2)), int(round(cy - tall / 2)), int(round(cx + side / 2)), int(round(cy + tall / 2)))
+    sh = int(round(size * hr))
+    im = im.crop(box).resize((size, sh), Image.LANCZOS)
     if br != 1.0:
         im = ImageEnhance.Brightness(im).enhance(br)
     if ct != 1.0:
@@ -7542,9 +7587,9 @@ def _p2ed_render(data, rot, flip, ang, pct, px, py, br, ct, size=360, grid=False
     if grid:
         d = ImageDraw.Draw(im, "RGBA")
         for k in (1, 2):
-            d.line([(size * k / 3, 0), (size * k / 3, size)], fill=(255, 255, 255, 140), width=1)
-            d.line([(0, size * k / 3), (size, size * k / 3)], fill=(255, 255, 255, 140), width=1)
-        d.rectangle([0, 0, size - 1, size - 1], outline=(201, 162, 75, 255), width=3)
+            d.line([(size * k / 3, 0), (size * k / 3, sh)], fill=(255, 255, 255, 140), width=1)
+            d.line([(0, sh * k / 3), (size, sh * k / 3)], fill=(255, 255, 255, 140), width=1)
+        d.rectangle([0, 0, size - 1, sh - 1], outline=(201, 162, 75, 255), width=3)
     return im
 
 def _p2ed_step(k, d):
