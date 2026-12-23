@@ -4095,6 +4095,18 @@ def law_round_logo_html(b64, size):
 
 CONFIRM_OPTIONS = ["Not Confirmation", "Confirmation"]
 
+def _btn_check_flip(key):
+    st.session_state[key] = not st.session_state.get(key, False)
+
+def btn_check(label, value=False, key=None, box=None):
+    """Tickbox ki jagah ON / OFF button (Photo column wale button jaisa). True = ON."""
+    key = key or f"btnchk_{label}"
+    on = st.session_state.setdefault(key, value)
+    st.markdown(_PHOTO_BTN_CSS, unsafe_allow_html=True)
+    (box or st).button(f"{label}: ON ✅" if on else f"{label}: OFF", key=f"phbtn_chk_{key}",
+                       type="primary" if on else "secondary", on_click=_btn_check_flip, args=(key,))
+    return bool(on)
+
 def confirm_select(label, key, disabled=False):
     """Har jagah ki pushti (confirmation) ke liye scroll list: 'Not Confirmation' / 'Confirmation'.
     Default hamesha 'Not Confirmation'; sirf 'Confirmation' chunne par True lautata hai."""
@@ -5477,7 +5489,7 @@ def _p1_render_master_file_update():
     mode_lbl = o2.selectbox("⚙️ Kaise update karein?", ["Update + naye students add", "Sirf update (naye add na karein)", "Sirf khali cells bharein (+ naye add)"],
                             key="p1_upd_m_mode")
     mode = {"Update + naye students add": "both", "Sirf update (naye add na karein)": "update_only"}.get(mode_lbl, "fill_only")
-    keep_old = o3.checkbox("Upload me cell khali ho to purani value na hatayein", value=True, key="p1_upd_m_keep")
+    keep_old = btn_check(box=o3, label="Upload me cell khali ho to purani value na hatayein", value=True, key="p1_upd_m_keep")
 
     if f is not None:
         try:
@@ -6183,7 +6195,7 @@ def _p1_render_aadhar_table():
         st.info("Master Database abhi khali hai.")
         return
 
-    only_empty = st.checkbox("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
+    only_empty = btn_check("Sirf Aadhar khali wale", value=True, key="p1_aad_empty")
     show_photo = photo_col_toggle("photo_col_aadhar_table")
     show = ["Admission Application Number", "Student Name", "Father Name", "Roll No.", "Enrollment No.", "Subject", "Admission Year"]
     show = [c for c in show if c in full.columns]
@@ -6383,7 +6395,7 @@ def _aad_photo_editor(row, i):
             data = up.getvalue()
         else:
             old = student_photo_file(row)
-            if old and st.toggle("✂️ Lagi hui photo edit karein", key=f"p1_aadS_phed_{phv}_{i}"):
+            if old and btn_check("✂️ Lagi hui photo edit karein", key=f"p1_aadS_phed_{phv}_{i}"):
                 try:
                     with open(old, "rb") as fh:
                         data = fh.read()
@@ -6391,7 +6403,7 @@ def _aad_photo_editor(row, i):
                     st.error(f"Photo khul nahi payi: {ex}")
         # 🗑️ lagi hui photo hatana (pehle tick, phir button — galti se na hate)
         if student_photo_file(row):
-            sure = st.checkbox("Haan, is student ki photo hatani hai", key=f"p1_aadS_phsure_{phv}_{i}")
+            sure = btn_check("Haan, is student ki photo hatani hai", key=f"p1_aadS_phsure_{phv}_{i}")
             if st.button("🗑️ Photo delete karein", disabled=not sure, use_container_width=True, key=f"p1_aadS_phdel_{phv}_{i}"):
                 try:
                     if student_photo_delete([row]):
@@ -6469,7 +6481,7 @@ def _p1_render_aadhar_search():
     q = c1.text_input("🔎 Khojein", key="p1_aadS_q", placeholder="Kuch bhi likhein — naam, pita/mata ka naam, Application No., Mobile, Aadhar ...").strip()
     where = c2.selectbox("Kis column me?", ["Sabhi columns"] + search_cols, key="p1_aadS_col")
     lim = c3.selectbox("Ek page me", [5, 10, 20], index=1, key="p1_aadS_lim")
-    only_empty = st.checkbox("Sirf jinka Aadhar baaki hai", value=False, key="p1_aadS_empty")
+    only_empty = btn_check("Sirf jinka Aadhar baaki hai", value=False, key="p1_aadS_empty")
 
     words = [w for w in q.casefold().split() if w]
     res = full[digs == ""] if only_empty else full
@@ -6806,7 +6818,7 @@ def _p1_render_match3_update():
         st.rerun()
     if len(src) < ss[nk] or any(v is None for v in src.values()):
         return
-    keep = st.checkbox("File me khali ho to purani value na hatayein", value=True, key="m3_keep")
+    keep = btn_check("File me khali ho to purani value na hatayein", value=True, key="m3_keep")
 
     index = {}
     for pos, r in pool.iterrows():
@@ -7935,7 +7947,7 @@ def _p1_render_photo_tab():
                     except Exception as e:
                         st.error(f"Photo save nahi hui: {e}")
             elif student_photo_file(rec):
-                if st.toggle("✂️ Maujooda photo edit karein (crop / rotate)", key=f"p2ph_edtog_{_pp}"):
+                if btn_check("✂️ Maujooda photo edit karein (crop / rotate)", key=f"p2ph_edtog_{_pp}"):
                     try:
                         with open(student_photo_file(rec), "rb") as _fh:
                             _edit_src = (_fh.read(), "old")
@@ -8764,7 +8776,7 @@ def _p9u_render(cfg, locked):
             q = f1.text_input("🔎 Search (naam / roll no. / enroll no.)", key="p9u_q").strip().casefold()
             fr = f2.selectbox("Result", ["All"] + sorted(set(res["Result"].replace("", "(khaali)"))), key="p9u_fres")
             so = f3.selectbox("Sort", ["Entry order", "Rank"], key="p9u_sort")
-            show_remark = st.checkbox("📝 Remark print / Excel me dikhayein", key="p9u_show_remark")
+            show_remark = btn_check("📝 Remark print / Excel me dikhayein", key="p9u_show_remark")
             v = res.copy()
             if q:
                 v = v[(v["Student Name"] + " " + v["Roll No."] + " " + v["Enroll No."]).str.casefold().str.contains(q, regex=False)]
@@ -8853,7 +8865,7 @@ def render_p9_result():
             q = f1.text_input("🔎 Search (naam / roll no.)", key="p9_q").strip().casefold()
             fr = f2.selectbox("Result", ["All", "Pass", "Fail", "Absent", "Incomplete", "Check"], key="p9_fres")
             so = f3.selectbox("Sort", ["Entry order", "Rank"], key="p9_sort")
-            show_remark = st.checkbox("📝 Remark print / Excel me dikhayein", key="p9_show_remark")
+            show_remark = btn_check("📝 Remark print / Excel me dikhayein", key="p9_show_remark")
             v = res.copy()
             if q:
                 v = v[(v["Student Name"] + " " + v["Roll No."] + " " + v["Father Name"]).str.casefold().str.contains(q, regex=False)]
@@ -8878,7 +8890,7 @@ def render_p9_result():
         if ok.empty:
             st.info("Marksheet ke liye kam se kam ek student ke poore marks save hone chahiye.")
         else:
-            allm = st.checkbox("Sabhi students ki marksheet ek saath (print ke liye)", key="p9_ms_all")
+            allm = btn_check("Sabhi students ki marksheet ek saath (print ke liye)", key="p9_ms_all")
             if allm:
                 rows = [r for _, r in ok.iterrows()]
             else:
@@ -10085,7 +10097,7 @@ else:
                     end_date = pd.to_datetime("2026-12-31")
 
                     if st.session_state.p2_show_date_filter_section:
-                        use_date_filter = st.checkbox("Enable Payment Date Range Filter (तारीख सीमा फ़िल्टर सक्रिय करें)", value=False, key="p2_enable_date_filter_secure_v18")
+                        use_date_filter = btn_check("Enable Payment Date Range Filter (तारीख सीमा फ़िल्टर सक्रिय करें)", value=False, key="p2_enable_date_filter_secure_v18")
 
                         if use_date_filter:
                             col_dt1, col_dt2 = st.columns(2)
@@ -12836,13 +12848,12 @@ body.blankmode #marksSet { display:none; }
                     st.rerun()
 
             if st.session_state.get("p15_show_header_branding", True):
+                # form ke andar button nahi chalta, isliye ye ON/OFF button form ke upar hai (Apply & Save se hi save hoga)
+                header_toggle = btn_check("Display Institutional Header Text Block",
+                                          value=bool(st.session_state.pre_login_config.get("show_header_text", True)))
                 with st.form(key="p15_landing_view_editor_form_secure"):
                     col_view1, col_view2 = st.columns(2)
                     with col_view1:
-                        header_toggle = st.checkbox(
-                            "Display Institutional Header Text Block", 
-                            value=bool(st.session_state.pre_login_config.get("show_header_text", True))
-                        )
                         mantra_text = st.text_input(
                             "Spiritual Invocation / Mantra Text:", 
                             value=str(st.session_state.pre_login_config.get("header_mantra", "ॐ श्री गुरवे नमः"))
@@ -13623,7 +13634,7 @@ body.blankmode #marksSet { display:none; }
                                     key="p15_find_replace_match_mode"
                                 )
                             with fr_opt2:
-                                fr_case_sensitive = st.checkbox("🔠 Case Sensitive (बड़े/छोटे अक्षर का फ़र्क़ माना जाए)", value=False, key="p15_find_replace_case_sensitive")
+                                fr_case_sensitive = btn_check("🔠 Case Sensitive (बड़े/छोटे अक्षर का फ़र्क़ माना जाए)", value=False, key="p15_find_replace_case_sensitive")
 
                             fr_exact_mode = fr_match_mode.startswith("🎯")
 
