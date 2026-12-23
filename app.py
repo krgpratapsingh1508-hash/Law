@@ -1109,6 +1109,12 @@ def _p7_teacher_sign_img(uri, height=34):
     return f'<img src="{uri}" style="height:{height}px;max-width:180px;object-fit:contain;vertical-align:bottom;">'
 
 
+def _p7_course_full(x):
+    """Branch + Year/Sem ek saath, jaise 'B.A. LL.B. 1st Year'."""
+    branch = re.sub(r"\s*\(Law\)\s*$", "", str(x.get("course", "") or "").strip(), flags=re.I)
+    return " ".join(v for v in (branch, str(x.get("scope", "") or "").strip()) if v)
+
+
 def _p7_teacher_card_html(sno, x, papers):
     """Saved list ka ek teacher — ID card jaisa design."""
     import html as _h
@@ -1128,7 +1134,9 @@ def _p7_teacher_card_html(sno, x, papers):
         return (f'<span style="display:inline-block;padding:4px 11px;border-radius:20px;background:{soft};border:1px solid {c2}33;'
                 f'color:{c1};font-size:12px;font-weight:600;line-height:1.4;">{icon} {e(text)}</span>')
 
-    chips = chip("🎓", x.get("course") or "सभी Branch") + chip("📅", x.get("scope") or "सभी Semester")
+    chips = chip("🎓", _p7_course_full(x) or "सभी Course")
+    if x.get("subject"):
+        chips += chip("📚", x.get("subject"))
     if not is_class:
         chips += chip("📘", ", ".join(papers) if papers else "सभी Papers")
     desig = str(x.get("designation", "") or "").strip()
@@ -7215,7 +7223,7 @@ def _p2_render_teacher_names_tab():
                 "S.No": _k + 1,
                 **{_h: str(_tn_saved[_k].get(_f, "") or "") for _f, _h in (
                     ("name", "Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
-                    ("course", "Branch"), ("scope", "Year/Sem"), ("paper", "Paper"), ("mobile", "Mobile"),
+                    ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("mobile", "Mobile"),
                     ("aadhar", "Aadhar"), ("pan", "PAN"), ("bank", "Bank"), ("account", "A/C No."),
                     ("ifsc", "IFSC"), ("place", "Place"))}} for _k in _show]), hide_index=True, use_container_width=True)
             if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
@@ -7235,7 +7243,7 @@ def _p2_render_teacher_names_tab():
             _c1, _c2, _c3 = st.columns([1, 1.4, 1])
             _r["type"] = _c1.selectbox("Type", _P7_TEACHER_ROLES, index=(_P7_TEACHER_ROLES.index(_r.get("type")) if _r.get("type") in _P7_TEACHER_ROLES else 1), key=_kp + "_type", disabled=_tn_dis)
             _co = _tn_sub_opts + ([_r.get("course")] if _r.get("course") and _r.get("course") not in _tn_sub_opts else [])
-            _r["course"] = _c2.selectbox("Branch/Subject (खाली = सभी)", _co, index=_co.index(_r.get("course") or ""), key=_kp + "_course", disabled=_tn_dis)
+            _r["course"] = _c2.selectbox("Branch (खाली = सभी)", _co, index=_co.index(_r.get("course") or ""), key=_kp + "_course", disabled=_tn_dis)
             _so = _tn_scope_opts + ([_r.get("scope")] if _r.get("scope") and _r.get("scope") not in _tn_scope_opts else [])
             _r["scope"] = _c3.selectbox("Semester/Year (खाली = सभी)", _so, index=_so.index(_r.get("scope") or ""), key=_kp + "_scope", disabled=_tn_dis)
 
@@ -7249,6 +7257,8 @@ def _p2_render_teacher_names_tab():
             else:
                 _r["paper"] = ""
                 st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
+
+            _r["subject"] = st.text_input("📚 Subject (खुद लिखें)", value=_r.get("subject", ""), key=_kp + "_subject", disabled=_tn_dis).strip()
 
             _d1, _d2, _d2b, _d3 = st.columns([1.1, 1.5, 1.1, 0.9])
             _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
@@ -7326,7 +7336,7 @@ def _p2_render_teacher_names_tab():
                            "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                            "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
                            "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or "",
-                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("mobile", "aadhar", "pan", "emp_id", "bank", "account", "ifsc")}})
+                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("subject", "mobile", "aadhar", "pan", "emp_id", "bank", "account", "ifsc")}})
         return _o
 
     if not _tn_can:
@@ -8012,8 +8022,8 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
             + ("<div class='tf-sp'></div>" if logo else "")
             + "</div><div class='tf-title'>Teacher Details Form</div>")
     groups = (
-        ("Teaching details", (("emp_id", "Employee ID"), ("course", "Branch / Subject"),
-                              ("scope", "Year / Semester"), ("paper", "Paper"))),
+        ("Teaching details", (("emp_id", "Employee ID"), ("course_full", "Course"),
+                              ("subject", "Subject"), ("paper", "Paper"))),
         ("Contact and identity", (("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
         ("Bank details", (("bank", "Bank Name"), ("account", "Bank A/C No."), ("ifsc", "IFSC Code"))),
     )
@@ -8022,6 +8032,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
     for sno, x in items:
         uri = str(x.get("photo", "") or "")
         photo = f"<img src='{uri}' alt=''>" if uri.startswith("data:image/") else "Photo"
+        x = {**x, "course_full": _p7_course_full(x)}
         body = ""
         for title, fields in groups:
             trs = "".join(f"<tr><th>{label}</th><td>{e(x.get(key))}</td></tr>"
