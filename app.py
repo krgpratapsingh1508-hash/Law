@@ -5233,18 +5233,35 @@ def _upd_make_backup(src_file, folder, prefix):
 # ---------- 📷 Student photos ka ZIP backup / restore ----------
 _PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
+def student_photo_backup_name(rec):
+    """Backup me photo ka naam: Enrollment No.; wo na ho to Admission Application Number. Dono na ho to ''."""
+    enr = str(rec["Enrollment No."]).strip() if "Enrollment No." in rec.index else ""
+    key = enr if enr and enr.lower() != "nan" else p1f_cce_app(rec)
+    return re.sub(r"[^\w-]+", "_", key).strip("_")
+
+def student_photo_backup_files():
+    """[(ZIP ke andar naam, disk path)] — Same Enrollment No. ki ek hi photo."""
+    out = {}
+    for _, r in load_live_data().iterrows():
+        f = student_photo_file(r)
+        if not f:
+            continue
+        name = student_photo_backup_name(r)
+        if name:
+            out.setdefault("student_photos/" + name + os.path.splitext(f)[1].lower(), f)
+        else:   # dono number khali: photo gum na ho, isliye alag folder me
+            out["student_photos_bina_number/" + os.path.basename(f)] = f
+    return sorted(out.items())
+
 def photos_backup_zip_bytes():
     """student_photos/ ki saari photos + Master Database ki CSV copy ek ZIP me. Return (zip_bytes, photo_count)."""
     import zipfile as _zf
     buf = io.BytesIO()
     n = 0
     with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED) as z:
-        if os.path.isdir(STUDENT_PHOTO_DIR):
-            for fn in sorted(os.listdir(STUDENT_PHOTO_DIR)):
-                fp = os.path.join(STUDENT_PHOTO_DIR, fn)
-                if os.path.isfile(fp) and fn.lower().endswith(_PHOTO_EXTS):
-                    z.write(fp, "student_photos/" + fn)
-                    n += 1
+        for arc, fp in student_photo_backup_files():
+            z.write(fp, arc)
+            n += 1
         if n and os.path.exists(DB_FILE):
             z.write(DB_FILE, "master_database.csv")
         teacher_files = _p7_teacher_image_files()
@@ -5428,7 +5445,7 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
         files = [("P15", inner_name, excel_bytes, None)]
         files += [("P15", "Teacher_Database.xlsx", _p7_teacher_excel(), None)]
         files += [("P15", arc, data, None) for arc, data in _p7_teacher_image_files()]
-        files += [("P15", "student_photos/" + n, None, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
+        files += [("P15", arc, None, fp) for arc, fp in student_photo_backup_files()]
         files += [("P7", "cce_mark_backups/" + n, None, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
         files += [("P14", "p14_data/" + n, None, n) for n, _, _ in p14_sig]
         files += [(pid, arc, None, path) for pid, arc, path in _p15_data_files()]
@@ -5488,6 +5505,12 @@ def photos_restore_from_zip(data):
         _open = lambda b: _zf.ZipFile(io.BytesIO(b))
     os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
     n = 0
+    targets = {}   # backup wala naam (Enrollment / Application No.) -> app ke andar ki photo file
+    db = load_live_data()
+    for _, r in db.iterrows():
+        key = student_photo_backup_name(r)
+        if key:
+            targets.setdefault(key, set()).add(p1f_photo_path(r))
     with _open(data) as z:
         try:
             z.setpassword(P15_ZIP_PASSWORD.encode("utf-8"))
@@ -5497,8 +5520,10 @@ def photos_restore_from_zip(data):
             name = os.path.basename(info.filename)
             if info.is_dir() or not name or name.startswith("._") or "__MACOSX" in info.filename or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename or "teacher_photos/" in info.filename or "teacher_signs/" in info.filename:
                 continue
-            with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
-                fh.write(z.read(info))
+            raw = z.read(info)
+            for target in targets.get(os.path.splitext(name)[0]) or [os.path.join(STUDENT_PHOTO_DIR, name)]:
+                with open(target, "wb") as fh:
+                    fh.write(raw)
             n += 1
     return n
 
