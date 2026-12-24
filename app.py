@@ -5233,31 +5233,18 @@ def _upd_make_backup(src_file, folder, prefix):
 # ---------- 📷 Student photos ka ZIP backup / restore ----------
 _PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
-def student_photo_backup_files():
-    """[(ZIP ke andar naam, disk path)] — har student ki photo uske Admission Application Number se."""
-    out = {}
-    db = load_live_data()
-    for _, r in db.iterrows():
-        f = student_photo_file(r)
-        if not f:
-            continue
-        new = p1f_photo_path(r)
-        if new:
-            arc = "student_photos/" + os.path.splitext(os.path.basename(new))[0] + os.path.splitext(f)[1].lower()
-        else:   # number hi nahi: photo gum na ho, isliye alag folder me
-            arc = "student_photos_bina_application_no/" + os.path.basename(f)
-        out[arc] = f
-    return sorted(out.items())
-
 def photos_backup_zip_bytes():
     """student_photos/ ki saari photos + Master Database ki CSV copy ek ZIP me. Return (zip_bytes, photo_count)."""
     import zipfile as _zf
     buf = io.BytesIO()
     n = 0
     with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED) as z:
-        for arc, fp in student_photo_backup_files():
-            z.write(fp, arc)
-            n += 1
+        if os.path.isdir(STUDENT_PHOTO_DIR):
+            for fn in sorted(os.listdir(STUDENT_PHOTO_DIR)):
+                fp = os.path.join(STUDENT_PHOTO_DIR, fn)
+                if os.path.isfile(fp) and fn.lower().endswith(_PHOTO_EXTS):
+                    z.write(fp, "student_photos/" + fn)
+                    n += 1
         if n and os.path.exists(DB_FILE):
             z.write(DB_FILE, "master_database.csv")
         teacher_files = _p7_teacher_image_files()
@@ -5441,7 +5428,7 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
         files = [("P15", inner_name, excel_bytes, None)]
         files += [("P15", "Teacher_Database.xlsx", _p7_teacher_excel(), None)]
         files += [("P15", arc, data, None) for arc, data in _p7_teacher_image_files()]
-        files += [("P15", arc, None, fp) for arc, fp in student_photo_backup_files()]
+        files += [("P15", "student_photos/" + n, None, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
         files += [("P7", "cce_mark_backups/" + n, None, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
         files += [("P14", "p14_data/" + n, None, n) for n, _, _ in p14_sig]
         files += [(pid, arc, None, path) for pid, arc, path in _p15_data_files()]
@@ -5510,16 +5497,8 @@ def photos_restore_from_zip(data):
             name = os.path.basename(info.filename)
             if info.is_dir() or not name or name.startswith("._") or "__MACOSX" in info.filename or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename or "teacher_photos/" in info.filename or "teacher_signs/" in info.filename:
                 continue
-            raw = z.read(info)
-            targets = [os.path.join(STUDENT_PHOTO_DIR, name)]
-            if name.startswith("ENR_"):
-                db = load_live_data()
-                new = [p1f_photo_path(r) for _, r in db.iterrows()
-                       if os.path.basename(_p1f_old_enr_path(r)) == name]
-                targets = [p for p in new if p] or targets
-            for target in targets:
-                with open(target, "wb") as fh:
-                    fh.write(raw)
+            with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
+                fh.write(z.read(info))
             n += 1
     return n
 
@@ -6787,8 +6766,6 @@ def _aad_photo_editor(row, i):
         if st.button("📷 Ye photo save karein", type="primary", use_container_width=True, key=k + "save"):
             try:
                 pp = p1f_photo_path(row)
-                if not pp:
-                    raise ValueError("Is student ka Admission Application Number khali hai — pehle number bharein, phir photo lagayein.")
                 os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
                 _p2ed_render(data, *args, size=350, hr=45 / 35).save(pp, "JPEG", quality=90)
                 student_photo_set_ref(pp, os.path.basename(pp))
@@ -7610,30 +7587,23 @@ def _p1f_legacy_photo_path(rec):
     return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
 
 def p1f_photo_path(rec):
-    """Photo file ka naam SIRF Admission Application Number. Number na ho to '' (nayi photo save nahi hogi)."""
-    app = p1f_cce_app(rec)
-    if not app:
-        return ""
-    name = re.sub(r"[^\w-]+", "_", app).strip("_")
-    return os.path.join(STUDENT_PHOTO_DIR, name + ".jpg") if name else ""
-
-def _p1f_old_enr_path(rec):
-    """Pehle Enrollment No. se bani photo (ENR_...) — sirf purani file dhoondhne ke liye."""
-    enr = str(rec["Enrollment No."]).strip() if "Enrollment No." in rec.index else ""
-    if not enr or enr.lower() == "nan":
-        return ""
-    return os.path.join(STUDENT_PHOTO_DIR, "ENR_" + (re.sub(r"[^\w-]+", "_", enr).strip("_") or "student") + ".jpg")
+    """Photo file — Enrollment No. se (jin students ka Enrollment No. same ho, unki photo bhi same / ek hi file).
+    Enrollment No. na ho to Application No. / Unique ID; dono na ho to naam + pita ka naam."""
+    get = lambda c: str(rec[c]).strip() if c in rec.index else ""
+    _enr = get("Enrollment No.")
+    if _enr and _enr.lower() != "nan":
+        return os.path.join(STUDENT_PHOTO_DIR, "ENR_" + (re.sub(r"[^\w-]+", "_", _enr).strip("_") or "student") + ".jpg")
+    key = (get("Admission Application Number") or get("Application Number") or get("Unique ID")
+           or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
+    return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
 
 def p1f_photo_save(data, path):
     """Photo ko seedha karke, passport size (35x45) me kaat kar chhoti JPG banakar save karta hai."""
     from PIL import Image, ImageOps
-    if not path:
-        raise ValueError("Is student ka Admission Application Number khali hai — pehle number bharein, phir photo lagayein.")
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
     im = ImageOps.fit(im, (350, 450), centering=(0.5, 0.35))
     os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
     im.save(path, "JPEG", quality=88)
-    student_photos_mirror(path)
 
 def p1f_photo_uri(path):
     if not os.path.exists(path):
@@ -7717,7 +7687,7 @@ def _own_photo_file(rec):
         q = os.path.join(STUDENT_PHOTO_DIR, os.path.basename(ref))
         if os.path.exists(q):
             return q
-    for q in (p1f_photo_path(rec), _p1f_legacy_photo_path(rec), _p1f_old_enr_path(rec)):
+    for q in (p1f_photo_path(rec), _p1f_legacy_photo_path(rec)):
         if os.path.exists(q):
             return q
     return ""
@@ -7755,9 +7725,9 @@ def student_photo_file(rec):
     p = p1f_photo_path(rec)
     if os.path.exists(p):
         return p
-    for p in (_p1f_legacy_photo_path(rec), _p1f_old_enr_path(rec)):    # purani photo
-        if p and os.path.exists(p):
-            return p
+    p = _p1f_legacy_photo_path(rec)    # purani (Application No. wali) photo
+    if os.path.exists(p):
+        return p
     # 🟢 Same Enrollment No. wale kisi bhi student ki photo — sabko wahi dikhti hai
     k = _enr_key(rec["Enrollment No."]) if "Enrollment No." in rec.index else ""
     return _enr_photo_map().get(k, "") if k else ""
@@ -7782,21 +7752,13 @@ def student_photos_keep_one():
     db = load_live_data()
     if db.empty or PHOTO_COL not in db.columns:
         return 0
-    import shutil
     keep, extra, changed = set(), set(), False
     for idx, r in db.iterrows():
         ref = str(r[PHOTO_COL]).strip()
         ref_path = os.path.join(STUDENT_PHOTO_DIR, os.path.basename(ref)) if ref and ref.lower() != "nan" else ""
-        new = p1f_photo_path(r)
-        own = [p for p in (new, ref_path, _p1f_legacy_photo_path(r), _p1f_old_enr_path(r)) if p and os.path.isfile(p)]
+        own = [p for p in (p1f_photo_path(r), ref_path, _p1f_legacy_photo_path(r)) if p and os.path.isfile(p)]
         if not own:
             continue
-        if new and own[0] != new:
-            try:
-                shutil.copy2(own[0], new)    # pehle copy, purani file baad me hategi
-                own.insert(0, new)
-            except OSError:
-                pass
         keep.add(os.path.abspath(own[0]))
         extra.update(os.path.abspath(p) for p in own[1:])
         if ref != os.path.basename(own[0]):
@@ -7814,24 +7776,8 @@ def student_photos_keep_one():
     _ENR_PHOTO_CACHE["sig"] = None
     return removed
 
-def student_photos_mirror(path):
-    """Same Enrollment No. wale students ko bhi yahi nayi photo, har ek ke apne Application No. wale naam se."""
-    import shutil
-    db = load_live_data()
-    if db.empty or "Enrollment No." not in db.columns or not os.path.isfile(path):
-        return
-    keys = {_enr_key(r["Enrollment No."]) for _, r in db.iterrows() if p1f_photo_path(r) == path} - {""}
-    for _, r in db.iterrows():
-        other = p1f_photo_path(r)
-        if other and other != path and _enr_key(r["Enrollment No."]) in keys:
-            shutil.copy2(path, other)
-
 def student_photo_set_ref(photo_path, ref):
     """Jis row ka photo-path 'photo_path' banta hai, uske 'Student Photo' column me ref (file naam) likho; ref='' se hata do."""
-    if not photo_path:
-        return 0
-    if ref:
-        student_photos_mirror(photo_path)
     db = load_live_data()
     if db.empty or PHOTO_COL not in db.columns:
         return 0
@@ -7849,9 +7795,6 @@ def student_photo_delete(recs):
     db = load_live_data()
     emap = _enr_photo_map()
     files = set()
-    keys = {_enr_key(r["Enrollment No."]) for r in recs if "Enrollment No." in r.index} - {""}
-    if keys and "Enrollment No." in db.columns:
-        recs = list(recs) + [r for _, r in db.iterrows() if _enr_key(r["Enrollment No."]) in keys]
     for r in recs:
         f = _own_photo_file(r)
         if f:
@@ -7905,14 +7848,6 @@ def p1f_cce_app(rec):
         if v and v.lower() != "nan":
             return v
     return ""
-
-# Pehli baar: purane naam (ENR_ wagairah) wali photos ko Application No. wale naam par le jao
-if not st.session_state.get("_photo_names_done"):
-    st.session_state["_photo_names_done"] = True
-    try:
-        student_photos_keep_one()
-    except Exception as _photo_name_err:
-        st.warning(f"Purani photos ke naam nahi badle ja sake: {_photo_name_err}")
 
 def p1f_cce_map():
     """{application no.: [saved CCE rows (dict)]} — Semester phir Paper ke kram me."""
@@ -8445,7 +8380,8 @@ def render_p1_master_list():
                     except Exception as e:
                         st.error(f"Photo save nahi hui: {e}")
                 if os.path.exists(_pp) and st.button("🗑️ Photo hatayein", key=f"p1m_photo_del_{_pp}"):
-                    student_photo_delete([rec])
+                    os.remove(_pp)
+                    student_photo_set_ref(_pp, "")
                     st.session_state[_vk] = st.session_state.get(_vk, 0) + 1
                     st.rerun()
                 _pf = student_photo_file(rec) or _pp
@@ -8660,8 +8596,6 @@ def _p2ph_editor(data, pp, ver_key, tag):
         st.image(pv, width=300, caption="Preview (final photo aisi dikhegi)")
         if st.button("💾 Edit ki hui photo save karein", type="primary", use_container_width=True, key=k + "save"):
             try:
-                if not pp:
-                    raise ValueError("Is student ka Admission Application Number khali hai — pehle number bharein, phir photo lagayein.")
                 fin = _p2ed_render(data, *args, size=350, grid=False, hr=45 / 35)
                 os.makedirs(STUDENT_PHOTO_DIR, exist_ok=True)
                 fin.save(pp, "JPEG", quality=90)
