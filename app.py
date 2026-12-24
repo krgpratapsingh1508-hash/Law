@@ -6139,14 +6139,43 @@ def _upd_changes(orig, edited, cols):
                 out.append((i, c, o, n))
     return out
 
+# ---------- 📞 Mobile No. jodne / hatane wale button ----------
+def _mob_add(key):
+    ids = st.session_state[key]
+    ids.append(max(ids, default=-1) + 1)
+
+def _mob_del(key, n):
+    st.session_state[key].remove(n)
+
+def _mob_editor(kp, m1, m2):
+    """Jitne chahein Mobile No. jodein / hatayein. Lautata hai (Mobile 1, baaki number, badla ya nahi).
+    Pehla number "Mobile Number" me, baaki sab comma se "Mobile Number 2" me save hote hain."""
+    def _split(v):
+        return [x.strip() for x in re.split(r"[,/;|]", str(v)) if x.strip()]
+    old = _split(m1) + _split(m2)
+    kp = f"{kp}_{abs(hash((m1, m2)))}"           # data badle to khane dobara bharein
+    key = kp + "_ids"
+    ids = st.session_state.setdefault(key, list(range(max(len(old), 1))))
+    new = []
+    for pos, n in enumerate(ids, 1):
+        a, b = st.columns([3, 1.3], vertical_alignment="bottom")
+        v = _upd_n(a.text_input(f"📞 Mobile No. {pos}", value=old[n] if n < len(old) else "", key=f"{kp}_{n}"))
+        b.button("🗑️ Hatayein", key=f"{kp}_del_{n}", on_click=_mob_del, args=(key, n), use_container_width=True)
+        new.extend(_split(v))
+    st.button("➕ Mobile No. jodein", key=kp + "_add", on_click=_mob_add, args=(key,), use_container_width=True)
+    changed = new != old
+    if not changed:
+        return m1, m2, False
+    return (new[0] if new else ""), ", ".join(new[1:]), True
+
 def _p1_render_mobile_edit():
-    """Ek student ke do Mobile No. — upar 1st, uske neeche 2nd."""
+    """Ek student ke Mobile No. — jodein, badlein ya hatayein."""
     ss = st.session_state
     full = load_live_data().reset_index(drop=True)
     if full.empty:
         return
     ver = ss.get("p1_mob_ver", 0)
-    with st.expander("📞 Mobile No. bharein — 1st aur uske neeche 2nd"):
+    with st.expander("📞 Mobile No. jodein / hatayein"):
         def _label(i):
             r = full.loc[i]
             return " · ".join(x for x in (_upd_n(r.get(c, "")) for c in ("Student Name", "Father Name", "Admission Application Number", "Roll No.")) if x)
@@ -6155,12 +6184,9 @@ def _p1_render_mobile_edit():
         if i is None:
             return
         m1, m2 = _upd_n(full.at[i, "Mobile Number"]), _upd_n(full.at[i, "Mobile Number 2"])
-        parts = [x.strip() for x in re.split(r"[,/;|]", m1) if x.strip()]
-        d1, d2 = (parts[0], ", ".join(parts[1:])) if len(parts) > 1 and not m2 else (m1, m2)   # "a, b" ek saath likha ho to alag
-        n1 = _upd_n(st.text_input("📞 Mobile No. 1", value=d1, key=f"p1_mob_1_{ver}_{i}"))
-        n2 = _upd_n(st.text_input("📞 Mobile No. 2", value=d2, key=f"p1_mob_2_{ver}_{i}"))
+        n1, n2, mob_changed = _mob_editor(f"p1_mob_{ver}_{i}", m1, m2)
         if st.button("💾 Mobile No. Save karein", type="primary", use_container_width=True,
-                     disabled=(n1, n2) == (m1, m2), key=f"p1_mob_save_{ver}_{i}"):
+                     disabled=not mob_changed, key=f"p1_mob_save_{ver}_{i}"):
             try:
                 _upd_make_backup(DB_FILE, MASTER_BACKUP_DIR, "Master DB Backup - ")
                 cur = load_live_data().reset_index(drop=True)
@@ -6898,13 +6924,9 @@ def _p1_render_aadhar_search():
             st.markdown(f"<div class='aad-live {'mid' if len(d) < 12 else 'bad'}'>⚠️ {e(err)}</div>", unsafe_allow_html=True)
         elif d and not unchanged:
             st.markdown(f"<div class='aad-live ok'>✔️ {e(_aadhar_fmt(d))} — sahi hai, Save kar sakte hain</div>", unsafe_allow_html=True)
-        # 📞 Mobile No. 1 aur uske neeche 2nd
+        # 📞 Mobile No. — jodein / hatayein
         m1, m2 = _upd_n(row.get("Mobile Number", "")), _upd_n(row.get("Mobile Number 2", ""))
-        parts = [x.strip() for x in re.split(r"[,/;|]", m1) if x.strip()]
-        d1, d2 = (parts[0], ", ".join(parts[1:])) if len(parts) > 1 and not m2 else (m1, m2)
-        n1 = _upd_n(st.text_input("📞 Mobile No. 1", value=d1, key=f"p1_aadS_m1_{ver}_{i}"))
-        n2 = _upd_n(st.text_input("📞 Mobile No. 2", value=d2, key=f"p1_aadS_m2_{ver}_{i}"))
-        mob_changed = (n1, n2) != (m1, m2)
+        n1, n2, mob_changed = _mob_editor(f"p1_aadS_m_{ver}_{i}", m1, m2)
         # Aadhar na badla ho to uski purani galti Mobile No. save karne se na roke
         blocked = bool(err) and not (unchanged and mob_changed)
         if k2.button("💾 Save", type="primary", use_container_width=True, disabled=blocked or (unchanged and not mob_changed), key=f"p1_aadS_save_{ver}_{i}"):
