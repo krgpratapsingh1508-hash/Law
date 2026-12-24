@@ -8730,8 +8730,9 @@ def _p1_render_photo_tab():
         _sel = []
         _reset_del = st.session_state.pop("p2ph_bulk_del_reset", False)
         if _reset_del:
-            st.session_state["p2ph_bulk_del_sel"] = []          # hatayi gayi photo wale students list se bhi saaf (widget se PEHLE)
-            st.session_state["p2ph_bulk_del_ok_sel"] = "No"
+            for _k in [k for k in st.session_state if str(k).startswith(("p2ph_bulk_del_sel", "p2ph_bulk_del_val_"))]:
+                del st.session_state[_k]          # hatayi gayi photo wale students list se bhi saaf (widget se PEHLE)
+            st.session_state["p2ph_bulk_del_ok_sel"] = "Not Confirmation"
         if _mode == "Chune hue students ki":
             _cols = [c for c in db.columns if c != PHOTO_COL]
             _col = st.selectbox("Column chunein (students is column se dhoondhein):", _cols,
@@ -8741,14 +8742,24 @@ def _p1_render_photo_tab():
                 v = str(db.at[i, _col]).strip()
                 v = v if v and v.lower() != "nan" else "(khali)"
                 return v if _col == "Student Name" else f"{v} | {_dl(i)}"
-            _has_sorted = sorted(_has, key=lambda i: _p1_nat_key(str(db.at[i, _col]).strip()))
-            _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has_sorted,
-                                  format_func=_dl if _col == "Student Name" else _dl_col, key="p2ph_bulk_del_sel")
-            _targets = _sel
+            def _val(i):
+                v = str(db.at[i, _col]).strip()
+                return v if v and v.lower() != "nan" else "(khali)"
+            _vals = sorted({_val(i) for i in _has}, key=_p1_nat_key) + ["All"]
+            _pickv = st.selectbox(f"{get_display_name(_col)} chunein:", _vals, index=len(_vals) - 1,
+                                  key=f"p2ph_bulk_del_val_{_col}")
+            _has_f = sorted((i for i in _has if _pickv == "All" or _val(i) == _pickv), key=lambda i: _p1_nat_key(_val(i)))
+            _fmt = _dl if _col == "Student Name" else _dl_col
+            _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has_f + [-1],
+                                  format_func=lambda i: f"✅ All — upar ke sabhi {len(_has_f)} students" if i == -1 else _fmt(i),
+                                  key=f"p2ph_bulk_del_sel_{_col}_{_pickv}")
+            _targets = _has_f if -1 in _sel else _sel
+            if _targets:
+                st.caption(f"{len(_targets)} students chune gaye hain.")
         else:
             _targets = _has
             st.warning(f"⚠️ Sabhi {len(_has)} students ki photo hat jayegi.")
-        _ok = (st.selectbox("Pakka hatani hai?", ["No", "Yes"], key="p2ph_bulk_del_ok_sel") == "Yes") if _targets else False
+        _ok = (st.selectbox("Pakka hatani hai?", ["Not Confirmation", "Confirmation"], key="p2ph_bulk_del_ok_sel") == "Confirmation") if _targets else False
         if st.button("🗑️ Photo hatayein", type="primary", key="p2ph_bulk_del_btn", disabled=not (_targets and _ok)):
             _n = student_photo_delete([db.loc[i] for i in _targets])
             st.session_state["p2ph_bulk_del_reset"] = True
