@@ -1059,6 +1059,114 @@ def _p7_teacher_save(d):
         pass
 
 
+def _p7_tn_name_key(x):
+    n = re.sub(r"[.\s]+", " ", str(x.get("name", "") or "")).strip().casefold()
+    return re.sub(r"^(?:(?:dr|prof|mr|mrs|ms|shri|smt|ku) )+", "", n)
+
+
+def _p7_tn_same_person(a, b):
+    """Do rows ek hi Teacher ki hain? Emp ID / Aadhar / PAN / Mobile mile to haan; inme se koi alag ho to nahi; warna naam se."""
+    differ = False
+    for f in ("emp_id", "aadhar", "pan", "mobile"):
+        va, vb = (re.sub(r"[\s-]", "", str(x.get(f, "") or "")).casefold() for x in (a, b))
+        if va and vb:
+            if va == vb:
+                return True
+            differ = True
+    return not differ and bool(_p7_tn_name_key(a)) and _p7_tn_name_key(a) == _p7_tn_name_key(b)
+
+
+def _p7_tn_groups(rows):
+    groups = []
+    for r in rows:
+        hit = [g for g in groups if any(_p7_tn_same_person(r, x) for x in g)]
+        merged = [x for g in hit for x in g] + [r]
+        groups = [g for g in groups if all(g is not h for h in hit)] + [merged]
+    return groups
+
+
+def _p7_teacher_one_photo(work, saved):
+    """Ek Teacher = ek hi photo aur ek hi sign. Jo abhi badla / hataya gaya wahi us Teacher ki sabhi rows me lagta hai (purana hat jata hai)."""
+    for group in _p7_tn_groups(work):
+        group = sorted(group, key=lambda r: r.get("_id", 0))
+        for f in ("photo", "sign"):
+            changed = []
+            for r in group:
+                i = r.get("_id", -1)
+                old = str(saved[i].get(f, "") or "") if 0 <= i < len(saved) else ""
+                if str(r.get(f, "") or "") != old:
+                    changed.append(str(r.get(f, "") or ""))
+            have = [r.get(f) for r in group if r.get(f)]
+            value = changed[-1] if changed else (have[-1] if have else "")
+            for r in group:
+                r[f] = value
+
+
+def _p7_teacher_people():
+    """[(file naam, photo uri, sign uri, rows)] — har Teacher ek hi baar."""
+    out, used = [], set()
+    rows = _p7_teacher_load().get("rows", [])
+    for group in _p7_tn_groups(rows):
+        base = re.sub(r"[^\w-]+", "_", str(group[0].get("name", "") or "")).strip("_") or "teacher"
+        stem, i = base, 2
+        while stem.lower() in used:
+            stem, i = f"{base}_{i}", i + 1
+        used.add(stem.lower())
+        photo = next((r["photo"] for r in reversed(group) if r.get("photo")), "")
+        sign = next((r["sign"] for r in reversed(group) if r.get("sign")), "")
+        out.append((stem, photo, sign, group))
+    return out
+
+
+def _p7_teacher_image_files():
+    """Backup ZIP ke liye: [(teacher_photos/x.jpg ya teacher_signs/x.png, bytes)]"""
+    out = []
+    for stem, photo, sign, _ in _p7_teacher_people():
+        for uri, folder, ext in ((photo, "teacher_photos", "jpg"), (sign, "teacher_signs", "png")):
+            if str(uri).startswith("data:image/"):
+                out.append((f"{folder}/{stem}.{ext}", base64.b64decode(uri.split(",", 1)[1])))
+    return out
+
+
+def _p7_teacher_excel():
+    cols = [("name", "Teacher Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
+            ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("place", "Place"),
+            ("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."), ("bank", "Bank Name"),
+            ("account", "Bank A/C No."), ("ifsc", "IFSC Code")]
+    data = []
+    for stem, photo, sign, group in _p7_teacher_people():
+        for r in group:
+            row = {"S.No.": len(data) + 1}
+            row.update({title: str(r.get(f, "") or "") for f, title in cols})
+            row["Photo File"] = f"teacher_photos/{stem}.jpg" if photo else ""
+            row["Sign File"] = f"teacher_signs/{stem}.png" if sign else ""
+            data.append(row)
+    names = ["S.No."] + [t for _, t in cols] + ["Photo File", "Sign File"]
+    return _p15_xlsx([("Teachers", pd.DataFrame(data, columns=names))])
+
+
+def _p7_teacher_images_restore(z):
+    """Khuli hui ZIP se teacher photo / sign (file naam se) wapas lagata hai. Return count."""
+    people = {stem.lower(): group for stem, _, _, group in _p7_teacher_people()}
+    n = 0
+    for info in z.infolist():
+        parts = info.filename.replace("\\", "/").split("/")
+        if info.is_dir() or len(parts) < 2 or parts[-2] not in ("teacher_photos", "teacher_signs") or info.file_size > 10 * 1024 * 1024:
+            continue
+        stem, ext = os.path.splitext(parts[-1])
+        group = people.get(stem.lower())
+        if not group:
+            continue
+        field, mime = ("photo", "jpeg") if parts[-2] == "teacher_photos" else ("sign", "png")
+        uri = f"data:image/{mime};base64," + base64.b64encode(z.read(info)).decode("ascii")
+        for r in group:
+            r[field] = uri
+        n += 1
+    if n:
+        _p7_teacher_save(_p7_teacher_load())
+    return n
+
+
 def _p7_teacher_photo_uri(data):
     """Faculty photo ko seedha karke passport size (35x45) me chhoti JPG banata hai. Photo JSON me hi rehti hai (backup ke saath jaati hai)."""
     import base64
@@ -5139,6 +5247,12 @@ def photos_backup_zip_bytes():
                     n += 1
         if n and os.path.exists(DB_FILE):
             z.write(DB_FILE, "master_database.csv")
+        teacher_files = _p7_teacher_image_files()
+        for arc, data in teacher_files:
+            z.writestr(arc, data)
+        if _p7_teacher_load().get("rows"):
+            z.writestr("Teacher_Database.xlsx", _p7_teacher_excel())
+        n += len(teacher_files)
     return buf.getvalue(), n
 
 P15_ZIP_PASSWORD = "15081999"
@@ -5312,6 +5426,8 @@ def _p15_zip_with_photos(excel_bytes, inner_name, photo_sig, db_mtime, cce_sig=(
                 z.write(path, full)
 
         files = [("P15", inner_name, excel_bytes, None)]
+        files += [("P15", "Teacher_Database.xlsx", _p7_teacher_excel(), None)]
+        files += [("P15", arc, data, None) for arc, data in _p7_teacher_image_files()]
         files += [("P15", "student_photos/" + n, None, os.path.join(STUDENT_PHOTO_DIR, n)) for n, _, _ in photo_sig]
         files += [("P7", "cce_mark_backups/" + n, None, os.path.join(CCE_BACKUP_DIR, n)) for n, _, _ in cce_sig]
         files += [("P14", "p14_data/" + n, None, n) for n, _, _ in p14_sig]
@@ -5379,7 +5495,7 @@ def photos_restore_from_zip(data):
             pass
         for info in z.infolist():
             name = os.path.basename(info.filename)
-            if info.is_dir() or not name or name.startswith("._") or "__MACOSX" in info.filename or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename:
+            if info.is_dir() or not name or name.startswith("._") or "__MACOSX" in info.filename or not name.lower().endswith(_PHOTO_EXTS) or info.file_size > 10 * 1024 * 1024 or "/settings/" in info.filename or "/syllabus_uploads/" in info.filename or "teacher_photos/" in info.filename or "teacher_signs/" in info.filename:
                 continue
             with open(os.path.join(STUDENT_PHOTO_DIR, name), "wb") as fh:
                 fh.write(z.read(info))
@@ -5562,6 +5678,9 @@ def _p1_render_photo_backup_ui(pfx):
         if confirm_select("Photos restore ki pushti chunein:", key=f"{pfx}_ok") and st.button("♻️ Photos restore karo", type="primary", key=f"{pfx}_go"):
             try:
                 _rn = photos_restore_from_zip(_up.getvalue())
+                import zipfile as _tzf
+                with _tzf.ZipFile(io.BytesIO(_up.getvalue())) as _tz:
+                    _rn += _p7_teacher_images_restore(_tz)
                 _sn = student_photo_sync_from_folder()
                 st.success(f"✅ {_rn} photos wapas aa gayi" + (f" aur {_sn} students ke 'Student Photo' column me darj hui." if _sn else "."))
             except Exception as e:
@@ -7365,6 +7484,7 @@ def _p2_render_teacher_names_tab():
             if not _tn_locked and _tn_ed:
                 _sv1, _sv2 = st.columns([2, 1])
                 if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
+                    _p7_teacher_one_photo(_tn_wk, _tn_saved)
                     _tn["rows"] = _tn_rows_from(_tn_wk)
                     _p7_teacher_save(_tn)
                     st.session_state["p7_teacher_ver"] = _tn_ver + 1
@@ -7380,6 +7500,7 @@ def _p2_render_teacher_names_tab():
                     st.rerun()
             else:
                 if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
+                    _p7_teacher_one_photo(_tn_wk, _tn_saved)
                     _tn["rows"] = _tn_rows_from(_tn_wk)
                     _tn["locked"] = True
                     _p7_teacher_save(_tn)
@@ -7626,6 +7747,35 @@ def p15_photo_uris(df):
     """df ki har row ke liye photo / logo data-URI (same index)."""
     return pd.Series([student_photo_or_logo_uri(r, 240) for _, r in df.iterrows()], index=df.index, dtype=object)
 
+def student_photos_keep_one():
+    """Har student ki ek hi photo file: nayi (Enrollment / Application No. wali) ho to purani files delete."""
+    db = load_live_data()
+    if db.empty or PHOTO_COL not in db.columns:
+        return 0
+    keep, extra, changed = set(), set(), False
+    for idx, r in db.iterrows():
+        ref = str(r[PHOTO_COL]).strip()
+        ref_path = os.path.join(STUDENT_PHOTO_DIR, os.path.basename(ref)) if ref and ref.lower() != "nan" else ""
+        own = [p for p in (p1f_photo_path(r), ref_path, _p1f_legacy_photo_path(r)) if p and os.path.isfile(p)]
+        if not own:
+            continue
+        keep.add(os.path.abspath(own[0]))
+        extra.update(os.path.abspath(p) for p in own[1:])
+        if ref != os.path.basename(own[0]):
+            db.at[idx, PHOTO_COL] = os.path.basename(own[0])
+            changed = True
+    removed = 0
+    for p in extra - keep:
+        try:
+            os.remove(p)
+            removed += 1
+        except OSError:
+            pass
+    if changed:
+        save_live_data(db)
+    _ENR_PHOTO_CACHE["sig"] = None
+    return removed
+
 def student_photo_set_ref(photo_path, ref):
     """Jis row ka photo-path 'photo_path' banta hai, uske 'Student Photo' column me ref (file naam) likho; ref='' se hata do."""
     db = load_live_data()
@@ -7635,6 +7785,8 @@ def student_photo_set_ref(photo_path, ref):
     if match.any() and (db.loc[match, PHOTO_COL].astype(str).str.strip() != ref).any():
         db.loc[match, PHOTO_COL] = ref
         save_live_data(db)
+    if ref:
+        student_photos_keep_one()
     return int(match.sum())
 
 def student_photo_delete(recs):
@@ -7682,6 +7834,8 @@ def student_photo_sync_from_folder(dry_run=False):
                 db.at[idx, PHOTO_COL] = os.path.basename(p)
     if n and not dry_run:
         save_live_data(db)
+    if not dry_run:
+        student_photos_keep_one()
     return n
 
 # ---------- 📝 Student Form me subject-wise CCE marks ----------
