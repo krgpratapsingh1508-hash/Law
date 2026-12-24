@@ -1131,7 +1131,7 @@ def _p7_teacher_image_files():
 def _p7_teacher_excel():
     cols = [("name", "Teacher Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
             ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("place", "Place"),
-            ("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."), ("bank", "Bank Name"),
+            ("mobile", "Mobile No."), ("email", "Email ID"), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."), ("bank", "Bank Name"),
             ("account", "Bank A/C No."), ("ifsc", "IFSC Code")]
     data = []
     for stem, photo, sign, group in _p7_teacher_people():
@@ -1260,7 +1260,7 @@ def _p7_teacher_card_html(sno, x, papers):
         return (f'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;{line}">'
                 f'<span style="color:#7b6f73;white-space:nowrap;">{icon}&nbsp; {label}</span>{v}</div>')
 
-    info = (row("📱", "Mobile", x.get("mobile")) + row("🪪", "Aadhar", aadhar)
+    info = (row("📱", "Mobile", x.get("mobile")) + row("📧", "Email", x.get("email")) + row("🪪", "Aadhar", aadhar)
             + row("💳", "PAN", x.get("pan"))
             + row("🏦", "Bank", x.get("bank")) + row("🔢", "A/C No.", x.get("account"))
             + row("🏷️", "IFSC", x.get("ifsc")) + row("📍", "Place", x.get("place"), True))
@@ -5409,7 +5409,7 @@ def _p15_panel_excels():
     if _tn_rows:
         _tn_df = pd.DataFrame([{"Type": r.get("type", ""), "Branch/Subject": r.get("course", ""), "Semester/Year": r.get("scope", ""),
                                 "Paper": r.get("paper", ""), "Designation": r.get("designation", ""), "Place": r.get("place", ""), "Teacher Name": r.get("name", ""),
-                                "Mobile No.": r.get("mobile", ""), "Aadhar Card No.": r.get("aadhar", ""), "PAN Card No.": r.get("pan", "")} for r in _tn_rows])
+                                "Mobile No.": r.get("mobile", ""), "Email ID": r.get("email", ""), "Aadhar Card No.": r.get("aadhar", ""), "PAN Card No.": r.get("pan", "")} for r in _tn_rows])
         out.append(("P7", "Teacher Names.xlsx", _p15_xlsx([("Teacher Names", _tn_df)])))
 
     p8 = p8_load()
@@ -7367,7 +7367,7 @@ def _p2_render_teacher_names_tab():
                 "S.No": _k + 1,
                 **{_h: str(_tn_saved[_k].get(_f, "") or "") for _f, _h in (
                     ("name", "Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
-                    ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("mobile", "Mobile"),
+                    ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("mobile", "Mobile"), ("email", "Email ID"),
                     ("aadhar", "Aadhar"), ("pan", "PAN"), ("bank", "Bank"), ("account", "A/C No."),
                     ("ifsc", "IFSC"), ("place", "Place"))}} for _k in _show]), hide_index=True, use_container_width=True)
             if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
@@ -7416,6 +7416,7 @@ def _p2_render_teacher_names_tab():
             # 🆔 Mobile / Aadhar / PAN (sirf record ke liye, Sign ke neeche nahi chhapte)
             _m1, _m2, _m3 = st.columns(3)
             _r["mobile"] = _m1.text_input("📱 Mobile No.", value=_r.get("mobile", ""), max_chars=14, key=_kp + "_mob", disabled=_tn_dis).strip()
+            _r["email"] = _m1.text_input("📧 Email ID", value=_r.get("email", ""), max_chars=100, key=_kp + "_email", disabled=_tn_dis).strip()
             _r["aadhar"] = _m2.text_input("🪪 Aadhar Card No.", value=_r.get("aadhar", ""), max_chars=14, key=_kp + "_aadhar", disabled=_tn_dis).strip()
             _r["pan"] = _m3.text_input("💳 PAN Card No.", value=_r.get("pan", ""), max_chars=10, key=_kp + "_pan", disabled=_tn_dis).strip().upper()
             _k1, _k2, _k3, _k4 = st.columns(4)
@@ -7427,6 +7428,8 @@ def _p2_render_teacher_names_tab():
                 _k4.warning("IFSC ऐसा होता है: SBIN0001234")
             if _r["mobile"] and not re.fullmatch(r"(\+?91)?[\s-]?\d{10}", _r["mobile"]):
                 _m1.warning("Mobile No. 10 अंकों का होना चाहिए।")
+            if _r["email"] and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", _r["email"]):
+                _m1.warning("Email ID ऐसी होती है: name@example.com")
             if _r["aadhar"] and not re.fullmatch(r"\d{12}", re.sub(r"[\s-]", "", _r["aadhar"])):
                 _m2.warning("Aadhar No. 12 अंकों का होना चाहिए।")
             if _r["pan"] and not re.fullmatch(r"[A-Z]{5}\d{4}[A-Z]", _r["pan"]):
@@ -7480,7 +7483,7 @@ def _p2_render_teacher_names_tab():
                            "paper": _r.get("paper", "") if _r["type"] == "Subject Teacher" else "",
                            "designation": _r.get("designation", "") or "", "place": " ".join(str(_r.get("place", "") or "").split()), "name": _nm,
                            "photo": _r.get("photo", "") or "", "sign": _r.get("sign", "") or "",
-                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("subject", "mobile", "aadhar", "pan", "emp_id", "bank", "account", "ifsc")}})
+                          **{_k: str(_r.get(_k, "") or "").strip() for _k in ("subject", "mobile", "email", "aadhar", "pan", "emp_id", "bank", "account", "ifsc")}})
         return _o
 
     if not _tn_can:
@@ -7492,7 +7495,7 @@ def _p2_render_teacher_names_tab():
                 if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
                     _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                     st.session_state[_tn_wk_key + "_next"] = _nid + 1
-                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "mobile": "", "aadhar": "", "pan": ""})
+                    _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "mobile": "", "email": "", "aadhar": "", "pan": ""})
                     _tn_ed.append(_nid)
                     st.rerun()
             with _a2:
@@ -8207,7 +8210,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
     groups = (
         ("Teaching details", (("emp_id", "Employee ID"), ("course_full", "Course"),
                               ("subject", "Subject"), ("paper", "Paper"))),
-        ("Contact and identity", (("mobile", "Mobile No."), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
+        ("Contact and identity", (("mobile", "Mobile No."), ("email", "Email ID"), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
         ("Bank details", (("bank", "Bank Name"), ("account", "Bank A/C No."), ("ifsc", "IFSC Code"))),
     )
     wm = f"<img class='tf-wm' src='{logo}' alt=''>" if logo else ""
