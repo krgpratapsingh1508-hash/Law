@@ -5235,8 +5235,8 @@ _PHOTO_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 
 def student_photo_backup_name(rec):
     """Backup me photo ka naam: Enrollment No.; wo na ho to Admission Application Number. Dono na ho to ''."""
-    enr = str(rec["Enrollment No."]).strip() if "Enrollment No." in rec.index else ""
-    key = enr if enr and enr.lower() != "nan" else p1f_cce_app(rec)
+    enr = _enr_value(rec["Enrollment No."]) if "Enrollment No." in rec.index else ""
+    key = enr or p1f_cce_app(rec)
     return re.sub(r"[^\w-]+", "_", key).strip("_")
 
 def student_photo_backup_files():
@@ -7611,12 +7611,17 @@ def _p1f_legacy_photo_path(rec):
            or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
     return os.path.join(STUDENT_PHOTO_DIR, (re.sub(r"[^\w-]+", "_", key).strip("_") or "student") + ".jpg")
 
+def _enr_value(v):
+    """Enrollment No. — khali, 'nan', '*' ya sirf nishaan (-, .) ho to ''."""
+    t = str(v or "").strip()
+    return t if t.lower() != "nan" and re.search(r"[^\W_]", t) else ""
+
 def p1f_photo_path(rec):
     """Photo file — Enrollment No. se (jin students ka Enrollment No. same ho, unki photo bhi same / ek hi file).
     Enrollment No. na ho to Application No. / Unique ID; dono na ho to naam + pita ka naam."""
     get = lambda c: str(rec[c]).strip() if c in rec.index else ""
-    _enr = get("Enrollment No.")
-    if _enr and _enr.lower() != "nan":
+    _enr = _enr_value(get("Enrollment No."))
+    if _enr:
         return os.path.join(STUDENT_PHOTO_DIR, "ENR_" + (re.sub(r"[^\w-]+", "_", _enr).strip("_") or "student") + ".jpg")
     key = (get("Admission Application Number") or get("Application Number") or get("Unique ID")
            or f"{get('Student Name')}_{get('Father Name')}_{get('Date of Birth')}")
@@ -7702,8 +7707,7 @@ def _photo_thumb_uri(path, mtime, size=64, passport=False):
 _ENR_PHOTO_CACHE = {"sig": None, "map": {}}
 
 def _enr_key(v):
-    t = re.sub(r"\s+", "", str(v or "")).upper()
-    return "" if t in ("", "NAN") else t
+    return re.sub(r"\s+", "", _enr_value(v)).upper()
 
 def _own_photo_file(rec):
     """Sirf is student ki apni photo (ref / Enrollment path / purana path) — jo file maujood ho."""
