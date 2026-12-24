@@ -7376,29 +7376,59 @@ def _p2_render_teacher_names_tab():
     _tn_ed = st.session_state.setdefault(_tn_ed_key, [])
     _tn_saved = _tn.get("rows", [])
 
-    # 📋 Pehle Type chunein, phir Teacher — dono list me "All" bhi hai
-    if _tn_saved:
+    # 📋 List — Unlock hone par isi table me sudharein aur naye Teacher jodein
+    _tn_cols = (("name", "Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
+                ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("address", "Address"),
+                ("mobile", "Mobile"), ("email", "Email ID"), ("aadhar", "Aadhar"), ("pan", "PAN"), ("bank", "Bank"),
+                ("account", "A/C No."), ("ifsc", "IFSC"), ("place", "Place"))
+    _tn_df = pd.DataFrame([{"S.No": _k + 1, **{_h: str(_t.get(_f, "") or "") for _f, _h in _tn_cols}}
+                           for _k, _t in enumerate(_tn_saved)], columns=["S.No"] + [_h for _, _h in _tn_cols])
+    _tn_grid = _tn_can and not _tn_locked and not _tn_ed     # Edit form khula ho to table sirf dekhne ke liye
+    _tn_src, _tn_dirty, _tn_errs = _tn_wk, False, []
+    if _tn_grid:
+        def _tn_choices(_base, _field):
+            return list(dict.fromkeys(list(_base) + [str(_t.get(_field, "") or "") for _t in _tn_saved]))
+        _tn_grid_key = f"p7tn_grid_{_tn_ver}"
+        st.caption("✍️ Table me hi likhein. Naya Teacher jodne ke liye table ke sabse neeche wali khali line par click karein, phir **💾 List Save करें** dabayein।")
+        _tn_out = st.data_editor(
+            _tn_df.astype({_h: str for _, _h in _tn_cols}), key=_tn_grid_key, num_rows="add", hide_index=True,
+            use_container_width=True, disabled=["S.No"],
+            column_config={
+                "Type": st.column_config.SelectboxColumn("Type", options=_P7_TEACHER_ROLES, default="Subject Teacher", required=True),
+                "Designation": st.column_config.SelectboxColumn("Designation", options=_tn_choices([""] + _tn_desig_opts, "designation")),
+                "Branch": st.column_config.SelectboxColumn("Branch", options=_tn_choices(_tn_sub_opts, "course")),
+                "Year/Sem": st.column_config.SelectboxColumn("Year/Sem", options=_tn_choices(_tn_scope_opts, "scope")),
+            })
+        _tn_state = st.session_state.get(_tn_grid_key) or {}
+        _tn_dirty = bool(_tn_state.get("edited_rows") or _tn_state.get("added_rows"))
+        if _tn_dirty:
+            _tn_src = []
+            for _k, _row in enumerate(_tn_out.to_dict("records")):
+                _vals = {_f: "" if pd.isna(_row.get(_h)) else str(_row.get(_h)).strip() for _f, _h in _tn_cols}
+                _vals["pan"], _vals["ifsc"] = _vals["pan"].upper(), _vals["ifsc"].upper()
+                _old = _tn_saved[_k] if _k < len(_tn_saved) else {}
+                if not _vals["name"]:
+                    if _old or any(_v for _f, _v in _vals.items() if _f != "type"):
+                        _tn_errs.append(f"Line {_k + 1} me Name khali hai।")
+                    continue
+                _vals["type"] = _vals["type"] or "Subject Teacher"
+                _tn_src.append({**_old, **_vals, "_id": _k})
+            for _msg in _tn_errs:
+                st.error(_msg)
+    elif _tn_saved:
+        st.dataframe(_tn_df, hide_index=True, use_container_width=True)
+
+    if _tn_saved and _tn_can and not _tn_locked:     # Lock me Edit button nahi dikhta
         def _tn_opt(_k):
-            if _k == -1:
-                return "All — सभी Teacher"
             _t = _tn_saved[_k]
             return f"{_k + 1}. {_t.get('name', '')} — {_t.get('type', '')} ({_t.get('scope', '') or 'सभी'})"
-        _show = list(range(len(_tn_saved)))     # P2 me poori list (filter sirf P1 me)
-        if _show:
-            st.dataframe(pd.DataFrame([{
-                "S.No": _k + 1,
-                **{_h: str(_tn_saved[_k].get(_f, "") or "") for _f, _h in (
-                    ("name", "Name"), ("type", "Type"), ("emp_id", "Employee ID"), ("designation", "Designation"),
-                    ("course", "Branch"), ("scope", "Year/Sem"), ("subject", "Subject"), ("paper", "Paper"), ("address", "Address"), ("mobile", "Mobile"), ("email", "Email ID"),
-                    ("aadhar", "Aadhar"), ("pan", "PAN"), ("bank", "Bank"), ("account", "A/C No."),
-                    ("ifsc", "IFSC"), ("place", "Place"))}} for _k in _show]), hide_index=True, use_container_width=True)
-            if not _tn_locked and _tn_can:     # Lock me Edit button nahi dikhta
-                _e1, _e2 = st.columns([3, 1])
-                _es = _e1.selectbox("✏️ Edit के लिए Teacher", _show, format_func=_tn_opt, key=f"p7tn_editpick_{_tn_ver}")
-                if _e2.button("✏️ Edit", key=f"p7tn_editbtn_{_tn_ver}", use_container_width=True) and _es not in _tn_ed:
-                    if any(_w_["_id"] == _es for _w_ in _tn_wk):
-                        _tn_ed.append(_es)
-                    st.rerun()
+        st.caption("📷 Photo / Signature lagane ke liye Teacher chunkar Edit dabayein।")
+        _e1, _e2 = st.columns([3, 1])
+        _es = _e1.selectbox("✏️ Edit के लिए Teacher", list(range(len(_tn_saved))), format_func=_tn_opt, key=f"p7tn_editpick_{_tn_ver}")
+        if _e2.button("✏️ Edit", key=f"p7tn_editbtn_{_tn_ver}", use_container_width=True, disabled=_tn_dirty) and _es not in _tn_ed:
+            if any(_w_["_id"] == _es for _w_ in _tn_wk):
+                _tn_ed.append(_es)
+            st.rerun()
 
     _tn_del = None
     for _r in ([] if _tn_locked else [_w_ for _w_ in _tn_wk if _w_["_id"] in _tn_ed]):
@@ -7515,7 +7545,7 @@ def _p2_render_teacher_names_tab():
         if not _tn_locked:
             _a1, _a2 = st.columns([1, 1.4])
             with _a1:
-                if st.button("➕ नया Teacher जोड़ें", key="p7_teacher_addrow", use_container_width=True):
+                if st.button("➕ नया Teacher जोड़ें (form)", key="p7_teacher_addrow", use_container_width=True, disabled=_tn_dirty):
                     _nid = st.session_state.get(_tn_wk_key + "_next", len(_tn_wk))
                     st.session_state[_tn_wk_key + "_next"] = _nid + 1
                     _tn_wk.append({"_id": _nid, "type": "Subject Teacher", "course": "", "scope": "", "paper": "", "designation": "", "place": "", "name": "", "address": "", "mobile": "", "email": "", "aadhar": "", "pan": ""})
@@ -7532,11 +7562,11 @@ def _p2_render_teacher_names_tab():
                     st.rerun()
         _tn_c1, _tn_c2 = st.columns(2)
         with _tn_c1:
-            if not _tn_locked and _tn_ed:
+            if not _tn_locked and (_tn_ed or _tn_dirty):
                 _sv1, _sv2 = st.columns([2, 1])
-                if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True):
-                    _p7_teacher_one_photo(_tn_wk, _tn_saved)
-                    _tn["rows"] = _tn_rows_from(_tn_wk)
+                if _sv1.button("💾 List Save करें", key="p7_teacher_save", use_container_width=True, disabled=bool(_tn_errs)):
+                    _p7_teacher_one_photo(_tn_src, _tn_saved)
+                    _tn["rows"] = _tn_rows_from(_tn_src)
                     _p7_teacher_save(_tn)
                     st.session_state["p7_teacher_ver"] = _tn_ver + 1
                     st.rerun()
@@ -7550,14 +7580,14 @@ def _p2_render_teacher_names_tab():
                     _p7_teacher_save(_tn)
                     st.rerun()
             else:
-                if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True):
-                    _p7_teacher_one_photo(_tn_wk, _tn_saved)
-                    _tn["rows"] = _tn_rows_from(_tn_wk)
+                if st.button("🔒 List Lock करें (नाम छपने लगेंगे)", key="p7_teacher_lock", type="primary", use_container_width=True, disabled=bool(_tn_errs)):
+                    _p7_teacher_one_photo(_tn_src, _tn_saved)
+                    _tn["rows"] = _tn_rows_from(_tn_src)
                     _tn["locked"] = True
                     _p7_teacher_save(_tn)
                     st.session_state["p7_teacher_ver"] = _tn_ver + 1
                     st.rerun()
-    st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव के लिए Teacher चुनकर ✏️ Edit दबाएँ; Lock करने पर नाम छपेंगे और Edit बंद हो जाएगा।")
+    st.caption("🔒 **Locked** — नाम Sign के नीचे छप रहे हैं।" if _tn_locked else "🔓 **Unlocked** — नाम अभी नहीं छपेंगे (सिर्फ़ Sign की लाइन)। बदलाव और नए Teacher सीधे table में लिखें; Lock करने पर नाम छपेंगे और table बंद हो जाएगी।")
 
 
 def _p1_render_data_update_tab():
