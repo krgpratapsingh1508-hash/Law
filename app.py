@@ -8733,7 +8733,17 @@ def _p1_render_photo_tab():
             st.session_state["p2ph_bulk_del_sel"] = []          # hatayi gayi photo wale students list se bhi saaf (widget se PEHLE)
             st.session_state["p2ph_bulk_del_ok_sel"] = "No"
         if _mode == "Chune hue students ki":
-            _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has, format_func=_dl, key="p2ph_bulk_del_sel")
+            _cols = [c for c in db.columns if c != PHOTO_COL]
+            _col = st.selectbox("Column chunein (students is column se dhoondhein):", _cols,
+                                index=_cols.index("Student Name") if "Student Name" in _cols else 0,
+                                format_func=get_display_name, key="p2ph_bulk_del_col")
+            def _dl_col(i):
+                v = str(db.at[i, _col]).strip()
+                v = v if v and v.lower() != "nan" else "(khali)"
+                return v if _col == "Student Name" else f"{v} | {_dl(i)}"
+            _has_sorted = sorted(_has, key=lambda i: _p1_nat_key(str(db.at[i, _col]).strip()))
+            _sel = st.multiselect("Students chunein (jinki photo hatani hai):", _has_sorted,
+                                  format_func=_dl if _col == "Student Name" else _dl_col, key="p2ph_bulk_del_sel")
             _targets = _sel
         else:
             _targets = _has
