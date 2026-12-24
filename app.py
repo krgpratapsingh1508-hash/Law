@@ -7323,6 +7323,71 @@ def _p1_render_match3_update():
         except Exception as e:
             st.error(f"Update fail hua: {e}")
 
+def _p7_tn_locked_table_html(rows):
+    """Lock hone ke baad wali Teacher list — sundar table."""
+    import html as _h
+
+    def e(v):
+        return _h.escape(str(v or "").strip())
+
+    def line(label, v, cls=""):
+        return f'<div class="ln {cls}"><i>{label}</i> {e(v)}</div>' if str(v or "").strip() else ""
+
+    dash = '<span class="no">—</span>'
+    body = ""
+    for n, x in enumerate(rows, 1):
+        name = str(x.get("name", "") or "").strip()
+        uri = str(x.get("photo", "") or "")
+        if uri.startswith("data:image/"):
+            face = f'<img class="ph" src="{e(uri)}" alt="">'
+        else:
+            words = [w for w in re.sub(r"^\s*(dr|mr|mrs|ms|prof|smt|shri|km)\b\.?", "", name, flags=re.I).split() if w]
+            face = f'<span class="ph ini">{e("".join(w[0] for w in (words[:1] + words[1:][-1:])).upper() or "?")}</span>'
+        cls_t = "c" if x.get("type") == "Class Teacher" else "s"
+        teacher = (f'<div class="who">{face}<div><div class="nm">{e(name)}</div>'
+                   f'<div class="ds">{e(x.get("designation"))}</div>'
+                   f'<span class="bd {cls_t}">{e(x.get("type"))}</span>'
+                   + line("ID", x.get("emp_id")) + '</div></div>')
+        course = _p7_course_full(x) or "सभी Course"
+        klass = (f'<div class="nm2">{e(course)}</div>' + line("📚", x.get("subject"))
+                 + line("📘", str(x.get("paper", "") or "").replace(",", ", ")))
+        contact = line("📱", x.get("mobile"), "big") + line("📧", x.get("email")) + line("🏠", x.get("address"))
+        ids = line("Aadhar", x.get("aadhar")) + line("PAN", x.get("pan"))
+        bank = line("🏦", x.get("bank")) + line("A/C", x.get("account")) + line("IFSC", x.get("ifsc"))
+        sign = _p7_teacher_sign_img(x.get("sign"), 36)
+        cells = (teacher, klass, contact or dash, ids or dash, bank or dash, e(x.get("place")) or dash, sign or dash)
+        body += f'<tr><td class="sn"><span>{n}</span></td>' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+
+    n_class = sum(1 for x in rows if x.get("type") == "Class Teacher")
+    css = (
+        "<style>"
+        ".tnl{border:1px solid #e3cfd5;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(90,20,34,.12);background:#fff;color:#2b2225;margin:6px 0 12px}"
+        ".tnl .hd{background:linear-gradient(120deg,#5A1422,#8e2940);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:3px solid #C39A3F}"
+        ".tnl .hd b{font-size:17px}.tnl .hd span{background:rgba(255,255,255,.16);border-radius:20px;padding:3px 12px;font-size:12px;margin-left:6px;display:inline-block}"
+        ".tnl .sc{overflow-x:auto}"
+        ".tnl table{width:100%;min-width:980px;border-collapse:collapse;margin:0;font-size:13px}"
+        ".tnl th{background:#f8eef0;color:#5A1422;text-align:left;padding:10px 12px;font-size:12px;letter-spacing:.3px;border:0;border-bottom:2px solid #C39A3F;white-space:nowrap}"
+        ".tnl td{padding:12px;border:0;border-bottom:1px solid #f0e4e7;border-right:1px solid #f6eef0;vertical-align:middle;text-align:left}"
+        ".tnl td:last-child{border-right:0}.tnl tbody tr:nth-child(even){background:#fdf9fa}.tnl tbody tr:hover{background:#fbf1e3}"
+        ".tnl .sn{text-align:center;width:44px}.tnl .sn span{display:inline-block;width:28px;height:28px;line-height:28px;border-radius:50%;background:#5A1422;color:#fff;font-weight:700;font-size:12px}"
+        ".tnl .who{display:flex;gap:11px;align-items:center;min-width:220px}"
+        ".tnl .ph{width:48px;height:60px;border-radius:9px;object-fit:cover;border:2px solid #C39A3F;flex:0 0 auto}"
+        ".tnl .ini{display:flex;align-items:center;justify-content:center;background:#fbeef2;color:#6d1233;font-weight:800;font-size:16px}"
+        ".tnl .nm{font-size:15px;font-weight:800;color:#3d0d17;line-height:1.3}.tnl .nm2{font-weight:700;margin-bottom:2px}"
+        ".tnl .ds{color:#8a7a7f;font-size:12px}"
+        ".tnl .bd{display:inline-block;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;margin-top:4px}"
+        ".tnl .bd.c{background:#fbeef2;color:#6d1233;border:1px solid #e7bfca}.tnl .bd.s{background:#eaf4f9;color:#0f3d5e;border:1px solid #bcd9e6}"
+        ".tnl .ln{line-height:1.6;overflow-wrap:anywhere;max-width:250px}.tnl .ln i{font-style:normal;color:#9b868c;font-size:11px;font-weight:700}"
+        ".tnl .big{font-weight:700;font-size:14px}.tnl .no{color:#c6b8bc}"
+        "</style>"
+    )
+    heads = ("S.No", "Teacher", "Class / Subject", "Contact", "Aadhar / PAN", "Bank Details", "Place", "Sign")
+    return (css + '<div class="tnl"><div class="hd"><b>👩‍🏫 Teacher List</b><div>'
+            f'<span>कुल {len(rows)}</span><span>Class Teacher {n_class}</span><span>Subject Teacher {len(rows) - n_class}</span></div></div>'
+            '<div class="sc"><table><thead><tr>' + "".join(f"<th>{h}</th>" for h in heads)
+            + f"</tr></thead><tbody>{body}</tbody></table></div></div>")
+
+
 # 👩‍🏫 P2 > 🔄 Data Update > Teacher Names (pehle P7 Data Entry Desk me tha)
 def _p2_render_teacher_names_tab():
     p7_authorized_db = exclude_inactive_students(live_db)
@@ -7415,6 +7480,8 @@ def _p2_render_teacher_names_tab():
                 _tn_src.append({**_old, **_vals, "_id": _k})
             for _msg in _tn_errs:
                 st.error(_msg)
+    elif _tn_saved and _tn_locked:
+        st.markdown(_p7_tn_locked_table_html(_tn_saved), unsafe_allow_html=True)
     elif _tn_saved:
         st.dataframe(_tn_df, hide_index=True, use_container_width=True)
 
