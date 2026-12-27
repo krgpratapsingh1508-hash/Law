@@ -9091,21 +9091,30 @@ def p13_dashboard_html(table, names, status):
 
 
 def p13_show_dashboard(table, names, status, key):
-    """सजे हुए गोल button से साल चुनें, फिर उसी साल का card।"""
+    """साल के button से साल चुनें, फिर उसी साल का card।"""
+    years = table["Session"].tolist()[::-1] + ["सभी साल"]  # नया साल पहले
+    state = key + "_pick"
+    if st.session_state.get(state) not in years:
+        st.session_state[state] = years[0]
+    chosen = st.session_state[state]
     box = ".st-key-" + key
+    active = f".stApp .st-key-{key}_y{years.index(chosen)} button"
     st.markdown(f"""<style>
-{box}{{background:linear-gradient(135deg,#3B0A14,#6E1F2F);border-radius:8px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(59,10,20,.22)}}
-.stApp {box} [data-testid="stWidgetLabel"] p{{color:#fff!important;font-size:17px;font-weight:800}}
-.stApp {box} [role="radiogroup"]{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}}
-.stApp {box} label[data-baseweb="radio"]{{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
-.stApp {box} label[data-baseweb="radio"]>div:first-child{{display:none}}
-.stApp {box} label[data-baseweb="radio"] p{{color:#fff!important;font-weight:800;font-size:16px}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#E9C989;border-color:#E9C989;box-shadow:0 4px 14px rgba(201,162,75,.55);transform:scale(1.06)}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#3B0A14!important}}
+{box}{{background:#4F111C;border-radius:8px;padding:14px;margin-top:14px;border-bottom:3px solid #B08D3C}}
+{box} [data-testid="stHorizontalBlock"]{{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;gap:8px!important}}
+{box} [data-testid="stHorizontalBlock"]>div{{flex:1 1 90px!important;min-width:90px!important;width:auto!important}}
+.stApp {box} button{{background:#FFFFFF!important;border:2px solid #FFFFFF!important;border-radius:8px!important;min-height:46px}}
+.stApp {box} button *{{color:#4F111C!important;-webkit-text-fill-color:#4F111C!important;font-size:17px!important;font-weight:800!important}}
+{active}{{background:#E9C989!important;border-color:#E9C989!important;box-shadow:0 0 0 3px #FFFFFF}}
 </style>""", unsafe_allow_html=True)
-    years = table["Session"].tolist()[::-1]  # नया साल पहले
     with st.container(key=key):
-        chosen = st.radio("📅 साल चुनें", years + ["सभी साल"], horizontal=True, key=key + "_pick")
+        st.markdown("<div style='color:#FFFFFF;font-size:18px;font-weight:800;margin-bottom:8px'>📅 साल चुनें</div>",
+                    unsafe_allow_html=True)
+        for i, (col, year) in enumerate(zip(st.columns(len(years)), years)):
+            with col, st.container(key=f"{key}_y{i}"):
+                if st.button(str(year), key=f"{key}_btn_{year}", use_container_width=True):
+                    st.session_state[state] = year
+                    st.rerun()
     keep = [chosen in ("सभी साल", item["Session"]) for item in status]
     st.markdown(p13_dashboard_html(table[keep], names, [item for item, k in zip(status, keep) if k]), unsafe_allow_html=True)
 
