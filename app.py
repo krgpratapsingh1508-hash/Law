@@ -8970,6 +8970,19 @@ def p13_write(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
+def p13_button(key, label, on):
+    """Toggle की जगह पूरा चौड़ा button। on=True → भरा हुआ maroon, वरना सफ़ेद।"""
+    box = f"p13btn_{'on' if on else 'off'}_{key}"
+    bg, fg = ("linear-gradient(135deg,#4F111C,#7A2336)", "#FFFFFF") if on else ("#FFFFFF", "#4F111C")
+    st.markdown(f"""<style>
+.stApp .st-key-{box} button{{background:{bg}!important;border:2px solid #B08D3C!important;border-radius:8px!important;padding:12px 18px!important;box-shadow:0 4px 12px rgba(59,10,20,.18)}}
+.stApp .st-key-{box} button p{{color:{fg}!important;font-size:17px!important;font-weight:700!important}}
+.stApp .st-key-{box} button:hover{{filter:brightness(1.08);transform:translateY(-1px)}}
+</style>""", unsafe_allow_html=True)
+    with st.container(key=box):
+        return st.button(label, key="btn_" + key, use_container_width=True)
+
+
 def p13_college_name():
     name = load_pre_login_config().get("system_title", "")
     return name or "College"
@@ -9160,7 +9173,12 @@ def p13_show_strength(key):
     report = table[["विषय", "Duration"] + heads + ["कुल"]].astype(object)
     report.loc[len(report) + len(df)] = ["कुल", ""] + [int(table[c].sum()) for c in heads] + [total]
     st.download_button("📥 Excel", p13_excel(report), f"students_{academic}.xlsx", key=key + "_excel")
-    if not st.toggle("🖨️ Print / PDF", key=key + "_print"):
+    state = key + "_print_open"
+    is_open = st.session_state.get(state, False)
+    if p13_button(key + "_print", "✖ Print / PDF बंद करें" if is_open else "🖨️ Print / PDF खोलें", is_open):
+        st.session_state[state] = not is_open
+        st.rerun()
+    if not is_open:
         return
     report.insert(0, "S. No.", list(range(1, len(report))) + [""])
     titles = [(p13_college_name(), 22, "#4F111C"), (f"विषय वार students — Academic Year {academic}", 17, "#4F111C")]
@@ -9313,9 +9331,11 @@ def render_p13_dashboard():
     st.header(f"📊 {get_panel_title('P13')}")
     p13_expander_css()
     saved = p13_read_ticks()
-    public = st.toggle("👁️ Login page पर दिखाएँ", value=saved.get("_public", True), key="p13_public")
-    if public != saved.get("_public", True):
-        p13_write({**saved, "_public": public})
+    public = saved.get("_public", True)
+    label = "👁️ Login page पर दिख रहा है (छिपाने के लिए दबाएँ)" if public else "🙈 Login page से छिपा है (दिखाने के लिए दबाएँ)"
+    if p13_button("public", label, public):
+        p13_write({**saved, "_public": not public})
+        st.rerun()
     with st.container(key="open_dash"), st.expander("📊 साल वार Data — देखने के लिए छुएँ", expanded=True):
         p13_data_dashboard_top()
     with st.container(key="open_str"), st.expander("👩‍🎓 विषय वार students — देखने के लिए छुएँ", expanded=True):
