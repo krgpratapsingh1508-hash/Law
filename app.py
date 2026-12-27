@@ -9042,6 +9042,36 @@ def p13_data_status(df):
     return rows
 
 
+P13_STATUS_MAIN = ("Regular", "EX-STUDENT", "Dropout")
+
+
+def p13_status_counts(df):
+    """{साल: {"UG": {status: गिनती}, "PG": {...}}}"""
+    status = df["Status"].map(lambda v: _upd_status_norm(v) or str(v).strip() or "खाली")
+    level = df["Degree"].map(lambda d: "Degree खाली" if not str(d).strip() else ("PG" if p13_is_pg(d) else "UG"))
+    out = {}
+    for year, lv, st_name in zip(p13_admission_year_of(df), level, status):
+        box = out.setdefault(year, {}).setdefault(lv, {})
+        box[st_name] = box.get(st_name, 0) + 1
+    return out
+
+
+def p13_status_parts(box):
+    """Regular, EX-STUDENT, Dropout हमेशा (0 भी); बाकी status हों तभी।"""
+    keys = list(P13_STATUS_MAIN) + sorted(k for k in box if k not in P13_STATUS_MAIN)
+    return [f"{k}: {box.get(k, 0)}" for k in keys]
+
+
+def p13_status_html(levels, html_lib):
+    order = ["UG", "PG"] + [k for k in levels if k not in ("UG", "PG")]
+    out = ""
+    for lv in order:
+        box = levels.get(lv, {})
+        chips = "".join(f"<span>{html_lib.escape(p)}</span>" for p in p13_status_parts(box))
+        out += f'<div class="dv-st"><em>{lv} ({sum(box.values())})</em>{chips}</div>'
+    return out
+
+
 def p13_dashboard_html(table, names, status):
     """हर साल का एक छोटा card: गोल प्रगति-चक्र, चार रंगीन खाने और Master का Status।"""
     import html as html_lib
@@ -9062,13 +9092,23 @@ def p13_dashboard_html(table, names, status):
 .dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:10px;overflow-wrap:anywhere}
 .dv-tile small{display:block;font-size:10px;font-weight:700}
 .dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF6DC;color:#8A5A00}.dv-tile.n{background:#F7F2F1;color:#8C7A7E}
-.dv-st{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.dv-st{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:9px}
+.dv-st em{font-style:normal;font-weight:800;font-size:12px;min-width:58px;color:#3B0A14}
+.dv-total{margin-bottom:12px}
 .dv-st span{background:#FFF6DC;color:#8A6414;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
 </style>"""
     kinds = (("Admission", "📝", "Admission"), ("Unique ID", "🆔", "Unique ID"), ("Enrollment", "🎓", "Enroll"),
              ("Roll No.", "🔢", "Roll No."), ("Promotion", "⬆️", "Promotion"))
     html = (css + '<div class="dv"><div class="dv-h"><b>📊 साल वार Data</b><div class="dv-key">'
-            '<span class="g">पूरा आ गया</span><span class="a">आधा</span><span class="n">बाकी</span></div></div><div class="dv-list">')
+            '<span class="g">पूरा आ गया</span><span class="a">आधा</span><span class="n">बाकी</span></div></div>')
+    if len(status) > 1:  # सभी साल का कुल
+        total = {}
+        for item in status:
+            for lv, box in item["_status"].items():
+                for k, v in box.items():
+                    total.setdefault(lv, {})[k] = total.get(lv, {}).get(k, 0) + v
+        html += f'<div class="dv-card dv-total"><div class="dv-year">कुल (सभी साल)</div>{p13_status_html(total, html_lib)}</div>'
+    html += '<div class="dv-list">'
     for item, (_, row) in reversed(list(zip(status, table.iterrows()))):  # नया साल सबसे ऊपर
         tiles, ready, left = "", 0, []
         for kind, icon, title in kinds:
@@ -9083,10 +9123,10 @@ def p13_dashboard_html(table, names, status):
         percent = ready * 100 // len(names)
         colour = "#22A06B" if percent == 100 else "#C9A24B"
         say = "🎉 सारा data आ गया" if not left else "बाकी: " + ", ".join(left)
-        states = "".join(f"<span>{html_lib.escape(part)}</span>" for part in row["Status"].split(", ") if part)
+        states = p13_status_html(item["_status"], html_lib)
         html += (f'<div class="dv-card"><div class="dv-top"><div class="dv-ring" style="background:conic-gradient({colour} {percent}%,#DFD3D5 0)">'
                  f'<span>{percent}%</span></div><div><div class="dv-year">{row["Session"]}</div><div class="dv-say">{say}</div></div></div>'
-                 f'<div class="dv-tiles">{tiles}</div><div class="dv-st">{states}</div></div>')
+                 f'<div class="dv-tiles">{tiles}</div>{states}</div>')
     return html + "</div></div>"
 
 
@@ -9269,9 +9309,11 @@ def p13_dashboard_table():
     names = [c for c in status[0] if c != "Session"]
     manual = p13_read_ticks()
     df = p13_load()  # Master के Status column की गिनती, साल वार
-    states = df["Status"].fillna("").str.strip().str.upper().replace("", "खाली")
-    by_year = states.groupby(p13_admission_year_of(df))
-    counts = {y: ", ".join(f"{k}: {v}" for k, v in part.value_counts().items()) for y, part in by_year}
+    by_year = p13_status_counts(df)
+    counts = {y: " | ".join(f"{lv} → " + ", ".join(p13_status_parts(box)) for lv, box in sorted(levels.items(), reverse=True))
+              for y, levels in by_year.items()}
+    for item in status:
+        item["_status"] = by_year.get(item["Session"], {})
     rows = []
     for n, item in enumerate(status, 1):
         ticks = {c: item[c][0] > 0 or c in manual.get(item["Session"], []) for c in names}
