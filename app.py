@@ -9148,6 +9148,47 @@ def p13_dashboard_html(table, names, status):
     return html + "</div></div>"
 
 
+def p13_year_report(status):
+    """Print के लिए table: हर साल की UG और PG की अलग line; 0 वाले status नहीं दिखते।"""
+    found = {k for item in status for box in item["_status"].values() for k, v in box.items() if v}
+    states = [k for k in P13_STATUS_MAIN if k in found] + sorted(found - set(P13_STATUS_MAIN))
+    kinds = (("Admission", "Admission"), ("Unique ID", "Unique ID"), ("Enrollment", "Enroll"),
+             ("Roll No.", "Roll No."), ("Promotion", "Promotion"))
+    rows = []
+    for item in reversed(status):  # नया साल सबसे ऊपर
+        levels = ["UG", "PG"] + [k for k in item["_status"] if k not in ("UG", "PG")]
+        for lv in levels:
+            box = item["_status"].get(lv, {})
+            if not sum(box.values()):
+                continue
+            row = {"साल": item["Session"], "UG / PG": lv}
+            for kind, title in kinds:
+                row[title] = item.get(f"{lv} {kind} Data", (0, 0))[0] or "—"
+            row.update({k: box.get(k) or "—" for k in states})
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def p13_year_print(status, chosen, key):
+    state = key + "_print_open"
+    is_open = st.session_state.get(state, False)
+    if p13_button(key + "_print", "✖ Print / PDF बंद करें" if is_open else "🖨️ Print / PDF खोलें", is_open):
+        st.session_state[state] = not is_open
+        st.rerun()
+    if not is_open:
+        return
+    report = p13_year_report(status)
+    if report.empty:
+        return st.info("इस साल का कोई data नहीं है।")
+    logo_file = _institute_logo_file()
+    logo = (get_image_base64(logo_file) if logo_file else "") or p13_college_logo()
+    titles = [("Institute of Law", 24, "#4F111C"),
+              ("Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", 17, "#4F111C"),
+              (f"साल वार Data — {chosen}", 15, "#4F111C")]
+    page = p13_print_page(report, titles, True, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, logo)
+    components.html(page, height=460, scrolling=True)
+
+
 def p13_show_dashboard(table, names, status, key):
     """साल के button से साल चुनें, फिर उसी साल का card।"""
     years = table["Session"].tolist()[::-1] + ["सभी साल"]  # नया साल पहले
@@ -9174,7 +9215,10 @@ def p13_show_dashboard(table, names, status, key):
                     st.session_state[state] = year
                     st.rerun()
     keep = [chosen in ("सभी साल", item["Session"]) for item in status]
-    st.markdown(p13_dashboard_html(table[keep], names, [item for item, k in zip(status, keep) if k]), unsafe_allow_html=True)
+    shown = [item for item, k in zip(status, keep) if k]
+    st.markdown(p13_dashboard_html(table[keep], names, shown), unsafe_allow_html=True)
+    if not key.startswith("login"):  # login से पहले सिर्फ़ देखना
+        p13_year_print(shown, chosen, key)
 
 
 def p13_strength_table(df, academic):
