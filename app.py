@@ -9148,6 +9148,13 @@ def p13_dashboard_html(table, names, status):
     return html + "</div></div>"
 
 
+def p13_print_titles(subtitle):
+    """Print header: पहले institute, उसके नीचे college, फिर list का नाम।"""
+    return [("Institute of Law", 24, "#4F111C"),
+            ("Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", 17, "#4F111C"),
+            (subtitle, 15, "#4F111C")]
+
+
 def p13_year_report(status):
     """Print के लिए table: हर साल की UG और PG की अलग line; 0 वाले status नहीं दिखते।"""
     found = {k for item in status for box in item["_status"].values() for k, v in box.items() if v}
@@ -9180,12 +9187,8 @@ def p13_year_print(status, chosen, key):
     report = p13_year_report(status)
     if report.empty:
         return st.info("इस साल का कोई data नहीं है।")
-    logo_file = _institute_logo_file()
-    logo = (get_image_base64(logo_file) if logo_file else "") or p13_college_logo()
-    titles = [("Institute of Law", 24, "#4F111C"),
-              ("Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", 17, "#4F111C"),
-              (f"साल वार Data — {chosen}", 15, "#4F111C")]
-    page = p13_print_page(report, titles, True, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, logo)
+    titles = p13_print_titles(f"साल वार Data — {chosen}")
+    page = p13_print_page(report, titles, True, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, _p8_logo_uri())
     components.html(page, height=460, scrolling=True)
 
 
@@ -9292,10 +9295,10 @@ def p13_show_strength(key):
     if not is_open:
         return
     report.insert(0, "S. No.", list(range(1, len(report))) + [""])
-    titles = [(p13_college_name(), 22, "#4F111C"), (f"विषय वार students — Academic Year {academic}", 17, "#4F111C")]
+    titles = p13_print_titles(f"विषय वार students — Academic Year {academic}")
     if length != "सभी":
         titles.append((f"Duration: {length} साल", 14, "#4F111C"))
-    page = p13_print_page(report, titles, len(heads) > 3, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, p13_college_logo())
+    page = p13_print_page(report, titles, len(heads) > 3, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, _p8_logo_uri())
     components.html(page, height=460, scrolling=True)
 
 
