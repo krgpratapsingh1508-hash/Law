@@ -8965,6 +8965,11 @@ def p13_read_ticks():
         return {}
 
 
+def p13_write(data):
+    with open(P13_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
 def p13_college_name():
     name = load_pre_login_config().get("system_title", "")
     return name or "College"
@@ -9028,24 +9033,24 @@ def p13_dashboard_html(table, names, status):
     """हर साल का एक छोटा card: गोल प्रगति-चक्र, चार रंगीन खाने और Master का Status।"""
     import html as html_lib
     css = """<style>
-.dv{margin:14px 0 8px;color:#243447}
-.dv-h{text-align:center;margin-bottom:10px}.dv-h b{display:block;font-size:22px;color:#243447}
+.dv{margin:14px 0 8px;color:#3B0A14}.dv-h b,.dv-year{font-family:'Newsreader','Noto Serif Devanagari',Georgia,serif!important}
+.dv-h{text-align:center;margin-bottom:10px;border-bottom:4px double #B08D3C;padding-bottom:8px}.dv-h b{display:block;font-size:22px;color:#3B0A14}
 .dv-key{display:flex;justify-content:center;gap:16px;font-size:13px;font-weight:700;margin-top:4px}
 .dv-key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px}
-.dv-key .g:before{background:#22A06B}.dv-key .a:before{background:#F5B82E}.dv-key .n:before{background:#C9D1DC}
+.dv-key .g:before{background:#22A06B}.dv-key .a:before{background:#C9A24B}.dv-key .n:before{background:#D9CBCE}
 .dv-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.dv-card{background:#fff;border-radius:22px;padding:12px;box-shadow:0 6px 20px rgba(36,52,71,.10)}
+.dv-card{background:#fff;border-top:3px solid #B08D3C;border-radius:8px;padding:12px;box-shadow:0 6px 20px rgba(59,10,20,.10)}
 .dv-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .dv-ring{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none}
 .dv-ring span{width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
-.dv-year{font-size:26px;font-weight:800;line-height:1.1}.dv-say{font-size:13px;font-weight:700;color:#66758A}
+.dv-year{font-size:26px;font-weight:800;line-height:1.1}.dv-say{font-size:13px;font-weight:700;color:#6B5B5F}
 .dv-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.dv-tile{border-radius:14px;padding:7px 2px;text-align:center;line-height:1.25}
+.dv-tile{border-radius:6px;padding:7px 2px;text-align:center;line-height:1.25}
 .dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:10px;overflow-wrap:anywhere}
 .dv-tile small{display:block;font-size:10px;font-weight:700}
-.dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF0C9;color:#8A5A00}.dv-tile.n{background:#EEF1F5;color:#8591A3}
+.dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF6DC;color:#8A5A00}.dv-tile.n{background:#F7F2F1;color:#8C7A7E}
 .dv-st{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
-.dv-st span{background:#EAF1FF;color:#1F4D8F;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
+.dv-st span{background:#FFF6DC;color:#8A6414;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
 </style>"""
     kinds = (("Admission", "📝", "Admission"), ("Unique ID", "🆔", "Unique ID"), ("Enrollment", "🎓", "Enroll"),
              ("Roll No.", "🔢", "Roll No."), ("Promotion", "⬆️", "Promotion"))
@@ -9063,10 +9068,10 @@ def p13_dashboard_html(table, names, status):
             lines = "".join(f"<small>{c[:2]} {item[c][0] or ('✔' if row[c] else '—')}</small>" for c in columns)
             tiles += f'<div class="dv-tile {look}"><i>{icon}</i><b>{title}</b>{lines}</div>'
         percent = ready * 100 // len(names)
-        colour = "#22A06B" if percent == 100 else "#F5B82E"
+        colour = "#22A06B" if percent == 100 else "#C9A24B"
         say = "🎉 सारा data आ गया" if not left else "बाकी: " + ", ".join(left)
         states = "".join(f"<span>{html_lib.escape(part)}</span>" for part in row["Status"].split(", ") if part)
-        html += (f'<div class="dv-card"><div class="dv-top"><div class="dv-ring" style="background:conic-gradient({colour} {percent}%,#E6EAF0 0)">'
+        html += (f'<div class="dv-card"><div class="dv-top"><div class="dv-ring" style="background:conic-gradient({colour} {percent}%,#DFD3D5 0)">'
                  f'<span>{percent}%</span></div><div><div class="dv-year">{row["Session"]}</div><div class="dv-say">{say}</div></div></div>'
                  f'<div class="dv-tiles">{tiles}</div><div class="dv-st">{states}</div></div>')
     return html + "</div></div>"
@@ -9076,14 +9081,14 @@ def p13_show_dashboard(table, names, status, key):
     """सजे हुए गोल button से साल चुनें, फिर उसी साल का card।"""
     box = ".st-key-" + key
     st.markdown(f"""<style>
-{box}{{background:linear-gradient(135deg,#243447,#3B5B85);border-radius:22px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(36,52,71,.22)}}
+{box}{{background:linear-gradient(135deg,#3B0A14,#6E1F2F);border-radius:8px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(59,10,20,.22)}}
 .stApp {box} [data-testid="stWidgetLabel"] p{{color:#fff!important;font-size:17px;font-weight:800}}
 .stApp {box} [role="radiogroup"]{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}}
 .stApp {box} label[data-baseweb="radio"]{{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
 .stApp {box} label[data-baseweb="radio"]>div:first-child{{display:none}}
 .stApp {box} label[data-baseweb="radio"] p{{color:#fff!important;font-weight:800;font-size:16px}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#FFD166;border-color:#FFD166;box-shadow:0 4px 14px rgba(255,209,102,.55);transform:scale(1.06)}}
-.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#243447!important}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#E9C989;border-color:#E9C989;box-shadow:0 4px 14px rgba(201,162,75,.55);transform:scale(1.06)}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#3B0A14!important}}
 </style>""", unsafe_allow_html=True)
     years = table["Session"].tolist()[::-1]  # नया साल पहले
     with st.container(key=key):
@@ -9118,15 +9123,15 @@ def p13_show_strength(key):
     if not years:
         return
     st.markdown("""<style>
-.sr-h{background:linear-gradient(135deg,#0F766E,#22A06B);border-radius:18px;padding:12px;text-align:center;margin:18px 0 8px}
-.stApp .sr-h b{color:#fff;font-size:20px}
-.sr{max-height:520px;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 6px 20px rgba(36,52,71,.12)}
+.sr-h{border-bottom:3px solid #B08D3C;background:linear-gradient(135deg,#4F111C,#22A06B);border-radius:8px;padding:12px;text-align:center;margin:18px 0 8px}
+.stApp .sr-h b{color:#fff!important;font-size:21px;font-family:'Newsreader','Noto Serif Devanagari',Georgia,serif}
+.sr{max-height:520px;overflow:auto;background:#fff;border-radius:8px;box-shadow:0 6px 20px rgba(59,10,20,.12)}
 .sr table{width:100%;border-collapse:collapse;margin:0}
-.sr th,.sr td{border:0!important;border-bottom:1px solid #E6EAF0!important;padding:8px 5px!important;text-align:center!important;color:#243447;font-size:14px}
-.sr th{position:sticky;top:0;background:#243447;color:#fff!important;font-size:12px}
+.sr th,.sr td{border:0!important;border-bottom:1px solid #DFD3D5!important;padding:8px 5px!important;text-align:center!important;color:#3B0A14;font-size:14px}
+.sr th{position:sticky;top:0;background:#4F111C!important;color:#fff!important;font-size:12px}
 .sr td.s{text-align:left!important;font-weight:700;padding-left:10px!important;font-size:13px}
-.sr td.z{color:#C9D1DC}.sr td.t{font-weight:800;background:#DDF5E9}
-.sr tr.all td{background:#FFF0C9;font-weight:800}
+.sr td.z{color:#D9CBCE}.sr td.t{font-weight:800;background:#DDF5E9}
+.sr tr.all td{background:#FFF6DC;font-weight:800}
 </style><div class="sr-h"><b>👩‍🎓 विषय वार students</b></div>""", unsafe_allow_html=True)
     a, b = st.columns(2)
     academic = a.selectbox("📅 Academic Year", years, key=key + "_year")
@@ -9150,15 +9155,17 @@ def p13_show_strength(key):
         html += f'<td class="t">{row["कुल"]}</td></tr>'
     html += '<tr class="all"><td class="s">कुल</td><td></td>' + "".join(f"<td>{int(table[c].sum())}</td>" for c in heads)
     st.markdown(html + f"<td>{total}</td></tr></table></div>", unsafe_allow_html=True)
+    if key.startswith("login"):  # login से पहले सिर्फ़ देखना
+        return
     report = table[["विषय", "Duration"] + heads + ["कुल"]].astype(object)
     report.loc[len(report) + len(df)] = ["कुल", ""] + [int(table[c].sum()) for c in heads] + [total]
     st.download_button("📥 Excel", p13_excel(report), f"students_{academic}.xlsx", key=key + "_excel")
     if not st.toggle("🖨️ Print / PDF", key=key + "_print"):
         return
     report.insert(0, "S. No.", list(range(1, len(report))) + [""])
-    titles = [(p13_college_name(), 22, "#0F2A4A"), (f"विषय वार students — Academic Year {academic}", 17, "#0F2A4A")]
+    titles = [(p13_college_name(), 22, "#4F111C"), (f"विषय वार students — Academic Year {academic}", 17, "#4F111C")]
     if length != "सभी":
-        titles.append((f"Duration: {length} साल", 14, "#0F2A4A"))
+        titles.append((f"Duration: {length} साल", 14, "#4F111C"))
     page = p13_print_page(report, titles, len(heads) > 3, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, p13_college_logo())
     components.html(page, height=460, scrolling=True)
 
@@ -9184,12 +9191,12 @@ def p13_print_page(table_df, titles, landscape, size, font, row_height, logo="")
 body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .photo{{width:55px;height:65px;object-fit:cover;display:inline-block}}div.photo{{border:1px dashed #999}}
 .logo{{width:85px;height:85px;object-fit:contain;flex:none}}.text{{flex:1}}
-.head{{display:flex;align-items:center;gap:12px;justify-content:center;border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
+.head{{display:flex;align-items:center;gap:12px;justify-content:center;border:2px solid #4F111C;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
 @page{{@bottom-center{{content:"Page No. " counter(page) " / " counter(pages);font-size:10px;font-family:Arial,sans-serif}}}}
 table{{width:100%;border-collapse:collapse;font-size:{size}px;margin-top:8px}}
 th,td{{border:1px solid #111;vertical-align:top;padding:4px 6px;text-align:left}}th{{background:#f2f2f2;text-align:center}}td{{height:{row_height}px}}td.c{{text-align:center}}
 thead{{display:table-header-group}}tr{{page-break-inside:avoid}}
-.noprint{{display:flex;gap:10px;flex-wrap:wrap}}button{{flex:1;min-width:200px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#0F2A4A;color:#fff;margin-bottom:10px;cursor:pointer}}
+.noprint{{display:flex;gap:10px;flex-wrap:wrap}}button{{flex:1;min-width:200px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#4F111C;color:#fff;margin-bottom:10px;cursor:pointer}}
 @media print{{.noprint{{display:none}}}}
 </style></head><body><div class="noprint"><button onclick="printList()">🖨️ Print List</button>
 <button onclick="printList()">📄 PDF Save करें</button></div>
@@ -9267,8 +9274,7 @@ def p13_data_dashboard_tools():
                              column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
         if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
             ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
-            with open(P13_FILE, "w", encoding="utf-8") as f:
-                json.dump(ticks, f, ensure_ascii=False, indent=2)
+            p13_write({**p13_read_ticks(), **ticks})
             st.success("Dashboard save हो गया।")
             st.rerun()
     st.download_button("📥 Dashboard Excel में", p13_excel(new.assign(**{c: new[c].map({True: "✔", False: ""}) for c in names})), "dashboard.xlsx")
@@ -9280,14 +9286,36 @@ def p13_data_dashboard_tools():
         else:
             st.dataframe(counts, hide_index=True, use_container_width=True)
 
+def p13_expander_css():
+    st.markdown("""<style>
+[class*="st-key-open_"] details{border:1px solid #DFD3D5!important;border-radius:8px!important;overflow:hidden}
+.st-key-open_dash summary,.st-key-open_str summary{background:#5E1626!important;border-bottom:3px solid #B08D3C}
+.stApp [class*="st-key-open_"] summary p{color:#fff!important;font-size:19px;font-weight:600;font-family:'Newsreader','Noto Serif Devanagari',Georgia,serif}
+.stApp [class*="st-key-open_"] summary svg,.stApp [class*="st-key-open_"] summary [data-testid="stIconMaterial"]{color:#E9C989!important;fill:#E9C989}
+</style>""", unsafe_allow_html=True)
+
+
+def p13_public_dashboard():
+    """Login से पहले: सिर्फ़ गिनती, किसी student की निजी जानकारी नहीं।"""
+    if not p13_read_ticks().get("_public", True):
+        return
+    status, table, names = p13_dashboard_table()
+    if table is None:
+        return
+    p13_expander_css()
+    with st.container(key="open_dash"), st.expander("📊 साल वार Data — देखने के लिए छुएँ"):
+        p13_show_dashboard(table, names, status, "login_year")
+    with st.container(key="open_str"), st.expander("👩‍🎓 विषय वार students — देखने के लिए छुएँ"):
+        p13_show_strength("login_str")
+
+
 def render_p13_dashboard():
     st.header(f"📊 {get_panel_title('P13')}")
-    st.markdown("""<style>
-.st-key-open_dash summary{background:linear-gradient(120deg,#243447,#3B5B85)!important}
-.st-key-open_str summary{background:linear-gradient(120deg,#0F766E,#22A06B)!important}
-.stApp [class*="st-key-open_"] summary p{color:#fff!important;font-size:18px;font-weight:800}
-.stApp [class*="st-key-open_"] summary svg,.stApp [class*="st-key-open_"] summary [data-testid="stIconMaterial"]{color:#fff!important;fill:#fff}
-</style>""", unsafe_allow_html=True)
+    p13_expander_css()
+    saved = p13_read_ticks()
+    public = st.toggle("👁️ Login page पर दिखाएँ", value=saved.get("_public", True), key="p13_public")
+    if public != saved.get("_public", True):
+        p13_write({**saved, "_public": public})
     with st.container(key="open_dash"), st.expander("📊 साल वार Data — देखने के लिए छुएँ", expanded=True):
         p13_data_dashboard_top()
     with st.container(key="open_str"), st.expander("👩‍🎓 विषय वार students — देखने के लिए छुएँ", expanded=True):
@@ -10972,6 +11000,8 @@ if st.session_state.user_role is None:
             {formatted_notice}
         </div>
     """, unsafe_allow_html=True)
+
+    p13_public_dashboard()   # 📊 login से पहले dashboard
 
     # ==========================================================
     # 📚 STUDENT SYLLABUS LOOKUP (बिना लॉगिन के, Desk Board पर ही)
