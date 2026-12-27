@@ -9045,9 +9045,27 @@ def p13_data_status(df):
 P13_STATUS_MAIN = ("Regular", "EX-STUDENT", "Dropout", "Passout")
 
 
+def p13_auto_dropout(df, status):
+    """Roll No. और Enrollment दोनों खाली → Dropout, पर तभी जब उसी साल + Degree के किसी और student में
+    Roll No. और Enrollment भरे हों। सिर्फ़ Regular / खाली status बदलता है; Master Data नहीं बदलता।"""
+    def filled(kind):
+        columns = [c for c in P13_DATA_KINDS[kind] if c in df.columns]
+        return df[columns].fillna("").apply(
+            lambda col: ~col.astype(str).str.strip().str.lower().isin(["", "nan", "none"])).any(axis=1)
+
+    roll, enroll = filled("Roll No."), filled("Enrollment")
+    year = p13_admission_year_of(df)
+    degree = df["Degree"].fillna("").str.lower().str.replace(r"[^a-z]", "", regex=True)
+    started = (roll.groupby([year, degree]).transform("any")
+               & enroll.groupby([year, degree]).transform("any"))
+    drop = started & ~roll & ~enroll & status.isin(["Regular", "खाली"]) & (year != "") & (degree != "")
+    return status.mask(drop, "Dropout")
+
+
 def p13_status_counts(df):
     """{साल: {"UG": {status: गिनती}, "PG": {...}}}"""
     status = df["Status"].map(lambda v: _upd_status_norm(v) or str(v).strip() or "खाली")
+    status = p13_auto_dropout(df, status)
     level = df["Degree"].map(lambda d: "Degree खाली" if not str(d).strip() else ("PG" if p13_is_pg(d) else "UG"))
     out = {}
     for year, lv, st_name in zip(p13_admission_year_of(df), level, status):
