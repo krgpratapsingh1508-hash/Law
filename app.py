@@ -9042,7 +9042,7 @@ def p13_data_status(df):
     return rows
 
 
-P13_STATUS_MAIN = ("Regular", "EX-STUDENT", "Dropout")
+P13_STATUS_MAIN = ("Regular", "EX-STUDENT", "Dropout", "Passout")
 
 
 def p13_status_counts(df):
@@ -9057,13 +9057,13 @@ def p13_status_counts(df):
 
 
 def p13_status_parts(box):
-    """Regular, EX-STUDENT, Dropout हमेशा (0 भी); बाकी status हों तभी।"""
+    """सिर्फ़ 0 से ज़्यादा वाले status; क्रम: Regular, EX-STUDENT, Dropout, Passout, फिर बाकी।"""
     keys = list(P13_STATUS_MAIN) + sorted(k for k in box if k not in P13_STATUS_MAIN)
-    return [f"{k}: {box.get(k, 0)}" for k in keys]
+    return [f"{k}: {box[k]}" for k in keys if box.get(k, 0) > 0]
 
 
 def p13_status_html(levels, html_lib):
-    order = ["UG", "PG"] + [k for k in levels if k not in ("UG", "PG")]
+    order = [k for k in ("UG", "PG") if k in levels] + [k for k in levels if k not in ("UG", "PG")]
     out = ""
     for lv in order:
         box = levels.get(lv, {})
