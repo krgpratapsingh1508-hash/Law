@@ -2645,7 +2645,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P9": "Exam Result", "P14": "Leave Application", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P9": "Exam Result", "P13": "Dashboard", "P14": "Leave Application", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -8946,6 +8946,356 @@ def _p1_render_photo_tab():
 
 
 # ==========================================================
+# 📊 P13: Dashboard (साल वार Data + विषय वार students) — data Master Database से
+# ==========================================================
+P13_FILE = "p13_settings.json"
+
+
+def p13_load():
+    """Master Database की copy, सब text (खाली = "")."""
+    df = load_live_data().copy().fillna("").astype(str)
+    return df.replace({"nan": "", "None": ""})
+
+
+def p13_read_ticks():
+    try:
+        with open(P13_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def p13_college_name():
+    name = load_pre_login_config().get("system_title", "")
+    return name or "College"
+
+
+def p13_college_logo():
+    return first_existing_logo_b64("logo pratap.png", load_pre_login_config().get("logo_path", "logo pratap.png")) or ""
+
+
+def p13_is_pg(degree):
+    d = str(degree).lower().replace(".", "").replace(" ", "")
+    return d.startswith(("m", "pg", "llm", "postgrad"))
+
+
+def p13_admission_year_of(df):
+    """हर row का Admission Year (4 अंक), न हो तो खाली।"""
+    return df["Admission Year"].str.extract(r"(20\d\d)")[0].fillna("")
+
+
+def p13_subject_names(df):
+    """हर row के लिए 'Degree (Branch)'।"""
+    degree = df["Degree"].str.replace(r"\([^)]*\)", "", regex=True).str.strip()
+    branch = df["Branch"].str.strip()
+    both = degree + " (" + branch + ")"
+    name = both.where((degree != "") & (branch != ""), degree.where(degree != "", branch))
+    return name.where(name != "", df["Subject"].str.strip())
+
+
+def p13_search_pattern(text):
+    """'ram, sita, laxman' → इनमें से कोई भी। सिर्फ़ number हों तो space से भी अलग।"""
+    parts = []
+    for part in re.split(r"[,;\n\t]+", text):
+        part = part.strip()
+        parts += part.split() if re.fullmatch(r"[\d\s]+", part) else [part]
+    return "|".join(re.escape(x) for x in parts if x)
+
+
+P13_DATA_KINDS = {"Admission": [], "Unique ID": ["Unique ID"], "Enrollment": ["Enrollment No.", "Application Enrollment No."],
+              "Roll No.": ["Roll No."], "Promotion": ["Promotion Status"]}
+
+
+def p13_data_status(df):
+    """साल और UG/PG वार: कितने students का कौन सा data भरा है।"""
+    years = p13_admission_year_of(df)
+    level = df["Degree"].map(lambda d: "" if not str(d).strip() else ("PG" if p13_is_pg(d) else "UG"))
+    found = [int(y) for y in years if y]
+    rows = []
+    for year in [str(y) for y in (range(min(found), max(found) + 1) if found else [])]:
+        row = {"Session": year}
+        for kind, columns in P13_DATA_KINDS.items():
+            for lv in ("UG", "PG"):
+                part = df[(years == year) & (level == lv)]
+                filled = len(part) if not columns else int(part[columns].fillna("").apply(
+                    lambda col: col.str.strip() != "").any(axis=1).sum())
+                row[f"{lv} {kind} Data"] = (filled, len(part))
+        rows.append(row)
+    return rows
+
+
+def p13_dashboard_html(table, names, status):
+    """हर साल का एक छोटा card: गोल प्रगति-चक्र, चार रंगीन खाने और Master का Status।"""
+    import html as html_lib
+    css = """<style>
+.dv{margin:14px 0 8px;color:#243447}
+.dv-h{text-align:center;margin-bottom:10px}.dv-h b{display:block;font-size:22px;color:#243447}
+.dv-key{display:flex;justify-content:center;gap:16px;font-size:13px;font-weight:700;margin-top:4px}
+.dv-key span:before{content:"";display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px}
+.dv-key .g:before{background:#22A06B}.dv-key .a:before{background:#F5B82E}.dv-key .n:before{background:#C9D1DC}
+.dv-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.dv-card{background:#fff;border-radius:22px;padding:12px;box-shadow:0 6px 20px rgba(36,52,71,.10)}
+.dv-top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.dv-ring{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;flex:none}
+.dv-ring span{width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.dv-year{font-size:26px;font-weight:800;line-height:1.1}.dv-say{font-size:13px;font-weight:700;color:#66758A}
+.dv-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.dv-tile{border-radius:14px;padding:7px 2px;text-align:center;line-height:1.25}
+.dv-tile i{display:block;font-style:normal;font-size:20px}.dv-tile b{display:block;font-size:10px;overflow-wrap:anywhere}
+.dv-tile small{display:block;font-size:10px;font-weight:700}
+.dv-tile.g{background:#DDF5E9;color:#11694A}.dv-tile.a{background:#FFF0C9;color:#8A5A00}.dv-tile.n{background:#EEF1F5;color:#8591A3}
+.dv-st{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.dv-st span{background:#EAF1FF;color:#1F4D8F;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800}
+</style>"""
+    kinds = (("Admission", "📝", "Admission"), ("Unique ID", "🆔", "Unique ID"), ("Enrollment", "🎓", "Enroll"),
+             ("Roll No.", "🔢", "Roll No."), ("Promotion", "⬆️", "Promotion"))
+    html = (css + '<div class="dv"><div class="dv-h"><b>📊 साल वार Data</b><div class="dv-key">'
+            '<span class="g">पूरा आ गया</span><span class="a">आधा</span><span class="n">बाकी</span></div></div><div class="dv-list">')
+    for item, (_, row) in reversed(list(zip(status, table.iterrows()))):  # नया साल सबसे ऊपर
+        tiles, ready, left = "", 0, []
+        for kind, icon, title in kinds:
+            columns = [f"UG {kind} Data", f"PG {kind} Data"]
+            have = sum(bool(row[c]) for c in columns)
+            look = ("n", "a", "g")[have]
+            ready += have
+            if have < 2:
+                left.append(title)
+            lines = "".join(f"<small>{c[:2]} {item[c][0] or ('✔' if row[c] else '—')}</small>" for c in columns)
+            tiles += f'<div class="dv-tile {look}"><i>{icon}</i><b>{title}</b>{lines}</div>'
+        percent = ready * 100 // len(names)
+        colour = "#22A06B" if percent == 100 else "#F5B82E"
+        say = "🎉 सारा data आ गया" if not left else "बाकी: " + ", ".join(left)
+        states = "".join(f"<span>{html_lib.escape(part)}</span>" for part in row["Status"].split(", ") if part)
+        html += (f'<div class="dv-card"><div class="dv-top"><div class="dv-ring" style="background:conic-gradient({colour} {percent}%,#E6EAF0 0)">'
+                 f'<span>{percent}%</span></div><div><div class="dv-year">{row["Session"]}</div><div class="dv-say">{say}</div></div></div>'
+                 f'<div class="dv-tiles">{tiles}</div><div class="dv-st">{states}</div></div>')
+    return html + "</div></div>"
+
+
+def p13_show_dashboard(table, names, status, key):
+    """सजे हुए गोल button से साल चुनें, फिर उसी साल का card।"""
+    box = ".st-key-" + key
+    st.markdown(f"""<style>
+{box}{{background:linear-gradient(135deg,#243447,#3B5B85);border-radius:22px;padding:14px 14px 6px;margin-top:14px;box-shadow:0 8px 22px rgba(36,52,71,.22)}}
+.stApp {box} [data-testid="stWidgetLabel"] p{{color:#fff!important;font-size:17px;font-weight:800}}
+.stApp {box} [role="radiogroup"]{{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}}
+.stApp {box} label[data-baseweb="radio"]{{margin:0;padding:7px 16px;border-radius:30px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.28);cursor:pointer}}
+.stApp {box} label[data-baseweb="radio"]>div:first-child{{display:none}}
+.stApp {box} label[data-baseweb="radio"] p{{color:#fff!important;font-weight:800;font-size:16px}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked){{background:#FFD166;border-color:#FFD166;box-shadow:0 4px 14px rgba(255,209,102,.55);transform:scale(1.06)}}
+.stApp {box} label[data-baseweb="radio"]:has(input:checked) p{{color:#243447!important}}
+</style>""", unsafe_allow_html=True)
+    years = table["Session"].tolist()[::-1]  # नया साल पहले
+    with st.container(key=key):
+        chosen = st.radio("📅 साल चुनें", years + ["सभी साल"], horizontal=True, key=key + "_pick")
+    keep = [chosen in ("सभी साल", item["Session"]) for item in status]
+    st.markdown(p13_dashboard_html(table[keep], names, [item for item, k in zip(status, keep) if k]), unsafe_allow_html=True)
+
+
+def p13_strength_table(df, academic):
+    """उस Academic Year में हर विषय के कितने students किस Year में हैं (Admission Year से गिनकर)।"""
+    admitted = pd.to_numeric(p13_admission_year_of(df), errors="coerce")
+    duration = pd.to_numeric(df["Duration"], errors="coerce")
+    number = academic - admitted + 1
+    live = (number >= 1) & (number <= duration) & ~df["Status"].fillna("").str.strip().str.upper().isin(["EX-STUDENT", "DROPOUT"])
+    part = df[live]
+    data = pd.DataFrame({"विषय": p13_subject_names(part).replace("", "(विषय खाली)"),
+                         "Duration": duration[live].astype(int), "Year": number[live].astype(int)})
+    if data.empty:
+        return pd.DataFrame(columns=["विषय", "Duration", "कुल"])
+    table = data.groupby(["विषय", "Duration", "Year"]).size().unstack(fill_value=0)
+    table = table.reindex(columns=range(1, int(data["Duration"].max()) + 1), fill_value=0)
+    table.columns = [{1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th") + " Year" for n in table.columns]
+    table["कुल"] = table.sum(axis=1)
+    return table.reset_index()
+
+
+def p13_show_strength(key):
+    """Academic Year और Duration चुनकर विषय वार students की संख्या।"""
+    import html as html_lib
+    df = p13_load()
+    years = sorted({int(y) for y in p13_admission_year_of(df) if y}, reverse=True)
+    if not years:
+        return
+    st.markdown("""<style>
+.sr-h{background:linear-gradient(135deg,#0F766E,#22A06B);border-radius:18px;padding:12px;text-align:center;margin:18px 0 8px}
+.stApp .sr-h b{color:#fff;font-size:20px}
+.sr{max-height:520px;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 6px 20px rgba(36,52,71,.12)}
+.sr table{width:100%;border-collapse:collapse;margin:0}
+.sr th,.sr td{border:0!important;border-bottom:1px solid #E6EAF0!important;padding:8px 5px!important;text-align:center!important;color:#243447;font-size:14px}
+.sr th{position:sticky;top:0;background:#243447;color:#fff!important;font-size:12px}
+.sr td.s{text-align:left!important;font-weight:700;padding-left:10px!important;font-size:13px}
+.sr td.z{color:#C9D1DC}.sr td.t{font-weight:800;background:#DDF5E9}
+.sr tr.all td{background:#FFF0C9;font-weight:800}
+</style><div class="sr-h"><b>👩‍🎓 विषय वार students</b></div>""", unsafe_allow_html=True)
+    a, b = st.columns(2)
+    academic = a.selectbox("📅 Academic Year", years, key=key + "_year")
+    table = p13_strength_table(df, academic)
+    length = b.selectbox("⏳ Duration (साल)", ["सभी"] + sorted(set(table["Duration"])), key=key + "_dur")
+    pattern = p13_search_pattern(st.text_input("🔎 विषय खोजें", key=key + "_find", placeholder="जैसे B.A., HISTORY"))
+    if length != "सभी":
+        table = table[table["Duration"] == length]
+    if pattern:
+        table = table[table["विषय"].str.contains(pattern, case=False)]
+    if table.empty:
+        return st.info("इस चुनाव में कोई student नहीं है।")
+    heads = [c for c in table.columns if c.endswith(" Year")][:int(table["Duration"].max())]  # 1st से Duration तक
+    total = int(table["कुल"].sum())
+    st.caption(f"{academic} में {len(table)} विषय, कुल {total} students पढ़ रहे हैं।")
+    html = ('<div class="sr"><table><tr><th>विषय</th><th>Duration</th>' + "".join(f"<th>{c}</th>" for c in heads)
+            + "<th>कुल</th></tr>")
+    for _, row in table.iterrows():
+        html += f'<tr><td class="s">{html_lib.escape(str(row["विषय"]))}</td><td>{row["Duration"]}</td>'
+        html += "".join(f'<td class="{"" if row[c] else "z"}">{row[c]}</td>' for c in heads)
+        html += f'<td class="t">{row["कुल"]}</td></tr>'
+    html += '<tr class="all"><td class="s">कुल</td><td></td>' + "".join(f"<td>{int(table[c].sum())}</td>" for c in heads)
+    st.markdown(html + f"<td>{total}</td></tr></table></div>", unsafe_allow_html=True)
+    report = table[["विषय", "Duration"] + heads + ["कुल"]].astype(object)
+    report.loc[len(report) + len(df)] = ["कुल", ""] + [int(table[c].sum()) for c in heads] + [total]
+    st.download_button("📥 Excel", p13_excel(report), f"students_{academic}.xlsx", key=key + "_excel")
+    if not st.toggle("🖨️ Print / PDF", key=key + "_print"):
+        return
+    report.insert(0, "S. No.", list(range(1, len(report))) + [""])
+    titles = [(p13_college_name(), 22, "#0F2A4A"), (f"विषय वार students — Academic Year {academic}", 17, "#0F2A4A")]
+    if length != "सभी":
+        titles.append((f"Duration: {length} साल", 14, "#0F2A4A"))
+    page = p13_print_page(report, titles, len(heads) > 3, 12, "'Mukta', 'Noto Sans Devanagari', sans-serif", 20, p13_college_logo())
+    components.html(page, height=460, scrolling=True)
+
+
+def p13_print_page(table_df, titles, landscape, size, font, row_height, logo=""):
+    import html
+    """प्रिंट / PDF के लिए पूरा पन्ना: heading हर पेज की table के साथ।"""
+    e = lambda v: html.escape(str(v))
+    heads = "".join(f"<th>{e(c)}</th>" for c in table_df.columns)
+    def cell(c, v):
+        if c == "Photo":  # फ़ोटो न हो तो चिपकाने के लिए खाली box
+            return f"<td class='c'>{f'<img class=photo src={v}>' if v else '<div class=photo></div>'}</td>"
+        return f"<td class='{'c' if c == 'S. No.' or str(v).isdigit() else ''}'>{e(v)}</td>"
+
+    rows = "".join("<tr>" + "".join(cell(c, v) for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
+    top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
+    if logo:  # logo बाईं तरफ़, text बीच में
+        top = f"<img class='logo' src='{logo}' alt=''><div class='text'>{top}</div><span class='logo'></span>"
+    else:  # logo न हो तो भी heading की lines एक के नीचे एक
+        top = f"<div class='text'>{top}</div>"
+    return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
+@page{{size:A4 {'landscape' if landscape else 'portrait'};margin:9mm}}
+body{{font-family:{font};margin:0;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.photo{{width:55px;height:65px;object-fit:cover;display:inline-block}}div.photo{{border:1px dashed #999}}
+.logo{{width:85px;height:85px;object-fit:contain;flex:none}}.text{{flex:1}}
+.head{{display:flex;align-items:center;gap:12px;justify-content:center;border:2px solid #0F2A4A;background:#EEF2F8;border-radius:6px;padding:14px;text-align:center;margin-bottom:12px}}
+@page{{@bottom-center{{content:"Page No. " counter(page) " / " counter(pages);font-size:10px;font-family:Arial,sans-serif}}}}
+table{{width:100%;border-collapse:collapse;font-size:{size}px;margin-top:8px}}
+th,td{{border:1px solid #111;vertical-align:top;padding:4px 6px;text-align:left}}th{{background:#f2f2f2;text-align:center}}td{{height:{row_height}px}}td.c{{text-align:center}}
+thead{{display:table-header-group}}tr{{page-break-inside:avoid}}
+.noprint{{display:flex;gap:10px;flex-wrap:wrap}}button{{flex:1;min-width:200px;padding:13px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#0F2A4A;color:#fff;margin-bottom:10px;cursor:pointer}}
+@media print{{.noprint{{display:none}}}}
+</style></head><body><div class="noprint"><button onclick="printList()">🖨️ Print List</button>
+<button onclick="printList()">📄 PDF Save करें</button></div>
+<script>
+function printList() {{
+  try {{
+    var parent = window.parent.document, frame = parent.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    parent.body.appendChild(frame);
+    var doc = frame.contentWindow.document;
+    doc.open(); doc.write('<!DOCTYPE html>' + document.documentElement.outerHTML); doc.close();
+    setTimeout(function () {{ frame.contentWindow.focus(); frame.contentWindow.print(); }}, 400);
+    setTimeout(function () {{ parent.body.removeChild(frame); }}, 60000);
+  }} catch (error) {{ window.focus(); window.print(); }}
+}}
+</script>
+<div class="head">{top}</div>
+<table><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></body></html>"""
+
+
+def p13_excel(df):
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False)
+        sheet = writer.sheets["Sheet1"]
+        sheet.freeze_panes = "A2"
+        if len(df.columns):
+            sheet.auto_filter.ref = sheet.dimensions
+        for n, col in enumerate(df.columns, 1):
+            sheet.cell(1, n).font = Font(bold=True, color="5A1F06")
+            sheet.cell(1, n).fill = PatternFill("solid", fgColor="FFD166")
+            sheet.column_dimensions[get_column_letter(n)].width = min(max(len(str(col)) + 4, 14), 40)
+    return buf.getvalue()
+
+
+def p13_dashboard_table():
+    """(हर साल की स्थिति, ✔ वाली table, column के नाम)। Master में साल न हो तो (None, None, None)।"""
+    status = p13_data_status(p13_load())
+    if not status:
+        return None, None, None
+    names = [c for c in status[0] if c != "Session"]
+    manual = p13_read_ticks()
+    df = p13_load()  # Master के Status column की गिनती, साल वार
+    states = df["Status"].fillna("").str.strip().str.upper().replace("", "खाली")
+    by_year = states.groupby(p13_admission_year_of(df))
+    counts = {y: ", ".join(f"{k}: {v}" for k, v in part.value_counts().items()) for y, part in by_year}
+    rows = []
+    for n, item in enumerate(status, 1):
+        ticks = {c: item[c][0] > 0 or c in manual.get(item["Session"], []) for c in names}
+        left = [c.replace(" Data", "") for c in names if not ticks[c]]
+        rows.append({"S. No.": n, "Session": item["Session"], **ticks, "Done": sum(ticks.values()),
+                     "बाकी": ", ".join(left) or "✅ पूरा",
+                     "Status": counts.get(item["Session"], "")})
+    return status, pd.DataFrame(rows), names
+
+
+def p13_data_dashboard_top():
+    """हर साल का कौन सा data आ गया: app के data से अपने आप ✔, बाहर वाला data हाथ से ✔।"""
+    status, table, names = p13_dashboard_table()
+    if table is None:
+        return st.info("Master Data में अभी कोई Admission Year नहीं है।")
+    p13_show_dashboard(table, names, status, "p13_year")
+
+
+def p13_data_dashboard_tools():
+    status, table, names = p13_dashboard_table()
+    if table is None:
+        return
+    edit = st.expander("✏️ हाथ से ✔ लगाएँ (app के बाहर वाला data)")
+    with edit:
+        new = st.data_editor(table, hide_index=True, use_container_width=True, height=35 * (len(table) + 1) + 3,
+                             disabled=["S. No.", "Session", "Done", "बाकी", "Status"], key=f"dash{hash(str(table.values.tolist()))}",
+                             column_config={c: st.column_config.CheckboxColumn(c.replace(" Data", "")) for c in names})
+        if st.button("💾 Dashboard Save करें", type="primary", use_container_width=True):
+            ticks = {item["Session"]: [c for c in names if new.at[i, c] and not item[c][0]] for i, item in enumerate(status)}
+            with open(P13_FILE, "w", encoding="utf-8") as f:
+                json.dump(ticks, f, ensure_ascii=False, indent=2)
+            st.success("Dashboard save हो गया।")
+            st.rerun()
+    st.download_button("📥 Dashboard Excel में", p13_excel(new.assign(**{c: new[c].map({True: "✔", False: ""}) for c in names})), "dashboard.xlsx")
+    with st.expander("🔢 कितने students का data भरा है (भरा / कुल)"):
+        counts = pd.DataFrame([{"Session": item["Session"], **{c.replace(" Data", ""): f"{item[c][0]} / {item[c][1]}" for c in names}}
+                               for item in status if any(item[c][1] for c in names)])
+        if counts.empty:
+            st.info("अभी किसी साल का data नहीं है।")
+        else:
+            st.dataframe(counts, hide_index=True, use_container_width=True)
+
+def render_p13_dashboard():
+    st.header(f"📊 {get_panel_title('P13')}")
+    st.markdown("""<style>
+.st-key-open_dash summary{background:linear-gradient(120deg,#243447,#3B5B85)!important}
+.st-key-open_str summary{background:linear-gradient(120deg,#0F766E,#22A06B)!important}
+.stApp [class*="st-key-open_"] summary p{color:#fff!important;font-size:18px;font-weight:800}
+.stApp [class*="st-key-open_"] summary svg,.stApp [class*="st-key-open_"] summary [data-testid="stIconMaterial"]{color:#fff!important;fill:#fff}
+</style>""", unsafe_allow_html=True)
+    with st.container(key="open_dash"), st.expander("📊 साल वार Data — देखने के लिए छुएँ", expanded=True):
+        p13_data_dashboard_top()
+    with st.container(key="open_str"), st.expander("👩‍🎓 विषय वार students — देखने के लिए छुएँ", expanded=True):
+        p13_show_strength("p13_str")
+    p13_data_dashboard_tools()
+
+
+# ==========================================================
 # 🗓️ P14: CL / OL Application (Leave application banana, register, status, print)
 # ==========================================================
 P14_FILE = "leave_applications.csv"
@@ -13545,6 +13895,9 @@ body.blankmode #marksSet { display:none; }
         # ----------------------------------------------------------------------
         # P14: CL / OL APPLICATION (Leave application + register)
         # ----------------------------------------------------------------------
+        elif current_panel_id == "P13":
+            render_p13_dashboard()
+
         elif current_panel_id == "P14":
             render_p14_leave()
 
