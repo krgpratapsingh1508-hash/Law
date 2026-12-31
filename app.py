@@ -2645,7 +2645,7 @@ DEFAULT_CREDENTIALS = {
 }
 
 DEFAULT_PANELS = {
-    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P7": "CCE panel", "P8": "Project File", "P9": "Exam Result", "P13": "Dashboard", "P14": "Leave Application", "P15": "Panel admin"
+    "P1": "Master List", "P2": "List Manager", "P3": "Admission panel", "P4": "Time Table", "P7": "CCE panel", "P8": "Project File", "P9": "Exam Result", "P13": "Dashboard", "P14": "Leave Application", "P15": "Panel admin"
 }
 
 DEFAULT_COLUMNS = [
@@ -4585,6 +4585,117 @@ if not live_db.empty and "Admission Year" in live_db.columns:
 def get_display_name(internal_col_name):
     return st.session_state.column_mappings.get(internal_col_name, internal_col_name)
 
+# ==========================================================
+# 🗓️ P4 : Time Table Panel
+# ==========================================================
+P4_TT_FILE = "p4_time_table.json"
+_P4_CLASSES = ["I Sem.", "III Sem.", "V Sem.", "VII Sem.", "IX Sem.", "LLM I Sem.", "LLM III Sem."]
+
+def _p4_default():
+    rows = [
+        ["11:10-11:50", "History - I (Minor)|Dr. Mukesh Pawak", "Hindi-I|Pooja Verma", "Environment Law|Krishna Dixit", "CPC + Limitation Act|Dr. Pooja Bhatt", "Land Laws|Kriti Saxena", "–", "–"],
+        ["11:50-12:30", "Contract-I|Dr. Pooja Bhatt", "Hindu Law|Dr. Anita Singh", "BNS, 2023|Dr. Mouly Tiwari", "Property Law|Kriti Saxena", "ADR|Dr. Indal Singh", "–", "–"],
+        ["12:30-01:10", "Constitutional Law-I|Kriti Saxena", "History - III (Minor)|Dr. Mukesh Pawak", "Jurisprudence|Dr. Anita Singh", "Drafting, Pleading & Conveyancing|Dr. Mouly Tiwari", "Child Laws|Dr. Pooja Bhatt", "–", "–"],
+        ["01:10-01:30"] + ["Lunch"] * 7,
+        ["01:30-02:10", "General English|Reena Soni", "Political Science-III (Major)|Richa Singh Sikarwar", "Computer Application-I|Deepak Sen", "Banking Law|Krishna Dixit", "Women's Law|Dr. Mouly Tiwari", "Law and Social Transformation in India|Dr. Anita Singh", "Collective Violence & Criminal Justice System|Dr. Indal Singh"],
+        ["02:10-02:50", "Political Science-I (Major)|Richa Singh Sikarwar", "Economics-III (Minor)|Monika Singh", "Labour Industrial Law-I|Kriti Saxena", "Interpretation of Statutes", "Principle of Taxation|Krishna Dixit", "Indian Constitutional Law|Dr. Indal Singh", "Juvenile Delinquency|Dr. Anita Singh"],
+        ["02:50-03:30", "Economics-I (Minor)|Monika Singh", "Law of Torts Include Consumer Protection Law|Dr. Indal Singh", "Political Science-V (Major)|Richa Singh Sikarwar", "–", "–", "Principle of Criminal Law|Krishna Dixit", "Criminology & Privileged Class Deviance|Dr. Mouly Tiwari"],
+    ]
+    return {"college": "Govt. KRG College, Gwalior", "institute": "Institute of Law",
+            "session": "2026-27 (July-Dec.)", "wef": "6 July 2026",
+            "rooms": ["5", "7", "9", "10", "12", "11", "08"], "rows": rows}
+
+def _p4_load():
+    try:
+        with open(P4_TT_FILE, encoding="utf-8") as f:
+            return {**_p4_default(), **json.load(f)}
+    except FileNotFoundError:
+        return _p4_default()
+
+def _p4_cell(v, names):
+    sub, _, tea = str(v or "").partition("|")
+    e = _html_escape_lib.escape
+    out = e(sub.strip())
+    if names and tea.strip():
+        out += f"<br><b>({e(tea.strip())})</b>"
+    return out
+
+def _p4_html(d, names):
+    e = _html_escape_lib.escape
+    heads = "".join(f"<th>{e(c.replace('LLM ', ''))}<br>(Room No. {e(str(r))})</th>" for c, r in zip(_P4_CLASSES, d["rooms"]))
+    body = ""
+    for row in d["rows"]:
+        lunch = all(str(x).strip().lower() == "lunch" for x in row[1:])
+        body += f"<tr{' class=lunch' if lunch else ''}><th>{e(str(row[0]))}</th>" + "".join(f"<td>{_p4_cell(x, names)}</td>" for x in row[1:]) + "</tr>"
+    return f"""<!DOCTYPE html><meta charset="utf-8"><style>
+@page{{size:A4 landscape;margin:8mm}}
+body{{font-family:Calibri,Arial,sans-serif;margin:0;background:#fff;color:#000;text-align:center}}
+h2,h3,h4{{margin:2px}}
+table{{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}}
+th,td{{border:1px solid #000;padding:5px 3px;height:38px}}
+.lunch>*{{font-weight:bold;height:22px}}
+.sign{{display:flex;justify-content:space-between;margin:56px 60px 0;font-weight:bold}}
+@media print{{button{{display:none}}}}
+</style>
+<button onclick="window.print()">🖨️ Print / Save as PDF</button>
+<h2>{e(d['college'])}</h2><h3>{e(d['institute'])}</h3><h4>Time Table<br>{e(d['session'])} &nbsp; (w.e.f. {e(d['wef'])})</h4>
+<table><tr><th rowspan=2>Time</th><th colspan=5>B.A. LL.B. (5 Yr)</th><th>LLM (I Sem.)</th><th>LLM (III Sem.)</th></tr>
+<tr>{heads}</tr>{body}</table>
+<div class="sign"><div>HOD<br>(Institute of Law)</div><div>Principal</div></div>"""
+
+def _p4_excel(d, names):
+    from openpyxl.styles import Alignment, Border, Side, Font
+    rows = [[r[0]] + [(s.strip() + (f"\n({t.strip()})" if names and t.strip() else ""))
+            for s, _, t in (str(x or "").partition("|") for x in r[1:])] for r in d["rows"]]
+    cols = ["Time"] + [f"{c}\n(Room {r})" for c, r in zip(_P4_CLASSES, d["rooms"])]
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        pd.DataFrame(rows, columns=cols).to_excel(w, index=False, startrow=4, sheet_name="Time Table")
+        ws = w.sheets["Time Table"]
+        side = Side(style="thin")
+        for row in ws.iter_rows(min_row=5):
+            for c in row:
+                c.alignment = Alignment(wrap_text=True, horizontal="center", vertical="center")
+                c.border = Border(left=side, right=side, top=side, bottom=side)
+        for i, text in enumerate([d["college"], d["institute"], "Time Table", f"{d['session']} (w.e.f. {d['wef']})"], 1):
+            ws.merge_cells(start_row=i, start_column=1, end_row=i, end_column=8)
+            c = ws.cell(i, 1, text)
+            c.font, c.alignment = Font(bold=True, size=13), Alignment(horizontal="center")
+        for col in "ABCDEFGH":
+            ws.column_dimensions[col].width = 20
+        ws.page_setup.orientation, ws.page_setup.paperSize = "landscape", 9
+        ws.page_setup.fitToHeight = 1
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    return buf.getvalue()
+
+def render_p4_time_table():
+    st.header(f"🗓️ {get_panel_title('P4')}")
+    d = _p4_load()
+    ver = st.session_state.setdefault("p4_ver", 0)
+    names = st.session_state.setdefault("p4_names", True)
+
+    st.caption("Har khane me likhein:  Subject | Teacher  — badlav ke baad 💾 Save dabayein.")
+    c = st.columns(4)
+    new = {k: c[i].text_input(lbl, d[k], key=f"p4_{k}_{ver}") for i, (k, lbl) in enumerate(
+        [("college", "College"), ("institute", "Institute"), ("session", "Session"), ("wef", "w.e.f.")])}
+    rc = st.columns(len(_P4_CLASSES))
+    new["rooms"] = [rc[i].text_input(f"Room: {n}", d["rooms"][i], key=f"p4_room{i}_{ver}") for i, n in enumerate(_P4_CLASSES)]
+    df = st.data_editor(pd.DataFrame(d["rows"], columns=["Time"] + _P4_CLASSES), num_rows="dynamic",
+                        hide_index=True, use_container_width=True, key=f"p4_grid_{ver}")
+    new["rows"] = df.fillna("").astype(str).values.tolist()
+
+    b = st.columns(3)
+    if b[0].button("💾 Save", type="primary", use_container_width=True, key="p4_save"):
+        with open(P4_TT_FILE, "w", encoding="utf-8") as f:
+            json.dump(new, f, ensure_ascii=False, indent=2)
+        st.session_state.p4_ver += 1
+        st.rerun()
+    if b[1].button("🙈 Teacher naam hatayein" if names else "👩‍🏫 Teacher naam dikhayein", use_container_width=True, key="p4_names_btn"):
+        st.session_state.p4_names = not names
+        st.rerun()
+    b[2].download_button("📥 Excel", _p4_excel(new, names), "Time_Table.xlsx", use_container_width=True, key="p4_xl")
+    components.html(_p4_html(new, names), height=780, scrolling=True)
+
 def get_panel_title(panel_id):
     return st.session_state.panel_names.get(panel_id, DEFAULT_PANELS[panel_id])
 
@@ -5316,7 +5427,7 @@ def _p15_data_files():
            ("P7", os.path.basename(_p7_teacher_file()), _p7_teacher_file()),  # Class / Subject Teacher ke naam
            ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
-           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE)]
+           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE)]
     out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)]
     logos = {st.session_state.get("pre_login_config", {}).get("logo_path", ""), "logo pratap.png",
@@ -12156,6 +12267,9 @@ else:
         # ----------------------------------------------------------------------
         # P7: PANEL CCE DESK (Strict 22-Cols Selection, Map & Custom Foil System)
         # ----------------------------------------------------------------------
+        elif current_panel_id == "P4":
+            render_p4_time_table()
+
         elif current_panel_id == "P7":
             st.header(f"📋 {get_panel_title('P7')} (Complete CCE Management & Foil Desk)")
             
