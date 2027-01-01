@@ -4634,6 +4634,17 @@ def _p4_term():
     default = _P4_TERMS[0] if _p4_dt.date.today().month >= 7 else _P4_TERMS[1]
     return "JD" if "July" in st.session_state.setdefault("p4_term", default) else "JJ"
 
+# Jan-June: faculty allotment list se
+_P4_JJ_ROWS = [
+    ["11:10-11:50", "History - II (Minor)|Dr. Mukesh Pawak", "Company Law|Tanya Ma'am", "Labour Law|Krishna Dixit", "–", "IT Act|Kriti Saxena", "–", "–"],
+    ["11:50-12:30", "–", "Muslim Law|Dr. Anita Singh", "BNSS|Dr. Mouly Tiwari", "RTI|Kriti Saxena", "Moot Court|Dr. Indal Singh", "–", "–"],
+    ["12:30-01:10", "Constitution|Kriti Saxena", "History - IV (Minor)|Dr. Mukesh Pawak", "CPC|Tanya Ma'am", "IPR|Dr. Mouly Tiwari", "Public Int. Law|Dr. Anita Singh", "–", "–"],
+    ["01:10-01:30", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch"],
+    ["01:30-02:10", "General English|Reena Soni", "Political Science-IV (Major)|Richa Singh Sikarwar", "Computer Application-II|Deepak Sen", "BSA|Krishna Dixit", "Legal Language|Tanya Ma'am", "Judicial Process|Dr. Anita Singh", "Penology|Dr. Indal Singh"],
+    ["02:10-02:50", "Political Science-II (Major)|Richa Singh Sikarwar", "Economics-IV (Minor)|Monika Singh", "Moot Court|Kriti Saxena", "–", "Humanitarian Law|Krishna Dixit", "Methodology|Dr. Indal Singh", "–"],
+    ["02:50-03:30", "Economics-II (Minor)|Monika Singh", "Legal History|Krishna Dixit", "Political Science-VI (Major)|Richa Singh Sikarwar", "Law of Equity|Dr. Indal Singh", "–", "Drug & Human Rights|Dr. Mouly Tiwari", "–"],
+]
+
 def _p4_all():
     try:
         with open(P4_TT_FILE, encoding="utf-8") as f:
@@ -4652,6 +4663,8 @@ def _p4_load(term=None):
         d.update(session=f"{y - 1}-{y % 100:02d} (Jan.-June)", wef="",
                  classes=["II Sem.", "IV Sem.", "VI Sem.", "VIII Sem.", "X Sem.", "LLM II Sem.", "LLM IV Sem."],
                  rows=[[r[0]] + (["Lunch"] * 7 if r[1] == "Lunch" else [""] * 7) for r in d["rows"]])
+    if term == "JJ":
+        d["rows"] = [list(r) for r in _P4_JJ_ROWS]
     d.update(_p4_all().get(term, {}))
     d["rooms"] = list(_P4_ROOMS)
     d["college"] = _college_full_name(d["college"])
