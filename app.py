@@ -9033,8 +9033,8 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         is_ct = lambda r: r.get("type") == "Class Teacher"
         ct = ", ".join(title for title, _ in _p7_tn_class_groups([r for r in group if is_ct(r)]) if title != "सभी Course")
         ct_line = f"<div class='tf-role'>Class Teacher — {e(ct)}</div>" if ct else ""
-        # subject Teacher ki classes; Class Teacher ki entry me subject likha ho to wo bhi
-        teach = [a for a in group if not is_ct(a) or a.get("subject") or a.get("assign")]
+        # Class Teacher wali entry sirf upar naam ke neeche; niche sirf padhane wale subject
+        teach = [a for a in group if not is_ct(a)]
         classes = ""
         for title, subs in _p7_tn_class_groups(teach):
             classes += f"<tr><th colspan='2' class='tf-cl'>{e(title)}</th></tr>"
