@@ -4865,6 +4865,72 @@ def _p4_show(page, xlsx, fname):
            '<button class="b pr" onclick="window.print()">🖨️ Print</button><div class="pv">👁️ Preview</div></div>')
     components.html(_p7_pdf_inject(page.replace("<!--bar-->", bar)), height=840, scrolling=True)
 
+def _p4_slot_info(d, who, tm):
+    """Is time par teacher ke paas: (class index ya None, subject / baaki kaam)."""
+    for r in d["rows"]:
+        if str(r[0]) == tm:
+            for k, cell in enumerate(r[1:]):
+                sub, _, tea = str(cell).partition("|")
+                if tea.strip() == who:
+                    return k, sub.strip()
+    return None, d["duties"].get(who, {}).get(tm, "")
+
+def _p4_set_slot(d, who, tm, k, text):
+    """Ek time ka kaam badlo. Class me pehle se dusra teacher ho to uska naam lautao."""
+    row = next((r for r in d["rows"] if str(r[0]) == tm), None)
+    if row and k is not None:
+        other = str(row[k + 1]).partition("|")[2].strip()
+        if other and other != who:
+            return f"{tm} : {d['classes'][k]} me pehle se {other} hain"
+    if row:
+        for n in range(1, len(row)):
+            if str(row[n]).partition("|")[2].strip() == who:
+                row[n] = ""
+    mine = d["duties"].setdefault(who, {})
+    mine.pop(tm, None)
+    if row and k is not None:
+        row[k + 1] = f"{text or 'Class'}|{who}"
+    elif text:
+        mine[tm] = text
+    return ""
+
+def _p4_edit_teacher(term, d, ver):
+    times, data = _p4_faculty(d)
+    st.info("1️⃣ Teacher chunein  →  2️⃣ Har time ki class aur subject / kaam bharein  →  3️⃣ Save")
+    new_name = "➕ Naya teacher"
+    who = st.selectbox("👩‍🏫 Teacher", [t for t, _ in data] + [new_name], key=f"p4_tw_{term}_{ver}")
+    if who == new_name:
+        who = st.text_input("Teacher ka naam", key=f"p4_tn_{term}_{ver}").strip()
+        if not who:
+            return
+    lunch = {str(r[0]) for r in d["rows"] if str(r[1]).strip().lower() == "lunch"}
+    rows_t = {str(r[0]) for r in d["rows"]}
+    with st.form(f"p4_tf_{term}_{who}_{ver}"):
+        entries = []
+        for tm in times:
+            if tm in lunch:
+                continue
+            k, text = _p4_slot_info(d, who, tm)
+            with st.container(border=True):
+                st.markdown(f"**🕒 {tm}**")
+                c1, c2 = st.columns(2)
+                pick = k
+                if tm in rows_t:
+                    pick = c1.selectbox("Class", [None] + list(range(7)), index=0 if k is None else k + 1,
+                                        format_func=lambda n: "— koi class nahi" if n is None else f"{d['classes'][n]} • Room {d['rooms'][n]}",
+                                        key=f"p4_tc_{term}_{who}_{tm}_{ver}")
+                val = c2.text_input("Subject / kaam", text, key=f"p4_tv_{term}_{who}_{tm}_{ver}").strip()
+            entries.append((tm, k, text, pick, val))
+        saved = st.form_submit_button("💾 Save", type="primary", use_container_width=True)
+    if saved:
+        errors = [_p4_set_slot(d, who, tm, pick, val) for tm, k, text, pick, val in entries if (pick, val) != (k, text)]
+        errors = [x for x in errors if x]
+        if errors:
+            st.error("Save nahi hua. " + " | ".join(errors))
+        else:
+            _p4_save(term, d)
+            st.rerun()
+
 def render_p4_time_table():
     st.header(f"🗓️ {get_panel_title('P4')}")
     d = _p4_load()
@@ -4900,7 +4966,12 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
         st.session_state.p4_ver = ver + 1
         st.rerun()
 
-    if editing:
+    if editing and "2." in fmt:
+        _p4_edit_teacher(term, d, ver)
+        if st.session_state.p4_ver != ver:
+            return
+        d = _p4_load(term)   # adhoora badlav preview me na aaye
+    elif editing:
         st.info("1️⃣ Sem chunein  →  2️⃣ Subject aur Teacher likhein  →  3️⃣ Save dabayein")
         labels = [f"{c}  •  Room {r}" for c, r in zip(d["classes"], d["rooms"])]
         i = st.selectbox("📘 Sem", range(7), format_func=lambda k: labels[k], key=f"p4_sem_{term}_{ver}")
