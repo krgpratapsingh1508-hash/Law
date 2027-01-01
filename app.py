@@ -9014,8 +9014,8 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         "@media(max-width:560px){.tf{padding:18px!important}}"
         ".tf{padding:18px 24px!important}.tf-hd{padding-bottom:6px}.tf-title{padding:5px}"
         ".tf-top{margin:8px 0 0;padding-bottom:8px}.tf-ph{width:96px;height:118px}.tf-name{font-size:22px}.tf-role{font-size:13px;margin-top:2px}"
-        ".tf-sec{margin-top:8px;padding:3px 11px;font-size:13px}.tf th,.tf td{height:auto;padding:3px 10px;font-size:13px;line-height:1.35}"
-        ".tf th.tf-cl{width:auto;font-size:13px}.tf-pp{color:#8A6414;font-weight:700;white-space:nowrap}.tf-ft{margin-top:14px}.tf-sl{height:44px}"
+        ".tf-sec{margin-top:8px;padding:3px 11px;font-size:13px}.tf th,.tf td{height:auto;padding:4px 10px;font-size:14px;line-height:1.35}"
+        ".tf td.tf-gw{padding:0}.tf-grid{display:grid}.tf-box{border:1px solid #d9cdd0}.tf-bh{background:#fbf3df;border-left:4px solid #C39A3F;color:#5A1422;font-weight:700;font-size:15px;padding:3px 10px}.tf-bs{padding:3px 14px;font-size:14px}.tf-pp{color:#8A6414;font-weight:700;white-space:nowrap}.tf-ft{margin-top:14px}.tf-sl{height:44px}"
         "</style>"
     )
     head = ("<div class='tf-hd'>" + (f"<img src='{_college_logo_uri()}' alt=''>" if logo else "")
@@ -9044,7 +9044,10 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
             lines = "".join(
                 f"<div>{e(sub) or '—'}" + (f" <span class='tf-pp'>({e(paper.replace(',', ', '))})</span>" if paper else "") + "</div>"
                 for sub, paper in dict.fromkeys((i["subject"], i["paper"]) for i in subs))
-            classes += f"<tr><th class='tf-cl'>{e(title)}</th><td>{lines}</td></tr>"
+            classes += f"<div class='tf-box'><div class='tf-bh'>{e(title)}</div><div class='tf-bs'>{lines}</div></div>"
+        if classes:   # 6 se zyada class ho to do column, taaki ek hi page rahe
+            cols = "1fr 1fr" if classes.count("class='tf-box'") > 6 else "1fr"
+            classes = f"<tr><td colspan='2' class='tf-gw'><div class='tf-grid' style='grid-template-columns:{cols}'>{classes}</div></td></tr>"
         uri = str(x.get("photo", "") or "")
         photo = f"<img src='{uri}' alt=''>" if uri.startswith("data:image/") else "Photo"
         body = ""
