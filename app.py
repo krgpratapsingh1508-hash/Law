@@ -4614,16 +4614,16 @@ _P4_CLASSES = ["I Sem.", "III Sem.", "V Sem.", "VII Sem.", "IX Sem.", "LLM I Sem
 
 def _p4_default():
     rows = [
-        ["11:10-11:50", "History - I (Minor)|Dr. Mukesh Pawak", "Hindi-I|Pooja Verma", "Environment Law|Krishna Dixit", "CPC + Limitation Act|Dr. Pooja Bhatt", "Land Laws|Kriti Saxena", "–", "–"],
-        ["11:50-12:30", "Contract-I|Dr. Pooja Bhatt", "Hindu Law|Dr. Anita Singh", "BNS, 2023|Dr. Mouly Tiwari", "Property Law|Kriti Saxena", "ADR|Dr. Indal Singh", "–", "–"],
-        ["12:30-01:10", "Constitutional Law-I|Kriti Saxena", "History - III (Minor)|Dr. Mukesh Pawak", "Jurisprudence|Dr. Anita Singh", "Drafting, Pleading & Conveyancing|Dr. Mouly Tiwari", "Child Laws|Dr. Pooja Bhatt", "–", "–"],
+        ["11:10-11:50", "History - I (Minor)|Dr. Mukesh Pawak", "Hindi-I|Pooja Verma", "Environment Law|Krishna Dixit", "CPC + Limitation Act|Tanya Singhal", "Land Laws|Kriti Saxena", "–", "–"],
+        ["11:50-12:30", "Contract-I|Tanya Singhal", "Hindu Law|Dr. Anita Singh", "BNS, 2023|Dr. Mouly Tiwari", "Property Law|Kriti Saxena", "ADR|Dr. Indal Singh", "–", "–"],
+        ["12:30-01:10", "Constitutional Law-I|Kriti Saxena", "History - III (Minor)|Dr. Mukesh Pawak", "Jurisprudence|Dr. Anita Singh", "Drafting, Pleading & Conveyancing|Dr. Mouly Tiwari", "Child Laws|Tanya Singhal", "–", "–"],
         ["01:10-01:30"] + ["Lunch"] * 7,
         ["01:30-02:10", "General English|Reena Soni", "Political Science-III (Major)|Richa Singh Sikarwar", "Computer Application-I|Deepak Sen", "Banking Law|Krishna Dixit", "Women's Law|Dr. Mouly Tiwari", "Law and Social Transformation in India|Dr. Anita Singh", "Collective Violence & Criminal Justice System|Dr. Indal Singh"],
-        ["02:10-02:50", "Political Science-I (Major)|Richa Singh Sikarwar", "Economics-III (Minor)|Monika Singh", "Labour Industrial Law-I|Kriti Saxena", "Interpretation of Statutes", "Principle of Taxation|Krishna Dixit", "Indian Constitutional Law|Dr. Indal Singh", "Juvenile Delinquency|Dr. Anita Singh"],
-        ["02:50-03:30", "Economics-I (Minor)|Monika Singh", "Law of Torts Include Consumer Protection Law|Dr. Indal Singh", "Political Science-V (Major)|Richa Singh Sikarwar", "–", "–", "Principle of Criminal Law|Krishna Dixit", "Criminology & Privileged Class Deviance|Dr. Mouly Tiwari"],
+        ["02:10-02:50", "Political Science-I (Major)|Richa Singh Sikarwar", "Economics-III (Minor)|Monika Singh", "Labour Industrial Law-I|Kriti Saxena", "Interpretation of Statutes|Tanya Singhal", "Principle of Taxation|Krishna Dixit", "Indian Constitutional Law|Dr. Indal Singh", "Juvenile Delinquency|Dr. Anita Singh"],
+        ["02:50-03:30", "Economics-I (Minor)|Monika Singh", "Law of Torts Include Consumer Protection Law|Dr. Indal Singh", "Political Science-V (Major)|Richa Singh Sikarwar", "–", "–", "Principle of Criminal Law|Krishna Dixit", "Criminology & Privileged Class Deviance|Pooja Bhatt"],
     ]
     return {"college": "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", "institute": "Institute of Law",
-            "session": "2026-27 (July-Dec.)", "wef": "6 July 2026",
+            "session": "2026-27 (July-Dec.)", "wef": "8th Oct. 2026",
             "rooms": ["5", "7", "9", "10", "12", "11", "08"], "rows": rows}
 
 import datetime as _p4_dt
@@ -4636,11 +4636,11 @@ def _p4_term():
 
 # Jan-June: faculty allotment list se
 _P4_JJ_ROWS = [
-    ["11:10-11:50", "History - II (Minor)|Dr. Mukesh Pawak", "Company Law|Tanya Ma'am", "Labour Law|Krishna Dixit", "–", "IT Act|Kriti Saxena", "–", "–"],
+    ["11:10-11:50", "History - II (Minor)|Dr. Mukesh Pawak", "Company Law|Tanya Singhal", "Labour Law|Krishna Dixit", "–", "IT Act|Kriti Saxena", "–", "–"],
     ["11:50-12:30", "–", "Muslim Law|Dr. Anita Singh", "BNSS|Dr. Mouly Tiwari", "RTI|Kriti Saxena", "Moot Court|Dr. Indal Singh", "–", "–"],
-    ["12:30-01:10", "Constitution|Kriti Saxena", "History - IV (Minor)|Dr. Mukesh Pawak", "CPC|Tanya Ma'am", "IPR|Dr. Mouly Tiwari", "Public Int. Law|Dr. Anita Singh", "–", "–"],
+    ["12:30-01:10", "Constitution|Kriti Saxena", "History - IV (Minor)|Dr. Mukesh Pawak", "CPC|Tanya Singhal", "IPR|Dr. Mouly Tiwari", "Public Int. Law|Dr. Anita Singh", "–", "–"],
     ["01:10-01:30", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch", "Lunch"],
-    ["01:30-02:10", "General English|Reena Soni", "Political Science-IV (Major)|Richa Singh Sikarwar", "Computer Application-II|Deepak Sen", "BSA|Krishna Dixit", "Legal Language|Tanya Ma'am", "Judicial Process|Dr. Anita Singh", "Penology|Dr. Indal Singh"],
+    ["01:30-02:10", "General English|Reena Soni", "Political Science-IV (Major)|Richa Singh Sikarwar", "Computer Application-II|Deepak Sen", "BSA|Krishna Dixit", "Legal Language|Tanya Singhal", "Judicial Process|Dr. Anita Singh", "Penology|Dr. Indal Singh"],
     ["02:10-02:50", "Political Science-II (Major)|Richa Singh Sikarwar", "Economics-IV (Minor)|Monika Singh", "Moot Court|Kriti Saxena", "–", "Humanitarian Law|Krishna Dixit", "Methodology|Dr. Indal Singh", "–"],
     ["02:50-03:30", "Economics-II (Minor)|Monika Singh", "Legal History|Krishna Dixit", "Political Science-VI (Major)|Richa Singh Sikarwar", "Law of Equity|Dr. Indal Singh", "–", "Drug & Human Rights|Dr. Mouly Tiwari", "–"],
 ]
@@ -4676,6 +4676,7 @@ def _p4_load(term=None, session=None):
                  rows=[[r[0]] + (["Lunch"] * 7 if r[1] == "Lunch" else [""] * 7) for r in d["rows"]])
     if term == "JJ":
         d["rows"] = [list(r) for r in _P4_JJ_ROWS]
+    d["duties"] = {k: dict(v) for k, v in _P4_DUTIES.items()} if (term, session) == ("JD", "2026-27") else {}
     d.update(_p4_all().get(_p4_key(term, session), {}))
     d["rooms"] = list(_P4_ROOMS)
     d["college"] = _college_full_name(d["college"])
@@ -4739,6 +4740,56 @@ def _p4_personal_html(d, data, who):
         pages += (f'<div class="pg">{_p4_head(d, "Personal Time Table")}<h3>{e(t)}</h3>'
                   f'<table><tr><th>Time</th><th>Class</th><th>Subject</th><th>Room No.</th></tr>{body}</table>{_P4_SIGN}</div>')
     return _p4_page(pages)
+
+_P4_ORDER = ["Mouly Tiwari", "Anita Singh", "Indal Singh", "Kriti Saxena", "Krishna Dixit", "Tanya Singhal",
+             "Mukesh Pawak", "Reena Soni", "Pooja Bhatt", "Pooja Verma", "Deepak", "Monika Singh", "Richa Singh"]
+_P4_VISITING = ["Reena Soni", "Pooja Bhatt", "Pooja Verma", "Deepak", "Monika Singh", "Richa Singh"]
+_P4_DW, _P4_RW, _P4_PG = "Departmental Work", "Research Work", "Project Guidance Class"
+_P4_DUTIES = {   # July-Dec 2026-27 (photo se)
+    "Dr. Mouly Tiwari": {"10:30-11:10": "Legal Aid Clinic (Room No. -12) Mon.-Sat.", "11:10-11:50": _P4_DW, "02:10-02:50": _P4_RW,
+                         "02:50-03:30": "Drafting (Practical) Class", "03:30-04:10": _P4_PG + " (LL.M. 3 Sem.)"},
+    "Dr. Anita Singh": {"11:50-12:30": _P4_DW, "02:50-03:30": _P4_RW, "03:30-04:10": _P4_PG, "04:10-04:50": "Mentoring Class"},
+    "Dr. Indal Singh": {"11:10-11:50": _P4_DW, "12:30-01:10": _P4_RW, "03:30-04:10": _P4_PG, "04:10-04:50": "Mentoring Class"},
+    "Kriti Saxena": {"02:50-03:30": _P4_DW, "03:30-04:10": _P4_RW, "04:10-04:50": _P4_PG},
+    "Krishna Dixit": {"11:50-12:30": "Court Case Committee", "04:10-04:50": _P4_PG},
+    "Tanya Singhal": {"01:30-02:10": _P4_RW, "02:50-03:30": _P4_DW, "03:30-04:10": "Tutorial", "04:10-04:50": "Tutorial Class (I & III Sem.)"},
+}
+
+def _p4_faculty(d):
+    """(times, [(teacher, [cell lines])]) : class wale period + baaki duty."""
+    times = ["10:30-11:10"] + [str(r[0]) for r in d["rows"]] + ["03:30-04:10", "04:10-04:50"]
+    duties = d.get("duties", {})
+    classes = _p4_personal(d)
+    rank = lambda t: next((n for n, k in enumerate(_P4_ORDER) if k in t), len(_P4_ORDER))
+    out = []
+    for t in sorted(set(classes) | {k for k, v in duties.items() if v}, key=lambda t: (rank(t), t)):
+        cells = []
+        for tm in times:
+            lunch = any(str(r[0]) == tm and str(r[1]).strip().lower() == "lunch" for r in d["rows"])
+            got = [f"{sub}\n{c if c.startswith('LLM') else 'B.A. LL.B. ' + c}\n(Room No. -{room})"
+                   for x, c, sub, room in classes.get(t, []) if x == tm]
+            cells.append("Lunch" if lunch else "\n".join(got) or duties.get(t, {}).get(tm, ""))
+        out.append((t, cells))
+    return times, out
+
+def _p4_faculty_html(d, xl):
+    e = _html_escape_lib.escape
+    times, data = _p4_faculty(d)
+    head = '<th class="diag"><span>Faculty<br>Name</span><br><span style="float:left">Time</span></th>' + "".join(f"<th>{e(x)}</th>" for x in times)
+    body = ""
+    for t, cells in data:
+        visit = "<br>(Visiting Faculty)" if any(k in t for k in _P4_VISITING) else ""
+        body += f"<tr><th>{e(t)}{visit}</th>" + "".join(
+            '<td class="lu">Lunch</td>' if c == "Lunch" else "<td>" + e(c).replace("\n", "<br>") + "</td>" for c in cells) + "</tr>"
+    css = ("<style>.fac th,.fac td{font-size:9px;line-height:1.15;padding:2px;height:30px}.fac .lu{color:#c00;font-weight:bold}"
+           ".diag{background:linear-gradient(to top right,transparent 49%,#000 50%,transparent 51%);text-align:right}</style>")
+    sign = '<div class="sign"><div>Dean<br>(Institute of Law)</div><div>HOD<br>(Institute of Law)</div><div>Principal</div></div>'
+    return _p4_page(css + _p4_head(d, "Time Table") + f'<table class="fac"><tr>{head}</tr>{body}</table>{sign}').replace(
+        "margin:56px 60px 0", "margin:32px 60px 0")
+
+def _p4_faculty_excel(d):
+    times, data = _p4_faculty(d)
+    return _p15_xlsx([("Teacher Time Table", pd.DataFrame([[t] + c for t, c in data], columns=["Faculty Name"] + times))])
 
 def _p4_html(d, names):
     e = _html_escape_lib.escape
@@ -4884,6 +4935,21 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
                 _p4_save(term, {**d, "session": session, "wef": wef})
                 st.rerun()
 
+        with st.expander("🗂️ Teacher ke baaki kaam (Research, Departmental Work...)"):
+            times, data = _p4_faculty(d)
+            cells = dict(data)
+            if cells:
+                who = st.selectbox("Teacher", list(cells), key=f"p4_du_{term}_{ver}")
+                mine = d["duties"].get(who, {})
+                classes = {x[0] for x in _p4_personal(d).get(who, [])}
+                with st.form(f"p4_duf_{term}_{who}_{ver}"):
+                    vals = {tm: st.text_input(tm, mine.get(tm, ""), key=f"p4_d_{term}_{who}_{tm}_{ver}")
+                            for tm, c in zip(times, cells[who]) if tm not in classes and c != "Lunch"}
+                    if st.form_submit_button("💾 Save", use_container_width=True):
+                        d["duties"][who] = {k: v.strip() for k, v in vals.items() if v.strip()}
+                        _p4_save(term, d)
+                        st.rerun()
+
         st.markdown("##### ↔️ Sem ki jagah badlein (kamra wahi rahega)")
         a_col, b_col = st.columns(2)
         x = a_col.selectbox("Ye sem", range(7), format_func=lambda k: labels[k], key=f"p4_mv_a_{term}_{ver}")
@@ -4908,6 +4974,8 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
         buf = io.BytesIO()
         pd.DataFrame(flat, columns=["Teacher", "Time", "Class", "Subject", "Room"]).to_excel(buf, index=False)
         _p4_show(_p4_personal_html(new, data, who), buf.getvalue(), "Personal_Time_Table.xlsx")
+    elif "2." in fmt:
+        _p4_show(_p4_faculty_html(new, b""), _p4_faculty_excel(new), "Teacher_Time_Table.xlsx")
     else:
         _p4_show(_p4_html(new, names), _p4_excel(new, names), "Time_Table.xlsx")
 
