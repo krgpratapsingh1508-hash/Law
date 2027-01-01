@@ -9012,6 +9012,10 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         ".tf th.tf-cl{width:auto;background:#fbf3df;border-left:4px solid #C39A3F;font-size:15px}"
         ".tf-sec{background:#5A1422;color:#fff;border-bottom:3px solid #C39A3F;padding:6px 11px}"
         "@media(max-width:560px){.tf{padding:18px!important}}"
+        ".tf{padding:18px 24px!important}.tf-hd{padding-bottom:6px}.tf-title{padding:5px}"
+        ".tf-top{margin:8px 0 0;padding-bottom:8px}.tf-ph{width:96px;height:118px}.tf-name{font-size:22px}.tf-role{font-size:13px;margin-top:2px}"
+        ".tf-sec{margin-top:8px;padding:3px 11px;font-size:13px}.tf th,.tf td{height:auto;padding:3px 10px;font-size:13px;line-height:1.35}"
+        ".tf th.tf-cl{width:auto;font-size:13px}.tf-pp{color:#8A6414;font-weight:700;white-space:nowrap}.tf-ft{margin-top:14px}.tf-sl{height:44px}"
         "</style>"
     )
     head = ("<div class='tf-hd'>" + (f"<img src='{_college_logo_uri()}' alt=''>" if logo else "")
@@ -9037,11 +9041,10 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         teach = [a for a in group if not is_ct(a)]
         classes = ""
         for title, subs in _p7_tn_class_groups(teach):
-            classes += f"<tr><th colspan='2' class='tf-cl'>{e(title)}</th></tr>"
-            for sub, paper in dict.fromkeys((i["subject"], i["paper"]) for i in subs):
-                for label, value in (("Subject", sub), ("Paper", paper)):
-                    if value or (show_empty and label == "Subject"):
-                        classes += f"<tr><th>{label}</th><td>{e(value)}</td></tr>"
+            lines = "".join(
+                f"<div>{e(sub) or '—'}" + (f" <span class='tf-pp'>({e(paper.replace(',', ', '))})</span>" if paper else "") + "</div>"
+                for sub, paper in dict.fromkeys((i["subject"], i["paper"]) for i in subs))
+            classes += f"<tr><th class='tf-cl'>{e(title)}</th><td>{lines}</td></tr>"
         uri = str(x.get("photo", "") or "")
         photo = f"<img src='{uri}' alt=''>" if uri.startswith("data:image/") else "Photo"
         body = ""
