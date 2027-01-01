@@ -8971,6 +8971,12 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
             + p1f_sign_html() +
             f"</div><img id='pi' alt=''>{js}</body></html>")
 
+def _p1_teacher_people(rows):
+    """Ek teacher ki sabhi entry ek saath: [(pehli S.No, [rows])]"""
+    sno = {id(r): k + 1 for k, r in enumerate(rows)}
+    return sorted(((min(sno[id(r)] for r in g), g) for g in _p7_tn_groups(rows)), key=lambda p: p[0])
+
+
 def _p1_teacher_form_html(items, show_empty, logo=""):
     """Official Teacher Details Form: har teacher alag A4 page par. items = [(sno, row), ...]"""
     e = lambda v: _html_escape_lib.escape(str(v or "").strip())
@@ -9003,6 +9009,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         ".tf-ph,.tf-sl,.tf-sec{position:relative;z-index:2}"
         ".tf-ph{border:2px solid #C39A3F;background:#fff}"
         ".tf-top{border-bottom:1px solid #e6d9dc;padding-bottom:14px}"
+        ".tf th.tf-cl{width:auto;background:#fbf3df;border-left:4px solid #C39A3F;font-size:15px}"
         ".tf-sec{background:#5A1422;color:#fff;border-bottom:3px solid #C39A3F;padding:6px 11px}"
         "@media(max-width:560px){.tf{padding:18px!important}}"
         "</style>"
@@ -9013,29 +9020,44 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
             + (f"<img src='{logo}' alt=''>" if logo else "")
             + "</div><div class='tf-title'>Teacher Details Form</div>")
     groups = (
-        ("Teaching details", (("emp_id", "Employee ID"), ("course_full", "Course"),
-                              ("subject", "Subject"), ("paper", "Paper"))),
+        ("Teaching details", (("emp_id", "Employee ID"),)),
         ("Contact and identity", (("address", "Address"), ("mobile", "Mobile No."), ("email", "Email ID"), ("aadhar", "Aadhar Card No."), ("pan", "PAN Card No."))),
         ("Bank details", (("bank", "Bank Name"), ("account", "Bank A/C No."), ("ifsc", "IFSC Code"))),
     )
     wm = f"<img class='tf-wm' src='{logo}' alt=''>" if logo else ""
     pages = ""
-    for sno, x in items:
+    for sno, group in _p1_teacher_people([r for _, r in items]):
+        x = {}
+        for r in group:
+            x.update({k: v for k, v in r.items() if v and not x.get(k)})
+        is_ct = lambda r: r.get("type") == "Class Teacher"
+        ct = ", ".join(title for title, _ in _p7_tn_class_groups([r for r in group if is_ct(r)]) if title != "सभी Course")
+        ct_line = f"<div class='tf-role'>Class Teacher — {e(ct)}</div>" if ct else ""
+        # subject Teacher ki classes; Class Teacher ki entry me subject likha ho to wo bhi
+        teach = [a for a in group if not is_ct(a) or a.get("subject") or a.get("assign")]
+        classes = ""
+        for title, subs in _p7_tn_class_groups(teach):
+            classes += f"<tr><th colspan='2' class='tf-cl'>{e(title)}</th></tr>"
+            for sub, paper in dict.fromkeys((i["subject"], i["paper"]) for i in subs):
+                for label, value in (("Subject", sub), ("Paper", paper)):
+                    if value or (show_empty and label == "Subject"):
+                        classes += f"<tr><th>{label}</th><td>{e(value)}</td></tr>"
         uri = str(x.get("photo", "") or "")
         photo = f"<img src='{uri}' alt=''>" if uri.startswith("data:image/") else "Photo"
-        x = {**x, "course_full": _p7_course_full(x)}
         body = ""
         for title, fields in groups:
             trs = "".join(f"<tr><th>{label}</th><td>{e(x.get(key))}</td></tr>"
                           for key, label in fields if show_empty or e(x.get(key)))
+            if title == "Teaching details":
+                trs = "<colgroup><col style='width:34%'><col></colgroup>" + trs + classes if trs or classes else ""
             if trs:
                 body += f"<div class='tf-sec'>{title}</div><table>{trs}</table>"
-        role = ", ".join(v for v in (e(x.get("designation")), e(x.get("type"))) if v)
+        role = ", ".join(v for v in (e(x.get("designation")), "" if ct and x.get("type") == "Class Teacher" else e(x.get("type"))) if v)
         place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
         sign = _p7_teacher_sign_img(x.get("sign"), 50) if st.session_state.get("sign_on", True) else ""
         pages += (f"<div class='pg'><div class='tf'>{wm}{head}"
                   f"<div class='tf-top'><div class='tf-id'><div></div>"
-                  f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div></div><div></div></div>"
+                  f"<div><div class='tf-name'>{e(x.get('name'))}</div><div class='tf-role'>{role}</div>{ct_line}</div><div></div></div>"
                   f"<div class='tf-ph'>{photo}</div></div>{body}"
                   f"<div class='tf-ft'><div>{place}Date: ____________</div>"
                   f"<div class='tf-sign'><div class='tf-sl'>{sign}</div><div class='tf-line'>Signature of Teacher</div></div></div></div></div>")
@@ -9059,7 +9081,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
     # PDF / Print button, CSS aur script student form wale hi
     page = p1f_print_html_all([], [], {}, show_empty, logo)
     cut = page.index("<script src=")
-    return (page[:cut].replace("Student", "Teacher").replace(">0 students</span>", f">{len(items)} teachers</span>")
+    return (page[:cut].replace("Student", "Teacher").replace(">0 students</span>", f">{len(_p1_teacher_people([r for _, r in items]))} teachers</span>")
             + css + pages + zoom + page[cut:].replace("Students", "Teachers"))
 
 
@@ -9068,17 +9090,18 @@ def _p1_render_teacher_cards():
     rows = _p7_teacher_load().get("rows", [])
     if not rows:
         return
-    with st.expander(f"👩‍🏫 Teacher Details (Form) — {len(rows)} teacher", expanded=False):
+    people = dict((sno - 1, g) for sno, g in _p1_teacher_people(rows))
+    with st.expander(f"👩‍🏫 Teacher Details (Form) — {len(people)} teacher", expanded=False):
         kind = st.selectbox("🗂️ Teacher का प्रकार", ["All"] + _P7_TEACHER_ROLES, key="p1_tn_type")
-        ids = [k for k, t in enumerate(rows) if kind == "All" or t.get("type") == kind]
+        ids = [k for k, g in people.items() if kind == "All" or any(t.get("type") == kind for t in g)]
         if not ids:
             st.info(f"अभी कोई {kind} नहीं जुड़ा।")
             return
         sel = st.selectbox("👩‍🏫 Teacher चुनें", [-1] + ids, index=1, key=f"p1_tn_pick_{kind}",
-                           format_func=lambda k: f"👥 Sabhi Teachers ({len(ids)})" if k == -1 else f"{k + 1}. {rows[k].get('name', '')} — {rows[k].get('type', '')}")
+                           format_func=lambda k: f"👥 Sabhi Teachers ({len(ids)})" if k == -1 else f"{k + 1}. {rows[k].get('name', '')} — {', '.join(dict.fromkeys(str(t.get('type', '')) for t in people[k]))}")
         opts = ["Haan — khali fields bhi dikhayein", "Nahi — sirf bhari hui fields"]
         show_empty = st.selectbox("Khali fields:", opts, key="p1_tn_empty") == opts[0]
-        items = [(k + 1, rows[k]) for k in (ids if sel == -1 else [sel])]
+        items = [(k + 1, t) for k in (ids if sel == -1 else [sel]) for t in people[k]]
         _p7_sign_button("p1")
         components.html(_p1_teacher_form_html(items, show_empty, _p8_logo_uri()), height=1200, scrolling=True)
 
