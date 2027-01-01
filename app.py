@@ -7882,14 +7882,15 @@ def _p7_tn_locked_table_html(rows):
 
     dash = '<span class="no">—</span>'
     body = ""
-    flat = []
-    for title, items in _p7_tn_class_groups(rows):
-        flat.append((0, title, len(items)))
-        flat += [(n, x, 0) for n, x in enumerate(items, 1)]
-    for n, x, count in flat:
-        if not n:   # class ki heading
-            body += f'<tr class="cls"><td colspan="9">🎓 {e(x)} <span>{count}</span></td></tr>'
-            continue
+    people = []
+    for kind in dict.fromkeys(r.get("type") for r in rows):   # ek teacher = ek entry
+        for group in _p7_tn_groups([r for r in rows if r.get("type") == kind]):
+            x = {}
+            for r in group:
+                x.update({k: v for k, v in r.items() if v and not x.get(k)})
+            people.append((x, _p7_tn_class_groups(group)))
+    rows = [x for x, _ in people]
+    for n, (x, classes) in enumerate(people, 1):
         name = str(x.get("name", "") or "").strip()
         uri = str(x.get("photo", "") or "")
         if uri.startswith("data:image/"):
@@ -7902,8 +7903,11 @@ def _p7_tn_locked_table_html(rows):
                    f'<div class="ds">{e(x.get("designation"))}</div>'
                    f'<span class="bd {cls_t}">{e(x.get("type"))}</span>'
                    + line("ID", x.get("emp_id")) + '</div></div>')
-        klass = (f'<div class="nm2">📚 {e(x.get("subject")) or "सभी Subject"}</div>'
-                 + line("📘", str(x.get("paper", "") or "").replace(",", ", ")))
+        klass = ""
+        for title, items in classes:
+            subs = dict.fromkeys((i["subject"], i["paper"].replace(",", ", ")) for i in items)
+            klass += f'<div class="cl"><div class="nm2">{e(title)}</div>' + "".join(
+                line("📚", sub) + line("📘", paper) for sub, paper in subs) + '</div>'
         contact = line("📱", x.get("mobile"), "big") + line("📧", x.get("email")) + line("🏠", x.get("address"))
         ids = line("Aadhar", x.get("aadhar")) + line("PAN", x.get("pan"))
         bank = line("🏦", x.get("bank")) + line("A/C", x.get("account")) + line("IFSC", x.get("ifsc"))
@@ -7919,8 +7923,7 @@ def _p7_tn_locked_table_html(rows):
         ".tnl .hd{background:linear-gradient(120deg,#5A1422,#8e2940);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:3px solid #C39A3F}"
         ".tnl .hd b{font-size:17px}.tnl .hd span{background:rgba(255,255,255,.16);border-radius:20px;padding:3px 12px;font-size:12px;margin-left:6px;display:inline-block}"
         ".tnl .sc{overflow-x:auto}"
-        ".tnl tbody tr.cls,.tnl tbody tr.cls:hover{background:#5A1422}.tnl tr.cls td{color:#fff;font-weight:800;font-size:15px;padding:9px 14px;border-bottom:3px solid #C39A3F;page-break-after:avoid}"
-        ".tnl tr.cls span{background:rgba(255,255,255,.18);border-radius:20px;padding:1px 10px;font-size:12px;margin-left:8px}"
+        ".tnl .cl{padding:3px 0}.tnl .cl+.cl{border-top:1px dashed #d9bfc6}"
         ".tnl table{width:100%;min-width:860px;border-collapse:collapse;margin:0;font-size:12px}"
         ".tnl th{background:#f8eef0;color:#5A1422;text-align:left;padding:9px 7px;font-size:11px;border:0;border-bottom:2px solid #C39A3F;white-space:nowrap}"
         ".tnl td{padding:8px 7px;border:0;border-bottom:1px solid #f0e4e7;border-right:1px solid #f6eef0;vertical-align:middle;text-align:left}"
@@ -7937,7 +7940,7 @@ def _p7_tn_locked_table_html(rows):
         ".tnl .big{font-weight:700;font-size:14px}.tnl .no{color:#c6b8bc}"
         "</style>"
     )
-    heads = ("S.No", "Photo", "Teacher", "Subject / Paper", "Contact", "Aadhar / PAN", "Bank Details", "Place", "Sign")
+    heads = ("S.No", "Photo", "Teacher", "Class / Subject", "Contact", "Aadhar / PAN", "Bank Details", "Place", "Sign")
     return (css + '<div class="tnl"><div class="hd"><b>👩‍🏫 Teacher List</b><div>'
             f'<span>कुल {len(rows)}</span><span>Class Teacher {n_class}</span><span>Subject Teacher {len(rows) - n_class}</span></div></div>'
             '<div class="sc"><table><thead><tr>' + "".join(f'<th class="{ {"Photo": "cph", "Sign": "csg"}.get(h, "")}">{h}</th>' for h in heads)
