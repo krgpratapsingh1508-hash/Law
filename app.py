@@ -4626,14 +4626,43 @@ def _p4_default():
             "session": "2026-27 (July-Dec.)", "wef": "6 July 2026",
             "rooms": ["5", "7", "9", "10", "12", "11", "08"], "rows": rows}
 
-def _p4_load():
+import datetime as _p4_dt
+_P4_ROOMS = ["5", "7", "9", "10", "12", "11", "08"]   # kamre fix
+_P4_TERMS = ["☀️ July - Dec (Odd Sem)", "❄️ Jan - June (Even Sem)"]
+
+def _p4_term():
+    default = _P4_TERMS[0] if _p4_dt.date.today().month >= 7 else _P4_TERMS[1]
+    return "JD" if "July" in st.session_state.setdefault("p4_term", default) else "JJ"
+
+def _p4_all():
     try:
         with open(P4_TT_FILE, encoding="utf-8") as f:
-            d = {**_p4_default(), **json.load(f)}
-        d["college"] = _college_full_name(d["college"])
-        return d
+            data = json.load(f)
     except FileNotFoundError:
-        return _p4_default()
+        return {}
+    return {"JD": data} if "rows" in data else data   # purani file = July-Dec
+
+def _p4_load(term=None):
+    term = term or _p4_term()
+    d = _p4_default()
+    if term == "JD":
+        d["classes"] = list(_P4_CLASSES)
+    else:
+        y = _p4_dt.date.today().year
+        d.update(session=f"{y - 1}-{y % 100:02d} (Jan.-June)", wef="",
+                 classes=["II Sem.", "IV Sem.", "VI Sem.", "VIII Sem.", "X Sem.", "LLM II Sem.", "LLM IV Sem."],
+                 rows=[[r[0]] + (["Lunch"] * 7 if r[1] == "Lunch" else [""] * 7) for r in d["rows"]])
+    d.update(_p4_all().get(term, {}))
+    d["rooms"] = list(_P4_ROOMS)
+    d["college"] = _college_full_name(d["college"])
+    return d
+
+def _p4_save(term, d):
+    data = _p4_all()
+    data[term] = d
+    with open(P4_TT_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    st.session_state.p4_ver = st.session_state.get("p4_ver", 0) + 1
 
 def _p4_cell(v, names):
     sub, _, tea = str(v or "").partition("|")
@@ -4671,7 +4700,7 @@ def _p4_personal(d):
         for i, cell in enumerate(row[1:]):
             sub, _, tea = str(cell or "").partition("|")
             if tea.strip():
-                out.setdefault(tea.strip(), []).append((str(row[0]), _P4_CLASSES[i], sub.strip(), str(d["rooms"][i])))
+                out.setdefault(tea.strip(), []).append((str(row[0]), d["classes"][i], sub.strip(), str(d["rooms"][i])))
     return out
 
 def _p4_personal_html(d, data, who):
@@ -4685,20 +4714,20 @@ def _p4_personal_html(d, data, who):
 
 def _p4_html(d, names):
     e = _html_escape_lib.escape
-    heads = "".join(f"<th>{e(c.replace('LLM ', ''))}<br>(Room No. {e(str(r))})</th>" for c, r in zip(_P4_CLASSES, d["rooms"]))
+    heads = "".join(f"<th>{e(c.replace('LLM ', ''))}<br>(Room No. {e(str(r))})</th>" for c, r in zip(d["classes"], d["rooms"]))
     body = ""
     for row in d["rows"]:
         lunch = all(str(x).strip().lower() == "lunch" for x in row[1:])
         body += f"<tr{' class=lunch' if lunch else ''}><th>{e(str(row[0]))}</th>" + "".join(f"<td>{_p4_cell(x, names)}</td>" for x in row[1:]) + "</tr>"
     return _p4_page(_p4_head(d, "Time Table") +
-        '<table><tr><th rowspan=2>Time</th><th colspan=5>B.A. LL.B. (5 Yr)</th><th>LLM (I Sem.)</th><th>LLM (III Sem.)</th></tr>'
+        '<table><tr><th rowspan=2>Time</th><th colspan=5>B.A. LL.B. (5 Yr)</th><th>LLM</th><th>LLM</th></tr>'
         f'<tr>{heads}</tr>{body}</table>{_P4_SIGN}')
 
 def _p4_excel(d, names):
     from openpyxl.styles import Alignment, Border, Side, Font
     rows = [[r[0]] + [(s.strip() + (f"\n({t.strip()})" if names and t.strip() else ""))
             for s, _, t in (str(x or "").partition("|") for x in r[1:])] for r in d["rows"]]
-    cols = ["Time"] + [f"{c}\n(Room {r})" for c, r in zip(_P4_CLASSES, d["rooms"])]
+    cols = ["Time"] + [f"{c}\n(Room {r})" for c, r in zip(d["classes"], d["rooms"])]
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:
         pd.DataFrame(rows, columns=cols).to_excel(w, index=False, startrow=4, sheet_name="Time Table")
@@ -4760,33 +4789,62 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
 [class*="st-key-p4b_"] button p{font-weight:800}
 </style>""", unsafe_allow_html=True)
     sub = _p4_pick("p4_sub", ["🏛️ 4.1 Institute Time Table", "📚 4.2 Library Time Table"])
+    _p4_term()   # default term set karta hai
+    _p4_pick("p4_term", _P4_TERMS)
+    term = _p4_term()
+    d = _p4_load(term)
     if "4.2" in sub:
         _p4_library(d)
         return
-    ver = st.session_state.setdefault("p4_ver", 0)
+
     fmt = _p4_pick("p4_fmt", ["🎓 1. Student", "👩‍🏫 2. Teacher", "👤 3. Personal"])
     names = "1." not in fmt
-
-    st.caption("Har khane me likhein:  Subject | Teacher  — badlav ke baad 💾 Save dabayein.")
-    c = st.columns(4)
-    new = {k: c[i].text_input(lbl, d[k], key=f"p4_{k}_{ver}") for i, (k, lbl) in enumerate(
-        [("college", "College"), ("institute", "Institute"), ("session", "Session"), ("wef", "w.e.f.")])}
-    rc = st.columns(len(_P4_CLASSES))
-    new["rooms"] = [rc[i].text_input(f"Room: {n}", d["rooms"][i], key=f"p4_room{i}_{ver}") for i, n in enumerate(_P4_CLASSES)]
-    df = st.data_editor(pd.DataFrame(d["rows"], columns=["Time"] + _P4_CLASSES), num_rows="dynamic",
-                        hide_index=True, use_container_width=True, key=f"p4_grid_{ver}")
-    new["rows"] = df.fillna("").astype(str).values.tolist()
-
-    b = st.columns(2)
-    if b[0].button("💾 Save", type="primary", use_container_width=True, key="p4_save"):
-        with open(P4_TT_FILE, "w", encoding="utf-8") as f:
-            json.dump(new, f, ensure_ascii=False, indent=2)
-        st.session_state.p4_ver += 1
+    ver = st.session_state.setdefault("p4_ver", 0)
+    editing = st.session_state.get("p4_edit", False)
+    if st.button("✖️ Edit band karein" if editing else "✏️ Edit Time Table", key="p4b_edit",
+                 type="secondary" if editing else "primary", use_container_width=True):
+        st.session_state.p4_edit = not editing
+        st.session_state.p4_ver = ver + 1
         st.rerun()
+
+    if editing:
+        st.markdown("##### 📝 Sem chunein (dusra sem kholne se pehle Save karein)")
+        labels = [f"{c}  •  Room {r}" for c, r in zip(d["classes"], d["rooms"])]
+        i = st.selectbox("Sem", range(7), format_func=lambda k: labels[k], key=f"p4_sem_{term}_{ver}")
+        grid = [[r[0], str(r[i + 1]).partition("|")[0], str(r[i + 1]).partition("|")[2]] for r in d["rows"]]
+        df = st.data_editor(pd.DataFrame(grid, columns=["Time", "Subject", "Teacher"]), num_rows="dynamic",
+                            hide_index=True, use_container_width=True, key=f"p4_ed_{term}_{i}_{ver}")
+        c = st.columns(2)
+        session = c[0].text_input("Session", d["session"], key=f"p4_ses_{term}_{ver}")
+        wef = c[1].text_input("w.e.f.", d["wef"], key=f"p4_wef_{term}_{ver}")
+        if st.button("💾 Save", key="p4b_save", type="primary", use_container_width=True):
+            rows = []
+            for idx, x in df.fillna("").astype(str).iterrows():
+                row = list(d["rows"][idx]) if idx < len(d["rows"]) else [""] * 8
+                sj, tc = x["Subject"].strip(), x["Teacher"].strip()
+                row[0], row[i + 1] = x["Time"], f"{sj}|{tc}" if tc else sj
+                rows.append(row)
+            _p4_save(term, {**d, "rows": rows, "session": session, "wef": wef})
+            st.rerun()
+
+        st.markdown("##### ↔️ Sem ki jagah badlein (kamra wahi rahega)")
+        a_col, b_col = st.columns(2)
+        x = a_col.selectbox("Ye sem", range(7), format_func=lambda k: labels[k], key=f"p4_mv_a_{term}_{ver}")
+        group = [k for k in range(7) if (k < 5) == (x < 5) and k != x]
+        y = b_col.selectbox("Is kamre me bhejein", group, format_func=lambda k: labels[k], key=f"p4_mv_b_{term}_{x}_{ver}")
+        if st.button("🔁 Jagah badlein", key="p4b_swap", use_container_width=True):
+            d["classes"][x], d["classes"][y] = d["classes"][y], d["classes"][x]
+            for row in d["rows"]:
+                row[x + 1], row[y + 1] = row[y + 1], row[x + 1]
+            _p4_save(term, d)
+            st.rerun()
+
+    new = d
+    b = [st.container(), st.container()]
     if "3." in fmt:
         data = _p4_personal(new)
         if not data:
-            st.info("Kisi khane me teacher ka naam nahi hai. Subject | Teacher likhein.")
+            st.info("Abhi kisi sem me teacher ka naam nahi hai. Edit dabakar Teacher bharein.")
             return
         pick = st.selectbox("Teacher", ["Sabhi teachers"] + sorted(data), key="p4_teacher")
         who = sorted(data) if pick == "Sabhi teachers" else [pick]
