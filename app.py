@@ -2528,9 +2528,9 @@ def render_print_header_style_controls():
     st.markdown("**👁️ Live Preview (यह असली Print जैसा ही दिखेगा):**")
     current_styles = get_print_header_styles()
     _pv = {k: (lbl, d_extra) for k, _c, lbl, _dp, _dc, d_extra in PRINT_HEADER_LINES}
-    _pv_lg = _p8_logo_uri()
+    _pv_lg = _college_logo_uri()
     _pv_img = f'<img src="{_pv_lg}" style="width:64px;height:64px;object-fit:contain;flex:none;">' if _pv_lg else ""
-    _pv_sp = '<div style="width:64px;flex:none;"></div>' if _pv_lg else ""
+    _pv_sp = _logo_img(_p8_logo_uri(), 64)
     _l1_px, _l1_color = current_styles["l1"]
     _pv_lines = f'<div style="font-size:{_l1_px + 2}px; color:{_l1_color}; font-weight:bold; margin-bottom:5px;">Institute of Law — नमूना टेक्स्ट (Sample)</div>'
     for key in ("l1", "l3", "l2", "l4"):      # print jaisa hi order
@@ -3431,6 +3431,24 @@ def _p8_paginate(rows, font_px, per_page=None, header_px=None, min_row_px=0, sig
         pages.append(cur)
     return pages or [[]]
 
+def _college_logo_uri():
+    """Repo ka 'College Logo.jpg' (naam ke space/capital ka fark nahi); na mile to ''."""
+    for name in sorted(os.listdir(".")):
+        base, ext = os.path.splitext(name)
+        if ext.lower() in (".jpg", ".jpeg", ".png", ".webp") and re.sub(r"[\s_\-]+", "", base).lower() == "collegelogo":
+            return _p8_trimmed_logo(name, os.path.getmtime(name))
+    return ""
+
+def _logo_img(uri, size=48):
+    if not uri:
+        return f'<span style="width:{size}px;flex:none"></span>'
+    return f'<img src="{uri}" alt="" style="width:{size}px;height:{size}px;object-fit:contain;flex:none">'
+
+def _two_logo_row(inner, size=46):
+    """Heading ke baayein College logo, daayein Institute logo."""
+    return (f'<div style="display:flex;align-items:center;gap:8px">{_logo_img(_college_logo_uri(), size)}'
+            f'<div style="flex:1;min-width:0;text-align:center">{inner}</div>{_logo_img(_p8_logo_uri(), size)}</div>')
+
 def _p8_logo_uri():
     """P8 header ke baayein taraf ka 'institute logo.jpg' (safed kinara kaat kar; nahi mila to '')."""
     try:
@@ -3502,10 +3520,11 @@ def _p8_header_html(inst_line, date_line="", class_line="", paper_line="", font_
             txt = title + (f" ({date_line})" if date_line else "")
             parts.append('<div class="rule8"></div>')
         parts.append(f'<div class="{k}">{esc(txt)}</div>')
-    lg = _p8_logo_uri()
+    lg = _college_logo_uri()
+    rg = _p8_logo_uri()
     box = f'width:{logo}px;height:{logo}px'
     img = f'<img class="lg8" src="{lg}" alt="" style="{box}">' if lg else ''
-    sp = f'<div class="sp8" style="width:{logo}px"></div>' if lg else ''
+    sp = f'<img class="lg8" src="{rg}" alt="" style="{box}">' if rg else f'<div class="sp8" style="width:{logo}px"></div>'
     return f'<div class="hd8">{img}<div class="ht8">' + "".join(parts) + f'</div>{sp}</div>'
 
 def _p8_header_css():
@@ -4590,7 +4609,6 @@ def get_display_name(internal_col_name):
 # ==========================================================
 P4_TT_FILE = "p4_time_table.json"
 P4_LIB_FILE = "p4_library_time_table.json"
-P4_LOGOS = {"College logo (left)": "p4_college_logo.png", "Institute logo (right)": "p4_institute_logo.png"}
 _P4_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 _P4_CLASSES = ["I Sem.", "III Sem.", "V Sem.", "VII Sem.", "IX Sem.", "LLM I Sem.", "LLM III Sem."]
 
@@ -4604,14 +4622,16 @@ def _p4_default():
         ["02:10-02:50", "Political Science-I (Major)|Richa Singh Sikarwar", "Economics-III (Minor)|Monika Singh", "Labour Industrial Law-I|Kriti Saxena", "Interpretation of Statutes", "Principle of Taxation|Krishna Dixit", "Indian Constitutional Law|Dr. Indal Singh", "Juvenile Delinquency|Dr. Anita Singh"],
         ["02:50-03:30", "Economics-I (Minor)|Monika Singh", "Law of Torts Include Consumer Protection Law|Dr. Indal Singh", "Political Science-V (Major)|Richa Singh Sikarwar", "–", "–", "Principle of Criminal Law|Krishna Dixit", "Criminology & Privileged Class Deviance|Dr. Mouly Tiwari"],
     ]
-    return {"college": "Govt. KRG College, Gwalior", "institute": "Institute of Law",
+    return {"college": "Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)", "institute": "Institute of Law",
             "session": "2026-27 (July-Dec.)", "wef": "6 July 2026",
             "rooms": ["5", "7", "9", "10", "12", "11", "08"], "rows": rows}
 
 def _p4_load():
     try:
         with open(P4_TT_FILE, encoding="utf-8") as f:
-            return {**_p4_default(), **json.load(f)}
+            d = {**_p4_default(), **json.load(f)}
+        d["college"] = _college_full_name(d["college"])
+        return d
     except FileNotFoundError:
         return _p4_default()
 
@@ -4625,15 +4645,8 @@ def _p4_cell(v, names):
 
 def _p4_head(d, title):
     e = _html_escape_lib.escape
-    imgs = []
-    for path in P4_LOGOS.values():
-        uri = ""
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                uri = base64.b64encode(f.read()).decode()
-        imgs.append(f'<img src="data:image/png;base64,{uri}">' if uri else "<span></span>")
-    return (f'<div class="hd">{imgs[0]}<div><h2>{e(d["college"])}</h2><h3>{e(d["institute"])}</h3>'
-            f'<h4>{e(title)}<br>{e(d["session"])} &nbsp; (w.e.f. {e(d["wef"])})</h4></div>{imgs[1]}</div>')
+    return _two_logo_row(f'<h2>{e(_college_full_name(d["college"]))}</h2><h3>{e(d["institute"])}</h3>'
+                         f'<h4>{e(title)}<br>{e(d["session"])} &nbsp; (w.e.f. {e(d["wef"])})</h4>', 80)
 
 _P4_SIGN = '<div class="sign"><div>HOD<br>(Institute of Law)</div><div>Principal</div></div>'
 
@@ -4728,22 +4741,31 @@ def _p4_library(d):
     components.html(_p4_page(_p4_head(d, "Library Time Table") + f"<table><tr>{heads}</tr>{body}</table>{_P4_SIGN}"),
                     height=780, scrolling=True)
 
+def _p4_pick(state_key, options):
+    cur = st.session_state.setdefault(state_key, options[0])
+    for i, (col, opt) in enumerate(zip(st.columns(len(options)), options)):
+        if col.button(opt, key=f"p4b_{state_key}_{i}", type="primary" if opt == cur else "secondary", use_container_width=True):
+            st.session_state[state_key] = opt
+            st.rerun()
+    return cur
+
 def render_p4_time_table():
     st.header(f"🗓️ {get_panel_title('P4')}")
     d = _p4_load()
-    sub = st.radio("Panel", ["4.1 Institute Time Table", "4.2 Library Time Table"], horizontal=True, key="p4_sub")
-    with st.expander("🖼️ Logo upload"):
-        for col, (label, path) in zip(st.columns(2), P4_LOGOS.items()):
-            up = col.file_uploader(label, type=["png", "jpg", "jpeg"], key=f"p4_up_{path}")
-            if up:
-                with open(path, "wb") as f:
-                    f.write(up.getvalue())
-    if sub.startswith("4.2"):
+    st.markdown("""<style>
+[class*="st-key-p4b_"] button{min-height:58px;border-radius:16px;border:2px solid #C9973F;background:#fff;color:#4F111C;
+font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
+[class*="st-key-p4b_"] button:hover{transform:translateY(-2px)}
+[class*="st-key-p4b_"] button[kind="primary"]{background:linear-gradient(135deg,#7A1F2E,#4F111C);color:#fff;box-shadow:0 4px 0 #2d0a10}
+[class*="st-key-p4b_"] button p{font-weight:800}
+</style>""", unsafe_allow_html=True)
+    sub = _p4_pick("p4_sub", ["🏛️ 4.1 Institute Time Table", "📚 4.2 Library Time Table"])
+    if "4.2" in sub:
         _p4_library(d)
         return
     ver = st.session_state.setdefault("p4_ver", 0)
-    fmt = st.radio("Format", ["1. Student", "2. Teacher", "3. Personal (teacher-wise)"], horizontal=True, key="p4_fmt")
-    names = not fmt.startswith("1")
+    fmt = _p4_pick("p4_fmt", ["🎓 1. Student", "👩‍🏫 2. Teacher", "👤 3. Personal"])
+    names = "1." not in fmt
 
     st.caption("Har khane me likhein:  Subject | Teacher  — badlav ke baad 💾 Save dabayein.")
     c = st.columns(4)
@@ -4761,7 +4783,7 @@ def render_p4_time_table():
             json.dump(new, f, ensure_ascii=False, indent=2)
         st.session_state.p4_ver += 1
         st.rerun()
-    if fmt.startswith("3"):
+    if "3." in fmt:
         data = _p4_personal(new)
         if not data:
             st.info("Kisi khane me teacher ka naam nahi hai. Subject | Teacher likhein.")
@@ -5508,11 +5530,11 @@ def _p15_data_files():
            ("P7", os.path.basename(_p7_teacher_file()), _p7_teacher_file()),  # Class / Subject Teacher ke naam
            ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
-           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE), ("P4", P4_LIB_FILE, P4_LIB_FILE)] + [("P4", f, f) for f in P4_LOGOS.values()]
+           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE), ("P4", P4_LIB_FILE, P4_LIB_FILE)]
     out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)]
     logos = {st.session_state.get("pre_login_config", {}).get("logo_path", ""), "logo pratap.png",
-             "logo pratap singh.png", "pratap singh.png", "institute logo.jpg"}
+             "logo pratap singh.png", "pratap singh.png", "institute logo.jpg", "College Logo.jpg"}
     out += [("P15", "settings/" + os.path.basename(f), f) for f in sorted(x for x in logos if x)]
     if os.path.isdir(SYLLABUS_UPLOAD_DIR):
         for root, _, files in os.walk(SYLLABUS_UPLOAD_DIR):
@@ -8492,10 +8514,10 @@ def p1f_print_html(rec, cols, shown_names, show_empty, photo="", logo="", cce=No
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html_escape_lib.escape(name)} - Student Details</title><style>{css}</style></head><body>"
             "<div class='bar'><button type='button' id='bpdf' disabled>📄 PDF Download</button>"
             "<button type='button' id='bprn' disabled>🖨️ Print</button></div><div id='pg'>"
-            + (f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
+            + (f"<div class='hdr'><img class='lg' src='{_college_logo_uri()}' alt=''><div class='ht'>" if logo else "")
             + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
             "<div class='col2'>STUDENT DETAILS FORM</div>"
-            + ("</div><div class='sp'></div></div>" if logo else "")
+            + (f"</div><img class='lg' src='{logo}' alt=''></div>" if logo else "")
             + 
             f"{p1f_screen_html(rec, cols, shown_names, show_empty, photo, cce)}"
             + p1f_sign_html() +
@@ -8537,10 +8559,10 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
         "@media(max-width:560px){.tf{padding:18px!important}}"
         "</style>"
     )
-    head = ("<div class='tf-hd'>" + (f"<img src='{logo}' alt=''>" if logo else "")
+    head = ("<div class='tf-hd'>" + (f"<img src='{_college_logo_uri()}' alt=''>" if logo else "")
             + "<div class='tf-ht'><div class='tf-c1'>Institute of Law</div>"
               "<div class='tf-c2'>Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div></div>"
-            + ("<div class='tf-sp'></div>" if logo else "")
+            + (f"<img src='{logo}' alt=''>" if logo else "")
             + "</div><div class='tf-title'>Teacher Details Form</div>")
     groups = (
         ("Teaching details", (("emp_id", "Employee ID"), ("course_full", "Course"),
@@ -8788,10 +8810,10 @@ def p1f_print_html_all(items, cols, shown_names, show_empty, logo="", cce_map=No
         "@page{size:A4 portrait;margin:8mm}"
         "@media print{.p1f-lb{display:none!important}body{padding:0}.bar{display:none}.pg{zoom:.8;width:900px;border:0;margin:0;padding:0;break-after:page;page-break-after:always}"
         ".pg:last-child{break-after:auto;page-break-after:auto}}")
-    head = ((f"<div class='hdr'><img class='lg' src='{logo}' alt=''><div class='ht'>" if logo else "")
+    head = ((f"<div class='hdr'><img class='lg' src='{_college_logo_uri()}' alt=''><div class='ht'>" if logo else "")
             + "<div class='col0'>Institute of Law, Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
             "<div class='col2'>STUDENT DETAILS FORM</div>"
-            + ("</div><div class='sp'></div></div>" if logo else ""))
+            + (f"</div><img class='lg' src='{logo}' alt=''></div>" if logo else ""))
     pages = "".join(
         "<div class='pg'>" + head + p1f_screen_html(rec, cols, shown_names, show_empty, photo, (cce_map or {}).get(p1f_cce_app(rec), []))
         + p1f_sign_html() + "</div>"
@@ -9507,7 +9529,7 @@ def p13_print_page(table_df, titles, landscape, size, font, row_height, logo="")
     rows = "".join("<tr>" + "".join(cell(c, v) for c, v in zip(table_df.columns, row)) + "</tr>" for row in table_df.values.tolist())
     top = "".join(f"<div style='font-size:{int(s)}px;color:{c};font-weight:700;line-height:1.5'>{e(t)}</div>" for t, s, c in titles if t.strip())
     if logo:  # logo बाईं तरफ़, text बीच में
-        top = f"<img class='logo' src='{logo}' alt=''><div class='text'>{top}</div><span class='logo'></span>"
+        top = f"<img class='logo' src='{_college_logo_uri()}' alt=''><div class='text'>{top}</div><img class='logo' src='{logo}' alt=''>"
     else:  # logo न हो तो भी heading की lines एक के नीचे एक
         top = f"<div class='text'>{top}</div>"
     return f"""<!DOCTYPE html><html><head><meta charset='utf-8'><style>
@@ -9805,7 +9827,7 @@ def _p14_letter_html(rec, cfg):
            "@page{size:A4 portrait;margin:10mm}@media print{.bar{display:none}body{padding:0}.pg{border:0;max-width:none;min-height:272mm;padding:10mm 8mm}.bx{left:8mm;right:8mm;bottom:8mm}}")
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{css}</style></head><body>"
             "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div><div class='pg'>"
-            f"<div class='in'>{esc(cfg['institute'])}</div>"
+            "" + _two_logo_row(f"<div class='in'>{esc(cfg['institute'])}</div>") + ""
             f"<div class='ref'><span>आवेदन क्र.: {esc(rec['App No.'])}</span><span>दिनांक: {_p14_dmy(rec['Application Date'])}</span></div>"
             f"<p>सेवा में,<br>{esc(cfg['authority'])},<br>{esc(cfg['institute'])}.</p>"
             f"<div class='sb'>विषय: {esc(lname)} हेतु आवेदन।</div>"
@@ -10135,7 +10157,7 @@ def _p9_list_html(res, cfg, show_remark, summ):
           f"&nbsp;|&nbsp; Absent: {summ['absent']} &nbsp;|&nbsp; Pass %: {summ['pass_pct']} &nbsp;|&nbsp; Topper: {esc(summ['topper'])}")
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{_P9_CSS}@page{{size:A4 landscape;margin:8mm}}@media print{{.bar{{display:none}}body{{padding:0}}}}</style></head><body>"
             "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div>"
-            f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>"
+            "" + _two_logo_row(f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>") + ""
             f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
             f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table><div class='sm'>{sm}</div>"
             "<div class='sig'><span>तैयार करने वाले</span><span>परीक्षा प्रभारी</span><span>प्राचार्य</span></div></body></html>")
@@ -10151,7 +10173,7 @@ def _p9_marksheet_html(rows, cfg):
             trs += (f"<tr><td>{n}</td><td class='l'>{esc(s['Subject'])}</td><td>{_p9_fmt(float(s['Max Marks']))}</td>"
                     f"<td>{_p9_fmt(float(s['Pass Marks']))}</td><td><b>{esc(v)}</b></td><td class='{'f' if st_ in ('Fail', 'Absent') else ''}'>{st_}</td></tr>")
         pages += ("<div class='pg'>"
-                  f"<div class='ttl' style='font-size:17px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination')} — परिणाम पत्रक / Marksheet</div>"
+                  "" + _two_logo_row(f"<div class='ttl' style='font-size:17px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination')} — परिणाम पत्रक / Marksheet</div>") + ""
                   f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
                   f"<p style='margin-top:14px'>Roll No.: <b>{esc(r['Roll No.'])}</b><br>Student Name: <b>{esc(r['Student Name'])}</b><br>Father's Name: <b>{esc(r['Father Name'])}</b></p>"
                   f"<table><thead><tr><th>S.No.</th><th>Subject</th><th>Max</th><th>Pass</th><th>Obtained</th><th>Status</th></tr></thead><tbody>{trs}</tbody></table>"
@@ -10327,7 +10349,7 @@ def _p9u_html(v, cfg, show_remark, sm):
                    for _, r in v.iterrows())
     return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><style>{_P9_CSS}@page{{size:A4 landscape;margin:8mm}}@media print{{.bar{{display:none}}body{{padding:0}}}}</style></head><body>"
             "<div class='bar'><button type='button' onclick='window.print()'>🖨️ Print / PDF</button></div>"
-            f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>"
+            "" + _two_logo_row(f"<div class='ttl' style='font-size:18px'>{esc(cfg['institute'])}</div><div class='sub'>{esc(cfg['exam'] or 'Examination Result')}</div>") + ""
             f"<div class='sub'>{esc(' | '.join(x for x in (cfg['course'], cfg['session']) if str(x).strip()))}</div>"
             f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
             f"<div class='sm'>कुल: {sm['n']} &nbsp;|&nbsp; Pass: {sm['pass']} &nbsp;|&nbsp; Pass %: {sm['pass_pct']} &nbsp;|&nbsp; {esc(sm['by'])}</div>"
@@ -12251,9 +12273,9 @@ else:
                                     rows_html += f"<td style='{_td_style(col, val)}'>{val}</td>"
                             rows_html += "</tr>"
                     
-                        _p3_logo_uri = _p8_logo_uri()      # 🏛️ Institute logo (header ke left me)
+                        _p3_logo_uri = _college_logo_uri()   # header ke left me College logo
                         _p3_logo_img = f'<img class="hd-logo" src="{_p3_logo_uri}" alt="">' if _p3_logo_uri else ""
-                        _p3_logo_sp = '<div class="hd-sp"></div>' if _p3_logo_uri else ""
+                        _p3_logo_sp = f'<img class="hd-logo" src="{_p8_logo_uri()}" alt="">' if _p8_logo_uri() else '<div class="hd-sp"></div>'
                         clean_table_html = f"""
                         <html>
                         <head>
@@ -12927,7 +12949,7 @@ else:
                                 return (
                                     "<div class='blk'>"
                                     "<div class='meta'><div>Paper Code...................</div><div>Bundle No.....................</div></div>"
-                                    "<div class='clg'>Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>"
+                                    "" + _two_logo_row("<div class='clg'>Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>") + ""
                                     f"<div class='ir'><span>Examination :- <b class='h-exam'></b></span><span>{_u_right_span}</span></div>"
                                     "<div class='ir'><span>Subject: <b class='h-subj'></b></span><span>Paper: <b class='h-paper'></b></span></div>"
                                     "<div class='ir'><span>Maximum Marks: <b class='h-max'></b></span><span>Min Pass Marks: <b class='h-min'></b></span></div>"
@@ -13200,7 +13222,7 @@ body.entry td.ed { text-align:right !important; padding-right:8px !important; di
                                     st.success(st.session_state.pop("p7_f5_flash"))
 
                                 _f5_head = (
-                                    '<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>'
+                                    "" + _two_logo_row('<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>') + ""
                                     f'<div class="meta" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f5_exam_h}</span><span><b>Session:</b> {_html_f5.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                     f'<div class="meta"><b>Subject:</b> {_f5_subj_h}</div>'
                                 )
@@ -13485,7 +13507,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ P-1..P-%d ke marks F2 me 'Paper 1..Paper %d' chunkar save kiye gaye CCE marks ka Total hain (sabse zyada %d marks ka jod)." % (_f6_n, _f6_n, F6_TOPN))
 
                             _f6_head = (
-                                '<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>'
+                                "" + _two_logo_row('<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>') + ""
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f6_exam}</span><span><b>Session:</b> {_html_f6.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
@@ -13666,7 +13688,7 @@ body.signmode #marksSet { display:none; }
                             st.caption("ℹ️ Paper-1..Paper-%d ke CCE-1/2/3 F2 me 'Paper 1..Paper %d' chunkar save kiye gaye marks se aate hain (ya yahin 'Data Entry Mode' me bharkar Save karein); Total = sabse zyada %d marks ka jod; Master Total = sab Paper ke Total ka jod." % (_f7_n, _f7_n, F7_TOPN))
 
                             _f7_head = (
-                                '<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>'
+                                "" + _two_logo_row('<div class="clg">Govt. Kamla Raja Girls Post Graduate (Autonomous) College, Gwalior (M.P.)</div>') + ""
                                 f'<div class="exam" style="display:flex;justify-content:space-between;gap:12px;"><span><b>Examination:</b> {_f7_exam}</span><span><b>Session:</b> {_html_f7.escape(str(st.session_state.get("p7_session_pick", "")))}</span></div>'
                                 '<div class="ttl">CCE List (Internal Evaluation)</div>'
                                 '<div class="foil">FOIL</div>'
