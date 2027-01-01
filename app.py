@@ -1309,7 +1309,7 @@ def _p7_teacher_row(role_label, course="", scope="", paper=""):
     course = "" if str(course).strip().lower() in ("all subjects", "all") else course
     scope = "" if str(scope).strip().lower() == "all years" else scope
     best, best_sc = {}, -1
-    for r in d.get("rows", []):
+    for r in [{**row, **a} for row in d.get("rows", []) for a in (row.get("assign") or [{}])]:
         if r.get("type") != role_label or not str(r.get("name", "")).strip():
             continue
         sc = 0
@@ -7950,6 +7950,53 @@ def _p2_p4_teacher_rows(d, branches):
     return out
 
 
+def _p2_name_key(name):
+    return re.sub(r"[^\w]", "", re.sub(r"^\s*(dr|prof|miss|mrs|mr|ms|smt|shri)\b\.?", "", str(name).lower()))
+
+
+def _p2_assign_summary(assign):
+    """(semesters, subjects) ek entry me dikhane ke liye."""
+    sems = ", ".join(dict.fromkeys(a.get("scope", "") for a in assign if a.get("scope")))
+    subs = " | ".join(f"{a.get('scope', '')}: {a.get('subject', '')}".strip(": ") for a in assign)
+    return sems, subs
+
+
+def _p2_merge_teachers(rows, found):
+    """Same naam ki sabhi Subject Teacher rows + P4 ka data = ek entry."""
+    fields = ("course", "scope", "paper", "subject")
+    out, groups = [], {}
+    for x in list(rows) + list(found):
+        k = _p2_name_key(x.get("name", ""))
+        if x.get("type") != "Subject Teacher" or not k:
+            out.append(x)
+            continue
+        if k not in groups:
+            groups[k] = {"row": {}, "assign": []}
+            out.append(k)
+        g = groups[k]
+        for f, v in x.items():   # profile (mobile, photo, sign...) jahan bhi bhara ho
+            if f not in fields + ("assign", "_id") and v and not g["row"].get(f):
+                g["row"][f] = v
+        for a in x.get("assign") or [{f: str(x.get(f, "") or "") for f in fields}]:
+            if not (a.get("scope") or a.get("subject") or a.get("paper")):
+                continue
+            mark = lambda z: (z.get("scope", ""), _p2_name_key(z.get("subject", "")))
+            same = next((z for z in g["assign"] if mark(z) == mark(a)), None)
+            if same is None:
+                g["assign"].append(dict(a))
+            else:
+                same.update({f: v for f, v in a.items() if v and not same.get(f)})
+    for n, k in enumerate(out):
+        if isinstance(k, str):
+            row, assign = groups[k]["row"], groups[k]["assign"]
+            assign.sort(key=lambda a: int(re.sub(r"\D", "", a.get("scope", "")) or 0))
+            sems, subs = _p2_assign_summary(assign)
+            courses = {a.get("course", "") for a in assign}
+            out[n] = {**row, "assign": assign, "scope": sems, "subject": subs, "paper": "",
+                      "course": courses.pop() if len(courses) == 1 else ""}
+    return out
+
+
 def _p2_p4_fill_box(tn, branches, disabled):
     with st.expander("📥 P4 Time Table se Subject Teacher bharein", expanded=False):
         pick = st.radio("Time Table", _P4_TERMS, horizontal=True, key="p2_p4_term")
@@ -7957,22 +8004,15 @@ def _p2_p4_fill_box(tn, branches, disabled):
         if not found:
             st.info("Is time table me abhi teacher ke naam nahi hain.")
             return
-        st.caption("👩‍🏫 Kis teacher ko kaun sa semester aur subject mila hai:")
-        st.dataframe(pd.DataFrame([{"Teacher": r["name"], "Branch": r["course"], "Semester": r["scope"],
-                                    "Subject": r["subject"], "Paper": r["paper"] or "— khud chunein"}
-                                   for r in sorted(found, key=lambda r: r["name"])]),
+        st.caption("👩‍🏫 Ek teacher = ek entry, uske sabhi semester aur subject saath me:")
+        st.dataframe(pd.DataFrame([{"Teacher": r["name"], "Semester": r["scope"], "Subject": r["subject"]}
+                                   for r in _p2_merge_teachers([], found)]),
                      hide_index=True, use_container_width=True)
-        key = lambda r: tuple(re.sub(r"[^a-z0-9]", "", str(r.get(f, "")).lower()) for f in ("type", "name", "scope", "subject"))
-        have = {key(r) for r in tn.get("rows", [])}
-        new = [r for r in found if key(r) not in have]
-        if st.button(f"📥 {len(new)} nayi entry list me jodein", type="primary", disabled=disabled or not new,
+        rows = list(tn.get("rows", []))
+        merged = _p2_merge_teachers(rows, found)
+        if st.button("📥 List me jodein (same naam = ek entry)", type="primary", disabled=disabled or merged == rows,
                      use_container_width=True, key="p2_p4_fill"):
-            rows = list(tn.get("rows", []))
-            for r in new:
-                # isi teacher ki pehle se bhari profile (Designation, Mobile, Photo, Sign...) saath le lo
-                old = next((x for x in rows if str(x.get("name", "")).strip().lower() == r["name"].lower()), {})
-                rows.append({**{k: v for k, v in old.items() if k not in ("place", "_id")}, **r})
-            _p7_teacher_save({**tn, "rows": rows})
+            _p7_teacher_save({**tn, "rows": merged})
             st.session_state["p7_teacher_ver"] = st.session_state.get("p7_teacher_ver", 0) + 1
             st.rerun()
 
@@ -8101,7 +8141,17 @@ def _p2_render_teacher_names_tab():
             _so = _tn_scope_opts + ([_r.get("scope")] if _r.get("scope") and _r.get("scope") not in _tn_scope_opts else [])
             _r["scope"] = _c3.selectbox("Semester/Year (खाली = सभी)", _so, index=_so.index(_r.get("scope") or ""), key=_kp + "_scope", disabled=_tn_dis)
 
-            if _r["type"] == "Subject Teacher":
+            if _r["type"] == "Subject Teacher" and _r.get("assign"):
+                st.caption("📚 Is teacher ke semester / subject (har line me Paper bharein, jaise Paper 1):")
+                _adf = st.data_editor(pd.DataFrame(_r["assign"], columns=["course", "scope", "subject", "paper"]).fillna(""),
+                                      column_config={"course": "Branch", "scope": "Semester", "subject": "Subject", "paper": "Paper"},
+                                      num_rows="dynamic", hide_index=True, use_container_width=True,
+                                      key=_kp + "_assign", disabled=_tn_dis)
+                _asg = [_a for _a in _adf.fillna("").astype(str).to_dict("records") if _a["scope"] or _a["subject"]]
+                _r["scope"], _r["subject"] = _p2_assign_summary(_asg)
+                _r["paper"] = ""
+                _r["_assign_new"] = _asg
+            elif _r["type"] == "Subject Teacher":
                 _lab = _tn_paper_labels(_r["course"], _r["scope"])
                 _have = {_p7_tn_paper(_x) for _x in str(_r.get("paper", "") or "").split(",") if _x.strip()}
                 _dflt = [_l for _l, _v in _lab.items() if _p7_tn_paper(_v) in _have]
@@ -8112,7 +8162,8 @@ def _p2_render_teacher_names_tab():
                 _r["paper"] = ""
                 st.caption("Class Teacher उस Semester के सभी Papers पर लागू होता है।")
 
-            _r["subject"] = st.text_input("📚 Subject (खुद लिखें)", value=_r.get("subject", ""), key=_kp + "_subject", disabled=_tn_dis).strip()
+            if not _r.get("assign"):
+                _r["subject"] = st.text_input("📚 Subject (खुद लिखें)", value=_r.get("subject", ""), key=_kp + "_subject", disabled=_tn_dis).strip()
 
             _d1, _d2, _d2b, _d3 = st.columns([1.1, 1.5, 1.1, 0.9])
             _do = [""] + _tn_desig_opts + ([_r.get("designation")] if _r.get("designation") and _r.get("designation") not in _tn_desig_opts else [])
@@ -8188,6 +8239,8 @@ def _p2_render_teacher_names_tab():
     def _tn_rows_from(_rows):
         _o = []
         for _r in _rows:
+            if "_assign_new" in _r:
+                _r = {**{_k: _v for _k, _v in _r.items() if _k != "_assign_new"}, "assign": _r["_assign_new"]}
             _nm = " ".join(str(_r.get("name", "") or "").split())
             if _r.get("type") in _P7_TEACHER_ROLES and _nm:
                 _o.append({**{_k: _v for _k, _v in _r.items() if _k != "_id"}, "type": _r["type"], "course": _r.get("course", "") or "", "scope": _r.get("scope", "") or "",
