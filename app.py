@@ -4808,24 +4808,39 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
         st.rerun()
 
     if editing:
-        st.markdown("##### 📝 Sem chunein (dusra sem kholne se pehle Save karein)")
+        st.info("1️⃣ Sem chunein  →  2️⃣ Subject aur Teacher likhein  →  3️⃣ Save dabayein")
         labels = [f"{c}  •  Room {r}" for c, r in zip(d["classes"], d["rooms"])]
-        i = st.selectbox("Sem", range(7), format_func=lambda k: labels[k], key=f"p4_sem_{term}_{ver}")
-        grid = [[r[0], str(r[i + 1]).partition("|")[0], str(r[i + 1]).partition("|")[2]] for r in d["rows"]]
-        df = st.data_editor(pd.DataFrame(grid, columns=["Time", "Subject", "Teacher"]), num_rows="dynamic",
-                            hide_index=True, use_container_width=True, key=f"p4_ed_{term}_{i}_{ver}")
-        c = st.columns(2)
-        session = c[0].text_input("Session", d["session"], key=f"p4_ses_{term}_{ver}")
-        wef = c[1].text_input("w.e.f.", d["wef"], key=f"p4_wef_{term}_{ver}")
-        if st.button("💾 Save", key="p4b_save", type="primary", use_container_width=True):
-            rows = []
-            for idx, x in df.fillna("").astype(str).iterrows():
-                row = list(d["rows"][idx]) if idx < len(d["rows"]) else [""] * 8
-                sj, tc = x["Subject"].strip(), x["Teacher"].strip()
-                row[0], row[i + 1] = x["Time"], f"{sj}|{tc}" if tc else sj
-                rows.append(row)
-            _p4_save(term, {**d, "rows": rows, "session": session, "wef": wef})
+        i = st.selectbox("📘 Sem", range(7), format_func=lambda k: labels[k], key=f"p4_sem_{term}_{ver}")
+        with st.form(f"p4_form_{term}_{i}_{ver}"):
+            entries = []
+            for n, r in enumerate(d["rows"]):
+                sj, _, tc = str(r[i + 1]).partition("|")
+                with st.container(border=True):
+                    tm = st.text_input(f"🕒 Period {n + 1} ka time", r[0], key=f"p4_t_{term}_{i}_{n}_{ver}")
+                    c1, c2 = st.columns(2)
+                    sj = c1.text_input("📖 Subject", sj, key=f"p4_s_{term}_{i}_{n}_{ver}")
+                    tc = c2.text_input("👩‍🏫 Teacher", tc, key=f"p4_c_{term}_{i}_{n}_{ver}")
+                entries.append((tm.strip(), sj.strip(), tc.strip()))
+            saved = st.form_submit_button("💾 Save", type="primary", use_container_width=True)
+        add = st.button("➕ Naya period jodein", key="p4b_add", use_container_width=True)
+        if saved:
+            for r, (tm, sj, tc) in zip(d["rows"], entries):
+                r[0], r[i + 1] = tm, f"{sj}|{tc}" if tc else sj
+            d["rows"] = [r for r in d["rows"] if any(str(v).strip() for v in r)]
+            _p4_save(term, d)
+            st.toast("✅ Save ho gaya")
             st.rerun()
+        if add:
+            d["rows"].append([""] * 8)
+            _p4_save(term, d)
+            st.rerun()
+
+        with st.expander("📅 Session aur w.e.f. date"):
+            session = st.text_input("Session", d["session"], key=f"p4_ses_{term}_{ver}")
+            wef = st.text_input("w.e.f.", d["wef"], key=f"p4_wef_{term}_{ver}")
+            if st.button("💾 Date Save", key="p4b_date", use_container_width=True):
+                _p4_save(term, {**d, "session": session, "wef": wef})
+                st.rerun()
 
         st.markdown("##### ↔️ Sem ki jagah badlein (kamra wahi rahega)")
         a_col, b_col = st.columns(2)
