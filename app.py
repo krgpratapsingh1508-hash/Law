@@ -4653,26 +4653,37 @@ def _p4_all():
         return {}
     return {"JD": data} if "rows" in data else data   # purani file = July-Dec
 
-def _p4_load(term=None):
+def _p4_cur_session():
+    t = _p4_dt.date.today()
+    y = t.year if t.month >= 7 else t.year - 1
+    return f"{y}-{(y + 1) % 100:02d}"
+
+def _p4_key(term, session):
+    return term if session == "2026-27" else f"{session}|{term}"   # 2026-27 = purani keys
+
+def _p4_load(term=None, session=None):
     term = term or _p4_term()
+    session = session or st.session_state.get("p4_session") or _p4_cur_session()
     d = _p4_default()
+    d["session"] = f"{session} ({'July-Dec.' if term == 'JD' else 'Jan.-June'})"
+    if session != "2026-27":
+        d["wef"] = ""
     if term == "JD":
         d["classes"] = list(_P4_CLASSES)
     else:
-        y = _p4_dt.date.today().year
-        d.update(session=f"{y - 1}-{y % 100:02d} (Jan.-June)", wef="",
+        d.update(wef="",
                  classes=["II Sem.", "IV Sem.", "VI Sem.", "VIII Sem.", "X Sem.", "LLM II Sem.", "LLM IV Sem."],
                  rows=[[r[0]] + (["Lunch"] * 7 if r[1] == "Lunch" else [""] * 7) for r in d["rows"]])
     if term == "JJ":
         d["rows"] = [list(r) for r in _P4_JJ_ROWS]
-    d.update(_p4_all().get(term, {}))
+    d.update(_p4_all().get(_p4_key(term, session), {}))
     d["rooms"] = list(_P4_ROOMS)
     d["college"] = _college_full_name(d["college"])
     return d
 
 def _p4_save(term, d):
     data = _p4_all()
-    data[term] = d
+    data[_p4_key(term, st.session_state.get("p4_session") or _p4_cur_session())] = d
     with open(P4_TT_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     st.session_state.p4_ver = st.session_state.get("p4_ver", 0) + 1
@@ -4704,8 +4715,12 @@ th,td{border:1px solid #000;padding:5px 3px;height:38px}
 .lunch>*{font-weight:bold;height:22px}
 .sign{display:flex;justify-content:space-between;margin:56px 60px 0;font-weight:bold}
 .pg{break-after:page;margin-bottom:24px}.pg:last-child{break-after:auto}
-@media print{button{display:none}}
-</style><button onclick="window.print()">🖨️ Print / Save as PDF</button>""" + body
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bar .b{flex:1;order:1;padding:12px 4px;border-radius:12px;border:2px solid #C9973F;background:#7A1F2E;color:#fff;font:bold 15px sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+.bar #p7PdfBtn{flex:1;order:2;padding:12px 4px;border-radius:12px;border:2px solid #C9973F;background:#7A1F2E;color:#fff;font:bold 15px sans-serif;cursor:pointer}
+.bar .pr{order:3}.bar .pv{order:4;flex-basis:100%;text-align:left;font-weight:bold;color:#4F111C}
+@media print{.bar{display:none}}
+</style><body><!--bar-->""" + body + "</body>"
 
 def _p4_personal(d):
     out = {}
@@ -4780,8 +4795,10 @@ def _p4_library(d):
     e = _html_escape_lib.escape
     heads = "".join(f"<th>{x}</th>" for x in ["Time"] + _P4_DAYS)
     body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in new)
-    components.html(_p4_page(_p4_head(d, "Library Time Table") + f"<table><tr>{heads}</tr>{body}</table>{_P4_SIGN}"),
-                    height=780, scrolling=True)
+    buf = io.BytesIO()
+    pd.DataFrame(new, columns=["Time"] + _P4_DAYS).to_excel(buf, index=False)
+    _p4_show(_p4_page(_p4_head(d, "Library Time Table") + f"<table><tr>{heads}</tr>{body}</table>{_P4_SIGN}"),
+             buf.getvalue(), "Library_Time_Table.xlsx")
 
 def _p4_pick(state_key, options):
     cur = st.session_state.setdefault(state_key, options[0])
@@ -4790,6 +4807,12 @@ def _p4_pick(state_key, options):
             st.session_state[state_key] = opt
             st.rerun()
     return cur
+
+def _p4_show(page, xlsx, fname):
+    link = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + base64.b64encode(xlsx).decode()
+    bar = (f'<div class="bar"><a class="b" href="{link}" download="{fname}">📥 Excel</a>'
+           '<button class="b pr" onclick="window.print()">🖨️ Print</button><div class="pv">👁️ Preview</div></div>')
+    components.html(_p7_pdf_inject(page.replace("<!--bar-->", bar)), height=840, scrolling=True)
 
 def render_p4_time_table():
     st.header(f"🗓️ {get_panel_title('P4')}")
@@ -4802,6 +4825,12 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
 [class*="st-key-p4b_"] button p{font-weight:800}
 </style>""", unsafe_allow_html=True)
     sub = _p4_pick("p4_sub", ["🏛️ 4.1 Institute Time Table", "📚 4.2 Library Time Table"])
+    st.session_state.setdefault("p4_session", _p4_cur_session())
+    y0 = int(_p4_cur_session()[:4])
+    options = sorted({k.split("|")[0] for k in _p4_all() if "|" in k} | {st.session_state.p4_session}
+                     | {f"{y}-{(y + 1) % 100:02d}" for y in range(y0 - 1, y0 + 4)} | {"2026-27"})
+    st.selectbox("🗓️ Session", options, key="p4_session",
+                 on_change=lambda: st.session_state.update(p4_ver=st.session_state.get("p4_ver", 0) + 1, p4_edit=False))
     _p4_term()   # default term set karta hai
     _p4_pick("p4_term", _P4_TERMS)
     term = _p4_term()
@@ -4848,8 +4877,8 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
             _p4_save(term, d)
             st.rerun()
 
-        with st.expander("📅 Session aur w.e.f. date"):
-            session = st.text_input("Session", d["session"], key=f"p4_ses_{term}_{ver}")
+        with st.expander("📅 w.e.f. date"):
+            session = d["session"]
             wef = st.text_input("w.e.f.", d["wef"], key=f"p4_wef_{term}_{ver}")
             if st.button("💾 Date Save", key="p4b_date", use_container_width=True):
                 _p4_save(term, {**d, "session": session, "wef": wef})
@@ -4868,7 +4897,6 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
             st.rerun()
 
     new = d
-    b = [st.container(), st.container()]
     if "3." in fmt:
         data = _p4_personal(new)
         if not data:
@@ -4879,11 +4907,40 @@ font-weight:800;box-shadow:0 4px 0 #C9973F;transition:transform .12s}
         flat = [(t,) + r for t in who for r in data[t]]
         buf = io.BytesIO()
         pd.DataFrame(flat, columns=["Teacher", "Time", "Class", "Subject", "Room"]).to_excel(buf, index=False)
-        b[1].download_button("📥 Excel", buf.getvalue(), "Personal_Time_Table.xlsx", use_container_width=True, key="p4_xl_p")
-        components.html(_p4_personal_html(new, data, who), height=780, scrolling=True)
+        _p4_show(_p4_personal_html(new, data, who), buf.getvalue(), "Personal_Time_Table.xlsx")
     else:
-        b[1].download_button("📥 Excel", _p4_excel(new, names), "Time_Table.xlsx", use_container_width=True, key="p4_xl")
-        components.html(_p4_html(new, names), height=780, scrolling=True)
+        _p4_show(_p4_html(new, names), _p4_excel(new, names), "Time_Table.xlsx")
+
+# ==========================================================
+# 📅 P3 : Session type (har session ki list P15 ZIP me alag sheet)
+# ==========================================================
+P3_SESSION_FILE = "p3_sessions.json"
+
+def _p3_sessions():
+    try:
+        with open(P3_SESSION_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"current": "", "lists": {}}
+
+def _p3_default_session():
+    t = _p4_dt.date.today()
+    return f"{'July-Dec' if t.month >= 7 else 'Jan-June'} {t.year}"
+
+def _p3_session_picker(db):
+    data = _p3_sessions()
+    cur = data["current"] or _p3_default_session()
+    y = _p4_dt.date.today().year
+    options = [f"{h} {yr}" for yr in (y - 1, y, y + 1) for h in ("Jan-June", "July-Dec")]
+    if cur not in options:
+        options.append(cur)
+    new = st.selectbox("📅 Session Type", options, index=options.index(cur), key="p3_session_type")
+    if new != cur:   # purane session ki list sambhal kar rakho, phir session badlo
+        data["lists"][cur] = db.fillna("").astype(str).to_dict(orient="records")
+        data["current"] = new
+        with open(P3_SESSION_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    return new
 
 def get_panel_title(panel_id):
     return st.session_state.panel_names.get(panel_id, DEFAULT_PANELS[panel_id])
@@ -5616,7 +5673,7 @@ def _p15_data_files():
            ("P7", os.path.basename(_p7_teacher_file()), _p7_teacher_file()),  # Class / Subject Teacher ke naam
            ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
-           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE), ("P4", P4_LIB_FILE, P4_LIB_FILE)]
+           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE), ("P4", P4_LIB_FILE, P4_LIB_FILE), ("P3", P3_SESSION_FILE, P3_SESSION_FILE)]
     out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)]
     logos = {st.session_state.get("pre_login_config", {}).get("logo_path", ""), "logo pratap.png",
@@ -5669,6 +5726,27 @@ def _p15_panel_excels():
         if "Subject" in db.columns:
             sheets += [(s or "No Subject", view[db["Subject"] == s]) for s in sorted(db["Subject"].unique())]
         out.append(("P3", "Admission List.xlsx", _p15_xlsx(sheets)))
+        data = _p3_sessions()
+        lists = {k: pd.DataFrame(v) for k, v in data["lists"].items()}
+        lists[data["current"] or _p3_default_session()] = db   # chalu session = live list
+        ssheets = []
+        for name, frame in lists.items():
+            part = frame[[c for c in cols if c in frame.columns]]
+            ssheets.append((name, part.rename(columns={c: get_display_name(c) for c in part.columns}) if len(set(names)) == len(names) else part))
+        out.append(("P3", "Session Wise List.xlsx", _p15_xlsx(ssheets)))
+
+    tsheets = []
+    keys = {"JD", "JJ"} | set(_p4_all())
+    items = []
+    for k in keys:
+        ses, term = k.split("|") if "|" in k else ("2026-27", k)
+        items.append((int(ses[:4]) + (term == "JJ"), term == "JD", term, ses))
+    for year, _, term, ses in sorted(items):
+        label = f"{'Jan-June' if term == 'JJ' else 'July-Dec'} {year}"
+        d = _p4_load(term, ses)
+        rows = [[r[0]] + [str(x).replace("|", " - ") for x in r[1:]] for r in d["rows"]]
+        tsheets.append((label, pd.DataFrame(rows, columns=["Time"] + [f"{c} (Room {n})" for c, n in zip(d["classes"], d["rooms"])])))
+    out.append(("P4", "Time Table.xlsx", _p15_xlsx(tsheets)))
 
     lists = st.session_state.get("dynamic_lists", {})
     if lists:
@@ -11685,6 +11763,7 @@ else:
             # 🟢 Ab sabhi Status wale students (Regular, EX-STUDENT, Dropout, Passout) P3 me aate hain.
             #    Dropout / Passout default list me chhupe rehte hain — sirf "Status" filter me unhe chunne par dikhte hain.
             p2_authorized_db = live_db.copy()
+            p3_session_type = _p3_session_picker(p2_authorized_db)
 
             
             if p2_authorized_db.empty: 
@@ -12403,7 +12482,7 @@ else:
                                         {f'<div class="h-line-inst">{custom_header_inst}</div>' if custom_header_inst and custom_header_inst.strip() else ''}
                                         <div class="h-line-1">{custom_header_1}</div>
                                         <div class="h-line-3">{custom_header_3}</div>
-                                        <div class="h-line-2">{custom_header_2}{' &ndash; ' if custom_header_2 and custom_header_2.strip() else ''}Academic Session {p2_academic_session}</div>
+                                        <div class="h-line-2">{custom_header_2}{' &ndash; ' if custom_header_2 and custom_header_2.strip() else ''}Academic Session {p2_academic_session} ({p3_session_type})</div>
                                         {f'<div class="h-line-4">{custom_header_4}</div>' if custom_header_4 and custom_header_4.strip() else ''}
                                     </div>
                                     {_p3_logo_sp}
