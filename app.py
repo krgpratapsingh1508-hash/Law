@@ -4589,6 +4589,9 @@ def get_display_name(internal_col_name):
 # 🗓️ P4 : Time Table Panel
 # ==========================================================
 P4_TT_FILE = "p4_time_table.json"
+P4_LIB_FILE = "p4_library_time_table.json"
+P4_LOGOS = {"College logo (left)": "p4_college_logo.png", "Institute logo (right)": "p4_institute_logo.png"}
+_P4_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 _P4_CLASSES = ["I Sem.", "III Sem.", "V Sem.", "VII Sem.", "IX Sem.", "LLM I Sem.", "LLM III Sem."]
 
 def _p4_default():
@@ -4620,6 +4623,53 @@ def _p4_cell(v, names):
         out += f"<br><b>({e(tea.strip())})</b>"
     return out
 
+def _p4_head(d, title):
+    e = _html_escape_lib.escape
+    imgs = []
+    for path in P4_LOGOS.values():
+        uri = ""
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                uri = base64.b64encode(f.read()).decode()
+        imgs.append(f'<img src="data:image/png;base64,{uri}">' if uri else "<span></span>")
+    return (f'<div class="hd">{imgs[0]}<div><h2>{e(d["college"])}</h2><h3>{e(d["institute"])}</h3>'
+            f'<h4>{e(title)}<br>{e(d["session"])} &nbsp; (w.e.f. {e(d["wef"])})</h4></div>{imgs[1]}</div>')
+
+_P4_SIGN = '<div class="sign"><div>HOD<br>(Institute of Law)</div><div>Principal</div></div>'
+
+def _p4_page(body):
+    return """<!DOCTYPE html><meta charset="utf-8"><style>
+@page{size:A4 landscape;margin:8mm}
+body{font-family:Calibri,Arial,sans-serif;margin:0;background:#fff;color:#000;text-align:center}
+h2,h3,h4{margin:2px}
+.hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.hd img,.hd span{width:80px;height:80px;object-fit:contain}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+th,td{border:1px solid #000;padding:5px 3px;height:38px}
+.lunch>*{font-weight:bold;height:22px}
+.sign{display:flex;justify-content:space-between;margin:56px 60px 0;font-weight:bold}
+.pg{break-after:page;margin-bottom:24px}.pg:last-child{break-after:auto}
+@media print{button{display:none}}
+</style><button onclick="window.print()">🖨️ Print / Save as PDF</button>""" + body
+
+def _p4_personal(d):
+    out = {}
+    for row in d["rows"]:
+        for i, cell in enumerate(row[1:]):
+            sub, _, tea = str(cell or "").partition("|")
+            if tea.strip():
+                out.setdefault(tea.strip(), []).append((str(row[0]), _P4_CLASSES[i], sub.strip(), str(d["rooms"][i])))
+    return out
+
+def _p4_personal_html(d, data, who):
+    e = _html_escape_lib.escape
+    pages = ""
+    for t in who:
+        body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in data[t])
+        pages += (f'<div class="pg">{_p4_head(d, "Personal Time Table")}<h3>{e(t)}</h3>'
+                  f'<table><tr><th>Time</th><th>Class</th><th>Subject</th><th>Room No.</th></tr>{body}</table>{_P4_SIGN}</div>')
+    return _p4_page(pages)
+
 def _p4_html(d, names):
     e = _html_escape_lib.escape
     heads = "".join(f"<th>{e(c.replace('LLM ', ''))}<br>(Room No. {e(str(r))})</th>" for c, r in zip(_P4_CLASSES, d["rooms"]))
@@ -4627,21 +4677,9 @@ def _p4_html(d, names):
     for row in d["rows"]:
         lunch = all(str(x).strip().lower() == "lunch" for x in row[1:])
         body += f"<tr{' class=lunch' if lunch else ''}><th>{e(str(row[0]))}</th>" + "".join(f"<td>{_p4_cell(x, names)}</td>" for x in row[1:]) + "</tr>"
-    return f"""<!DOCTYPE html><meta charset="utf-8"><style>
-@page{{size:A4 landscape;margin:8mm}}
-body{{font-family:Calibri,Arial,sans-serif;margin:0;background:#fff;color:#000;text-align:center}}
-h2,h3,h4{{margin:2px}}
-table{{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}}
-th,td{{border:1px solid #000;padding:5px 3px;height:38px}}
-.lunch>*{{font-weight:bold;height:22px}}
-.sign{{display:flex;justify-content:space-between;margin:56px 60px 0;font-weight:bold}}
-@media print{{button{{display:none}}}}
-</style>
-<button onclick="window.print()">🖨️ Print / Save as PDF</button>
-<h2>{e(d['college'])}</h2><h3>{e(d['institute'])}</h3><h4>Time Table<br>{e(d['session'])} &nbsp; (w.e.f. {e(d['wef'])})</h4>
-<table><tr><th rowspan=2>Time</th><th colspan=5>B.A. LL.B. (5 Yr)</th><th>LLM (I Sem.)</th><th>LLM (III Sem.)</th></tr>
-<tr>{heads}</tr>{body}</table>
-<div class="sign"><div>HOD<br>(Institute of Law)</div><div>Principal</div></div>"""
+    return _p4_page(_p4_head(d, "Time Table") +
+        '<table><tr><th rowspan=2>Time</th><th colspan=5>B.A. LL.B. (5 Yr)</th><th>LLM (I Sem.)</th><th>LLM (III Sem.)</th></tr>'
+        f'<tr>{heads}</tr>{body}</table>{_P4_SIGN}')
 
 def _p4_excel(d, names):
     from openpyxl.styles import Alignment, Border, Side, Font
@@ -4668,11 +4706,44 @@ def _p4_excel(d, names):
         ws.sheet_properties.pageSetUpPr.fitToPage = True
     return buf.getvalue()
 
+def _p4_library(d):
+    try:
+        with open(P4_LIB_FILE, encoding="utf-8") as f:
+            rows = json.load(f)
+    except FileNotFoundError:
+        rows = [[r[0]] + [""] * len(_P4_DAYS) for r in _p4_default()["rows"]]
+    ver = st.session_state.setdefault("p4_lib_ver", 0)
+    st.caption("Har khane me class likhein, phir 💾 Save dabayein.")
+    df = st.data_editor(pd.DataFrame(rows, columns=["Time"] + _P4_DAYS), num_rows="dynamic",
+                        hide_index=True, use_container_width=True, key=f"p4_lib_{ver}")
+    new = df.fillna("").astype(str).values.tolist()
+    if st.button("💾 Save", type="primary", key="p4_lib_save"):
+        with open(P4_LIB_FILE, "w", encoding="utf-8") as f:
+            json.dump(new, f, ensure_ascii=False, indent=2)
+        st.session_state.p4_lib_ver += 1
+        st.rerun()
+    e = _html_escape_lib.escape
+    heads = "".join(f"<th>{x}</th>" for x in ["Time"] + _P4_DAYS)
+    body = "".join("<tr>" + "".join(f"<td>{e(v)}</td>" for v in r) + "</tr>" for r in new)
+    components.html(_p4_page(_p4_head(d, "Library Time Table") + f"<table><tr>{heads}</tr>{body}</table>{_P4_SIGN}"),
+                    height=780, scrolling=True)
+
 def render_p4_time_table():
     st.header(f"🗓️ {get_panel_title('P4')}")
     d = _p4_load()
+    sub = st.radio("Panel", ["4.1 Institute Time Table", "4.2 Library Time Table"], horizontal=True, key="p4_sub")
+    with st.expander("🖼️ Logo upload"):
+        for col, (label, path) in zip(st.columns(2), P4_LOGOS.items()):
+            up = col.file_uploader(label, type=["png", "jpg", "jpeg"], key=f"p4_up_{path}")
+            if up:
+                with open(path, "wb") as f:
+                    f.write(up.getvalue())
+    if sub.startswith("4.2"):
+        _p4_library(d)
+        return
     ver = st.session_state.setdefault("p4_ver", 0)
-    names = st.session_state.setdefault("p4_names", True)
+    fmt = st.radio("Format", ["1. Student", "2. Teacher", "3. Personal (teacher-wise)"], horizontal=True, key="p4_fmt")
+    names = not fmt.startswith("1")
 
     st.caption("Har khane me likhein:  Subject | Teacher  — badlav ke baad 💾 Save dabayein.")
     c = st.columns(4)
@@ -4684,17 +4755,27 @@ def render_p4_time_table():
                         hide_index=True, use_container_width=True, key=f"p4_grid_{ver}")
     new["rows"] = df.fillna("").astype(str).values.tolist()
 
-    b = st.columns(3)
+    b = st.columns(2)
     if b[0].button("💾 Save", type="primary", use_container_width=True, key="p4_save"):
         with open(P4_TT_FILE, "w", encoding="utf-8") as f:
             json.dump(new, f, ensure_ascii=False, indent=2)
         st.session_state.p4_ver += 1
         st.rerun()
-    if b[1].button("🙈 Teacher naam hatayein" if names else "👩‍🏫 Teacher naam dikhayein", use_container_width=True, key="p4_names_btn"):
-        st.session_state.p4_names = not names
-        st.rerun()
-    b[2].download_button("📥 Excel", _p4_excel(new, names), "Time_Table.xlsx", use_container_width=True, key="p4_xl")
-    components.html(_p4_html(new, names), height=780, scrolling=True)
+    if fmt.startswith("3"):
+        data = _p4_personal(new)
+        if not data:
+            st.info("Kisi khane me teacher ka naam nahi hai. Subject | Teacher likhein.")
+            return
+        pick = st.selectbox("Teacher", ["Sabhi teachers"] + sorted(data), key="p4_teacher")
+        who = sorted(data) if pick == "Sabhi teachers" else [pick]
+        flat = [(t,) + r for t in who for r in data[t]]
+        buf = io.BytesIO()
+        pd.DataFrame(flat, columns=["Teacher", "Time", "Class", "Subject", "Room"]).to_excel(buf, index=False)
+        b[1].download_button("📥 Excel", buf.getvalue(), "Personal_Time_Table.xlsx", use_container_width=True, key="p4_xl_p")
+        components.html(_p4_personal_html(new, data, who), height=780, scrolling=True)
+    else:
+        b[1].download_button("📥 Excel", _p4_excel(new, names), "Time_Table.xlsx", use_container_width=True, key="p4_xl")
+        components.html(_p4_html(new, names), height=780, scrolling=True)
 
 def get_panel_title(panel_id):
     return st.session_state.panel_names.get(panel_id, DEFAULT_PANELS[panel_id])
@@ -5427,7 +5508,7 @@ def _p15_data_files():
            ("P7", os.path.basename(_p7_teacher_file()), _p7_teacher_file()),  # Class / Subject Teacher ke naam
            ("P2", "p1_dropdown_config_schema.json", "p1_dropdown_config_schema.json"),
            ("P8", P8_MARKS_FILE, P8_MARKS_FILE),
-           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE)]
+           ("P9", P9_FILE, P9_FILE), ("P9", P9_CFG_FILE, P9_CFG_FILE), ("P9", P9U_FILE, P9U_FILE), ("P4", P4_TT_FILE, P4_TT_FILE), ("P4", P4_LIB_FILE, P4_LIB_FILE)] + [("P4", f, f) for f in P4_LOGOS.values()]
     out += [("P15", "settings/" + f, f) for f in (NOTICE_FILE, PRE_LOGIN_CONFIG_FILE, PANEL_NAME_FILE,
                                                  MAP_FILE, TWIN_MAP_FILE, SYLLABUS_FILE)]
     logos = {st.session_state.get("pre_login_config", {}).get("logo_path", ""), "logo pratap.png",
