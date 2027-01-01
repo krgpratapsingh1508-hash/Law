@@ -9058,7 +9058,7 @@ def _p1_teacher_form_html(items, show_empty, logo=""):
                 trs = "<colgroup><col style='width:34%'><col></colgroup>" + trs + classes if trs or classes else ""
             if trs:
                 body += f"<div class='tf-sec'>{title}</div><table>{trs}</table>"
-        role = ", ".join(v for v in (e(x.get("designation")), "" if ct and x.get("type") == "Class Teacher" else e(x.get("type"))) if v)
+        role = e(x.get("designation")) or ("" if ct else e(x.get("type")))
         place = f"Place: <b>{e(x.get('place'))}</b><br><br>" if show_empty or e(x.get("place")) else ""
         sign = _p7_teacher_sign_img(x.get("sign"), 50) if st.session_state.get("sign_on", True) else ""
         pages += (f"<div class='pg'><div class='tf'>{wm}{head}"
