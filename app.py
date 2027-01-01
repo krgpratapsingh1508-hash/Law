@@ -7928,6 +7928,55 @@ def _p7_tn_locked_page_html(rows):
                           + "</head><body>" + bar + _p7_tn_locked_table_html(rows) + "</body></html>")
 
 
+def _p2_p4_teacher_rows(d, branches):
+    """P4 Time Table ke har (teacher, sem, subject) ki Subject Teacher row."""
+    roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    key = lambda v: re.sub(r"[^a-z0-9]", "", str(v).lower())
+    out, seen = [], set()
+    for who, items in _p4_personal(d).items():
+        for _, cls, sub, _ in items:
+            llm = cls.startswith("LLM")
+            n = roman.index(cls.replace("LLM ", "").replace(" Sem.", "")) + 1
+            scope = f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n, 'th')} Sem."
+            found = [b for b in branches if b and ("llm" if llm else "llb") in key(b)]
+            course = found[0] if len(found) == 1 else ""
+            paper = next((f"Paper {k}" for k in range(1, 7)
+                          if key(_p7_subj_get(scope, f"Paper {k}", course or None) or "") == key(sub)), "")
+            mark = (key(who), scope, llm, key(sub))
+            if mark not in seen:
+                seen.add(mark)
+                out.append({"type": "Subject Teacher", "name": who, "course": course, "scope": scope,
+                            "subject": f"LLM - {sub}" if llm and not course else sub, "paper": paper})
+    return out
+
+
+def _p2_p4_fill_box(tn, branches, disabled):
+    with st.expander("📥 P4 Time Table se Subject Teacher bharein", expanded=False):
+        pick = st.radio("Time Table", _P4_TERMS, horizontal=True, key="p2_p4_term")
+        found = _p2_p4_teacher_rows(_p4_load("JD" if "July" in pick else "JJ"), branches)
+        if not found:
+            st.info("Is time table me abhi teacher ke naam nahi hain.")
+            return
+        st.caption("👩‍🏫 Kis teacher ko kaun sa semester aur subject mila hai:")
+        st.dataframe(pd.DataFrame([{"Teacher": r["name"], "Branch": r["course"], "Semester": r["scope"],
+                                    "Subject": r["subject"], "Paper": r["paper"] or "— khud chunein"}
+                                   for r in sorted(found, key=lambda r: r["name"])]),
+                     hide_index=True, use_container_width=True)
+        key = lambda r: tuple(re.sub(r"[^a-z0-9]", "", str(r.get(f, "")).lower()) for f in ("type", "name", "scope", "subject"))
+        have = {key(r) for r in tn.get("rows", [])}
+        new = [r for r in found if key(r) not in have]
+        if st.button(f"📥 {len(new)} nayi entry list me jodein", type="primary", disabled=disabled or not new,
+                     use_container_width=True, key="p2_p4_fill"):
+            rows = list(tn.get("rows", []))
+            for r in new:
+                # isi teacher ki pehle se bhari profile (Designation, Mobile, Photo, Sign...) saath le lo
+                old = next((x for x in rows if str(x.get("name", "")).strip().lower() == r["name"].lower()), {})
+                rows.append({**{k: v for k, v in old.items() if k not in ("place", "_id")}, **r})
+            _p7_teacher_save({**tn, "rows": rows})
+            st.session_state["p7_teacher_ver"] = st.session_state.get("p7_teacher_ver", 0) + 1
+            st.rerun()
+
+
 # 👩‍🏫 P2 > 🔄 Data Update > Teacher Names (pehle P7 Data Entry Desk me tha)
 def _p2_render_teacher_names_tab():
     p7_authorized_db = exclude_inactive_students(live_db)
@@ -7968,6 +8017,8 @@ def _p2_render_teacher_names_tab():
                 _lab = f"{_lab} (Paper {_k})"
             _out[_lab] = f"Paper {_k}"
         return _out
+
+    _p2_p4_fill_box(_tn, _tn_sub_opts, _tn_dis)
 
     _tn_wk_key = f"p7_tn_work_{_tn_ver}"
     if _tn_wk_key not in st.session_state:
